@@ -52,7 +52,22 @@ $urgent_tasks = $wpdb->get_results( "SELECT * FROM $table_tasks WHERE type = 'ur
             <div class="sgd-quest-card urgent-border <?php echo $is_completed ? 'completed-border' : ''; ?>">
                 <div class="sgd-quest-top">
                     <div class="sgd-quest-header-left">
-                        <span class="sgd-quest-exclamation" style="animation:pulse-urgent 1.5s infinite;"><?php echo $is_completed ? '✅' : '⚡'; ?></span>
+                        <?php
+                        $is_admin_urgent = current_user_can( 'administrator' );
+                        $saved_u_icon = ( ! empty( $task->icon ) && function_exists( 'sgd_sanitize_quest_icon' ) ) ? sgd_sanitize_quest_icon( $task->icon ) : '';
+                        $display_u_icon = $saved_u_icon !== '' ? $saved_u_icon : 'fire_orb';
+                        ?>
+                        <?php if ( function_exists( 'sgd_render_pixel_quest_icon' ) ): ?>
+                            <span class="sgd-task-pixel-icon-badge sgd-task-pixel-icon-urgent <?php echo $is_completed ? 'is-completed' : ''; ?> <?php echo $is_admin_urgent ? 'sgd-task-icon-editable' : ''; ?>"
+                                  <?php if ( $is_admin_urgent ): ?>onclick="var d=document.getElementById('urgent-icon-edit-<?php echo (int) $task->id; ?>'); if(d){ d.open = !d.open; }" title="Klik untuk ganti Ikon 16-Bit (Admin)"<?php endif; ?>>
+                                <?php echo sgd_render_pixel_quest_icon( $display_u_icon, 46 ); ?>
+                                <?php if ( $is_completed ): ?>
+                                    <span class="sgd-task-pixel-done-tick" title="Completed">✓</span>
+                                <?php endif; ?>
+                            </span>
+                        <?php else: ?>
+                            <span class="sgd-quest-exclamation" style="animation:pulse-urgent 1.5s infinite;"><?php echo $is_completed ? '✅' : '⚡'; ?></span>
+                        <?php endif; ?>
                         <div>
                             <span class="sgd-quest-type-tag sgd-tag-urgent">🔥 Critical Emergency Bounty</span>
                             <h3 class="sgd-quest-title"><?php echo esc_html( $task->title ); ?></h3>
@@ -66,6 +81,21 @@ $urgent_tasks = $wpdb->get_results( "SELECT * FROM $table_tasks WHERE type = 'ur
                         <span class="sgd-quest-reward-num" style="color:#ffd700;">+<?php echo $reward; ?> 💎</span>
                     </div>
                 </div>
+
+                <?php if ( $is_admin_urgent && function_exists( 'sgd_render_pixel_icon_picker' ) ): ?>
+                    <details class="sgd-inline-icon-edit-drawer" id="urgent-icon-edit-<?php echo (int) $task->id; ?>">
+                        <summary class="sgd-inline-icon-edit-summary">🎨 Change 16-Bit Icon (Admin)</summary>
+                        <form method="post" class="sgd-inline-icon-edit-form">
+                            <input type="hidden" name="sgd_action" value="sgd_admin_update_task_icon">
+                            <input type="hidden" name="task_id" value="<?php echo (int) $task->id; ?>">
+                            <input type="hidden" name="redirect_to" value="urgent">
+                            <?php echo sgd_render_pixel_icon_picker( 'task_icon', $saved_u_icon, 'urgent-card-icon-picker-' . (int) $task->id, true ); ?>
+                            <div style="margin-top:8px; display:flex; justify-content:flex-end;">
+                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-gold">💾 Save 16-Bit Icon</button>
+                            </div>
+                        </form>
+                    </details>
+                <?php endif; ?>
 
                 <div class="sgd-quest-desc">
                     <?php echo nl2br( esc_html( $task->description ) ); ?>

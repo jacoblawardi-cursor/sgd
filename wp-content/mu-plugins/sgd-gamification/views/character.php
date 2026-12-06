@@ -175,202 +175,9 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                     <!-- Atmospheric Pedestal Shadow & Radial Aura -->
                     <div class="sgd-pedestal-light-cone"></div>
 
-                    <!-- Stylized Vector Hero Character Model (SVG) -->
-                    <div class="sgd-char-model-render-wrap" id="sgd-char-figure" title="<?php echo esc_attr( $display_name . ' (' . ucfirst($active_rpg_class) . ')' ); ?>">
-                        
-                        <svg class="sgd-char-model-svg" viewBox="0 0 380 500" width="100%" height="100%">
-                            <defs>
-                                <!-- Radiant Aura Gradient -->
-                                <radialGradient id="auraGlow" cx="50%" cy="40%" r="50%">
-                                    <stop offset="0%" stop-color="<?php echo $class_meta['theme_color']; ?>" stop-opacity="0.45" />
-                                    <stop offset="60%" stop-color="<?php echo $class_meta['theme_color']; ?>" stop-opacity="0.12" />
-                                    <stop offset="100%" stop-color="#000" stop-opacity="0" />
-                                </radialGradient>
-
-                                <!-- Ashbringer Holy Flame Gradient -->
-                                <linearGradient id="ashbringerFlame" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stop-color="#fffb99" />
-                                    <stop offset="35%" stop-color="#ff9900" />
-                                    <stop offset="85%" stop-color="#e63900" />
-                                    <stop offset="100%" stop-color="#730d00" />
-                                </linearGradient>
-
-                                <!-- Armor Gold Sheen -->
-                                <linearGradient id="goldArmor" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stop-color="#ffe885" />
-                                    <stop offset="40%" stop-color="#c9982a" />
-                                    <stop offset="70%" stop-color="#8c6214" />
-                                    <stop offset="100%" stop-color="#4d3205" />
-                                </linearGradient>
-
-                                <!-- Silver & Steel Plate -->
-                                <linearGradient id="steelPlate" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stop-color="#e6ecf5" />
-                                    <stop offset="50%" stop-color="#8a99ad" />
-                                    <stop offset="100%" stop-color="#3d4957" />
-                                </linearGradient>
-
-                                <!-- Royal Blue Cloth & Tabard -->
-                                <linearGradient id="royalBlue" x1="0%" y1="0%" x2="0%" y2="100%">
-                                    <stop offset="0%" stop-color="#1e3c72" />
-                                    <stop offset="50%" stop-color="#14244d" />
-                                    <stop offset="100%" stop-color="#0b132b" />
-                                </linearGradient>
-
-                                <!-- Pedestal Runes Glow -->
-                                <radialGradient id="runeRing" cx="50%" cy="50%" r="50%">
-                                    <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.6" />
-                                    <stop offset="70%" stop-color="#0077b6" stop-opacity="0.25" />
-                                    <stop offset="100%" stop-color="#000" stop-opacity="0" />
-                                </radialGradient>
-
-                                <filter id="glowEffect" x="-20%" y="-20%" width="140%" height="140%">
-                                    <feGaussianBlur stdDeviation="4" result="blur" />
-                                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                                </filter>
-                            </defs>
-
-                            <!-- PEDESTAL FLOOR & RUNIC CIRCLE -->
-                            <g class="sgd-svg-pedestal" transform="translate(190, 440)">
-                                <!-- Base Stone Dais -->
-                                <ellipse cx="0" cy="15" rx="140" ry="35" fill="#0c1017" stroke="#364153" stroke-width="3" />
-                                <ellipse cx="0" cy="10" rx="130" ry="30" fill="url(#runeRing)" />
-                                
-                                <!-- Glowing Rune Concentric Rings -->
-                                <ellipse cx="0" cy="10" rx="115" ry="24" fill="none" stroke="#00e5ff" stroke-width="1.8" stroke-dasharray="6,8" opacity="0.85" class="sgd-rune-spin-ring" />
-                                <ellipse cx="0" cy="10" rx="85" ry="18" fill="none" stroke="<?php echo $class_meta['theme_color']; ?>" stroke-width="1.5" stroke-dasharray="4,6" opacity="0.9" />
-                                
-                                <!-- Pedestal Rim Highlight -->
-                                <ellipse cx="0" cy="10" rx="128" ry="28" fill="none" stroke="#ffd700" stroke-width="1" opacity="0.4" />
-                            </g>
-
-                            <!-- HERO BODY & ARMOR GROUP WITH IDLE BREATHING ANIMATION -->
-                            <g class="sgd-hero-body-group">
-                                
-                                <!-- Back Cape / Cloak -->
-                                <path d="M120 180 Q105 320 110 420 Q190 435 270 420 Q275 320 260 180 Z" 
-                                      fill="url(#royalBlue)" stroke="#090d17" stroke-width="2" opacity="0.95" />
-                                <path d="M110 420 Q190 440 270 420" stroke="#ffd700" stroke-width="3" fill="none" />
-
-                                <!-- Legs & Armored Greaves -->
-                                <g class="sgd-hero-legs">
-                                    <!-- Left Leg -->
-                                    <path d="M150 300 L140 415 L175 415 L178 300 Z" fill="url(#steelPlate)" stroke="#1a202c" stroke-width="2" />
-                                    <!-- Right Leg -->
-                                    <path d="M202 300 L205 415 L240 415 L230 300 Z" fill="url(#steelPlate)" stroke="#1a202c" stroke-width="2" />
-                                    <!-- Knee Plates with Gold Trim -->
-                                    <rect x="140" y="325" width="35" height="22" rx="4" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="1.5" />
-                                    <rect x="205" y="325" width="35" height="22" rx="4" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="1.5" />
-                                    <!-- Armored Sabatons / Boots -->
-                                    <path d="M135 405 L178 405 L182 422 L130 422 Z" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2" />
-                                    <path d="M202 405 L245 405 L250 422 L198 422 Z" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2" />
-                                </g>
-
-                                <!-- Torso & Cuirass -->
-                                <g class="sgd-hero-torso">
-                                    <path d="M135 170 L245 170 L235 305 L145 305 Z" fill="url(#steelPlate)" stroke="#111827" stroke-width="2" />
-                                    
-                                    <!-- Ornate Gold Breastplate Filigree & Lion Crest -->
-                                    <path d="M145 175 Q190 205 235 175 L225 295 Q190 310 155 295 Z" fill="url(#goldArmor)" stroke="#4a3508" stroke-width="2" />
-                                    
-                                    <!-- Central Guild Emblem / Gem on Chest -->
-                                    <circle cx="190" cy="225" r="16" fill="#1e3c72" stroke="#ffe885" stroke-width="2.5" />
-                                    <polygon points="190,214 195,224 204,225 197,231 199,239 190,234 181,239 183,231 176,225 185,224" fill="#ffd700" />
-
-                                    <!-- Hanging Guild Tabard -->
-                                    <path d="M168 285 L212 285 L218 380 Q190 395 162 380 Z" fill="url(#royalBlue)" stroke="#c69b3a" stroke-width="2" />
-                                    <line x1="190" y1="290" x2="190" y2="375" stroke="#ffd700" stroke-width="2" stroke-dasharray="3,3" />
-                                    <circle cx="190" cy="335" r="6" fill="#ffd700" />
-                                    
-                                    <!-- Golden Belt & Clasp -->
-                                    <rect x="140" y="278" width="100" height="18" rx="3" fill="url(#goldArmor)" stroke="#261702" stroke-width="1.8" />
-                                    <rect x="178" y="273" width="24" height="28" rx="4" fill="#ffd700" stroke="#4a3508" stroke-width="2" />
-                                    <circle cx="190" cy="287" r="5" fill="#00e5ff" filter="url(#glowEffect)" />
-                                </g>
-
-                                <!-- Massive Glowing Tier Shoulder Pauldrons -->
-                                <g class="sgd-hero-shoulders">
-                                    <!-- Left Pauldron (Viewer's Left) -->
-                                    <g transform="translate(0, 0)">
-                                        <path d="M95 130 L160 145 L155 195 L90 175 Z" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2.5" />
-                                        <path d="M85 140 L125 105 L155 130 L115 160 Z" fill="url(#goldArmor)" stroke="#ffe885" stroke-width="2" />
-                                        <!-- Pauldron Spikes / Winged Tier -->
-                                        <polygon points="85,140 70,115 105,120" fill="#ffd700" stroke="#2d1c03" stroke-width="1.5" />
-                                        <circle cx="120" cy="150" r="10" fill="#14244d" stroke="#ffd700" stroke-width="2" />
-                                        <circle cx="120" cy="150" r="4" fill="#00e5ff" filter="url(#glowEffect)" />
-                                    </g>
-
-                                    <!-- Right Pauldron (Viewer's Right) -->
-                                    <g transform="translate(0, 0)">
-                                        <path d="M285 130 L220 145 L225 195 L290 175 Z" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2.5" />
-                                        <path d="M295 140 L255 105 L225 130 L265 160 Z" fill="url(#goldArmor)" stroke="#ffe885" stroke-width="2" />
-                                        <!-- Pauldron Spikes / Winged Tier -->
-                                        <polygon points="295,140 310,115 275,120" fill="#ffd700" stroke="#2d1c03" stroke-width="1.5" />
-                                        <circle cx="260" cy="150" r="10" fill="#14244d" stroke="#ffd700" stroke-width="2" />
-                                        <circle cx="260" cy="150" r="4" fill="#00e5ff" filter="url(#glowEffect)" />
-                                    </g>
-                                </g>
-
-                                <!-- Head & Grand Helm / Crown -->
-                                <g class="sgd-hero-head">
-                                    <!-- High Armored Gorget / Neck -->
-                                    <path d="M165 160 L215 160 L210 185 L170 185 Z" fill="url(#steelPlate)" stroke="#261702" stroke-width="1.5" />
-                                    
-                                    <!-- Helmet Dome & Cheeks -->
-                                    <path d="M162 105 Q190 70 218 105 L224 150 Q190 170 156 150 Z" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2.5" />
-                                    
-                                    <!-- Ornate Halo / Crown Horns on Helm -->
-                                    <path d="M158 95 L145 65 L170 85 Z" fill="#ffd700" stroke="#2d1c03" stroke-width="1.5" />
-                                    <path d="M222 95 L235 65 L210 85 Z" fill="#ffd700" stroke="#2d1c03" stroke-width="1.5" />
-                                    <polygon points="190,60 184,80 196,80" fill="#ffd700" stroke="#2d1c03" stroke-width="1.5" />
-
-                                    <!-- Faceplate T-Visor with Glowing Eyes -->
-                                    <path d="M172 118 L208 118 L204 140 L190 148 L176 140 Z" fill="#0b0e14" stroke="#4a3508" stroke-width="2" />
-                                    <line x1="175" y1="126" x2="205" y2="126" stroke="#00e5ff" stroke-width="3" filter="url(#glowEffect)" />
-                                    <circle cx="182" cy="126" r="2.5" fill="#ffffff" filter="url(#glowEffect)" />
-                                    <circle cx="198" cy="126" r="2.5" fill="#ffffff" filter="url(#glowEffect)" />
-                                </g>
-
-                                <!-- Off Hand: Ornate Alliance / Guild Shield (Viewer's Right) -->
-                                <g class="sgd-hero-shield" transform="translate(265, 200)">
-                                    <!-- Shield Body -->
-                                    <path d="M0 20 L40 0 L55 90 L10 160 L-15 90 Z" fill="url(#royalBlue)" stroke="#ffd700" stroke-width="4" filter="url(#glowEffect)" />
-                                    <path d="M5 25 L35 10 L48 85 L10 145 L-8 85 Z" fill="#14244d" stroke="#c69b3a" stroke-width="1.5" />
-                                    <!-- Golden Lion Emblem on Shield -->
-                                    <circle cx="18" cy="70" r="16" fill="url(#goldArmor)" stroke="#ffd700" stroke-width="2" />
-                                    <polygon points="18,58 22,66 30,68 24,74 26,82 18,77 10,82 12,74 6,68 14,66" fill="#ffffff" />
-                                    <!-- Armored Forearm Holding Shield -->
-                                    <rect x="-20" y="55" width="25" height="35" rx="5" fill="url(#steelPlate)" stroke="#111827" stroke-width="2" transform="rotate(-15)" />
-                                </g>
-
-                                <!-- Main Hand: The Legendary Glowing Ashbringer / Weapon (Viewer's Left) -->
-                                <g class="sgd-hero-weapon" transform="translate(75, 170)">
-                                    <!-- Armored Forearm Holding Sword Hilt -->
-                                    <rect x="25" y="85" width="25" height="38" rx="5" fill="url(#steelPlate)" stroke="#111827" stroke-width="2" transform="rotate(15)" />
-                                    <ellipse cx="40" cy="95" rx="10" ry="8" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2" />
-
-                                    <!-- ASHBRINGER SWORD GROUP WITH PULSATING FLAME -->
-                                    <g class="sgd-ashbringer-blade">
-                                        <!-- Glowing Holy Flame Aura -->
-                                        <ellipse cx="20" cy="40" rx="36" ry="110" fill="url(#auraGlow)" filter="url(#glowEffect)" />
-
-                                        <!-- Flame Particle Blade -->
-                                        <path d="M12 -80 Q20 -110 28 -80 L35 70 L5 70 Z" fill="url(#ashbringerFlame)" filter="url(#glowEffect)" />
-                                        
-                                        <!-- Floating Holy Disc / Sun Core of the Ashbringer -->
-                                        <circle cx="20" cy="-10" r="18" fill="url(#ashbringerFlame)" stroke="#ffe885" stroke-width="2.5" filter="url(#glowEffect)" />
-                                        <circle cx="20" cy="-10" r="9" fill="#ffffff" filter="url(#glowEffect)" />
-                                        
-                                        <!-- Heavy Crossguard & Pommel -->
-                                        <rect x="-8" y="68" width="56" height="12" rx="3" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2" />
-                                        <rect x="15" y="80" width="10" height="35" fill="#3d2806" stroke="#c69b3a" stroke-width="1.5" />
-                                        <circle cx="20" cy="120" r="9" fill="url(#goldArmor)" stroke="#2d1c03" stroke-width="2" />
-                                    </g>
-                                </g>
-
-                            </g>
-                        </svg>
-
+                    <!-- 16-Bit SNES Chrono Trigger–Style Pixel Hero Sprite -->
+                    <div class="sgd-char-model-render-wrap sgd-pixel-stage-wrap" id="sgd-char-figure" title="<?php echo esc_attr( $display_name . ' (' . ucfirst($active_rpg_class) . ') — Click for Victory Hop!' ); ?>" onclick="sgdTriggerPixelVictory()">
+                        <?php echo sgd_render_pixel_hero_stage_svg( $active_rpg_class ); ?>
                     </div>
 
                     <!-- Stage Model Controls Bar -->
@@ -397,11 +204,14 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                         </div>
 
                         <div class="sgd-model-toggles">
-                            <button type="button" class="sgd-toggle-fx-btn active" id="sgd-fx-glow-toggle" onclick="sgdToggleCombatAura()" title="Toggle Weapon Holy Flame & Ambient Aura">
+                            <button type="button" class="sgd-toggle-fx-btn active" id="sgd-fx-glow-toggle" onclick="sgdToggleCombatAura()" title="Toggle 16-Bit Elemental Aura & Runes">
                                 ✨ Combat Aura
                             </button>
-                            <button type="button" class="sgd-toggle-fx-btn" id="sgd-tilt-toggle" onclick="sgdResetModelStance()" title="Reset Stance">
-                                🔄 Center Pose
+                            <button type="button" class="sgd-toggle-fx-btn" id="sgd-victory-btn" onclick="sgdTriggerPixelVictory()" title="Play 16-Bit Victory Hop Animation">
+                                ⚡ Victory Hop
+                            </button>
+                            <button type="button" class="sgd-toggle-fx-btn" id="sgd-flip-btn" onclick="sgdFlipPixelSprite()" title="Face Left / Right">
+                                🔄 Flip Facing
                             </button>
                         </div>
                     </div>
@@ -683,7 +493,7 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                     <div class="sgd-col-card-sub">Active Hero Title</div>
                 </div>
                 <div class="sgd-col-card">
-                    <div class="sgd-col-card-icon"><?php echo $user_avatar; ?></div>
+                    <div class="sgd-col-card-icon"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $user_avatar, 52 ) : $user_avatar; ?></div>
                     <div class="sgd-col-card-title">Equipped Avatar</div>
                     <div class="sgd-col-card-sub"><?php echo esc_html( $class_meta['race_spec'] ); ?></div>
                 </div>
@@ -967,27 +777,7 @@ document.addEventListener('DOMContentLoaded', function(){
         tooltip.style.top = Math.max(10, y) + 'px';
     }
 
-    // 3. 3D Tilt Effect on Character Model
-    var stage = document.getElementById('sgd-model-stage');
-    var figure = document.getElementById('sgd-char-figure');
-
-    if (stage && figure) {
-        stage.addEventListener('mousemove', function(e){
-            var rect = stage.getBoundingClientRect();
-            var x = e.clientX - rect.left - (rect.width / 2);
-            var y = e.clientY - rect.top - (rect.height / 2);
-            
-            var rotY = (x / (rect.width / 2)) * 12; // -12 to 12 deg
-            var rotX = -(y / (rect.height / 2)) * 8; // -8 to 8 deg
-
-            figure.style.transform = 'perspective(900px) rotateY(' + rotY + 'deg) rotateX(' + rotX + 'deg)';
-        });
-
-        stage.addEventListener('mouseleave', function(){
-            figure.style.transform = 'perspective(900px) rotateY(0deg) rotateX(0deg)';
-        });
-    }
-
+    // 3. Crisp 16-bit Pixel Sprite Controls (no blurry 3D CSS skew)
 });
 
 // Global Switch Function for Class Buttons
@@ -1002,7 +792,7 @@ window.sgdSwitchClassModel = function(classKey) {
     }
 };
 
-// Toggle Holy Flame / Combat FX
+// Toggle 16-bit Elemental Aura & Pedestal Runes
 window.sgdToggleCombatAura = function() {
     var btn = document.getElementById('sgd-fx-glow-toggle');
     var figure = document.getElementById('sgd-char-figure');
@@ -1012,10 +802,25 @@ window.sgdToggleCombatAura = function() {
     }
 };
 
-window.sgdResetModelStance = function() {
+// Chrono Trigger–style Stepped 16-Bit Victory Hop
+window.sgdTriggerPixelVictory = function() {
     var figure = document.getElementById('sgd-char-figure');
+    if (!figure) return;
+    figure.classList.remove('sgd-pixel-victory-hop');
+    void figure.offsetWidth;
+    figure.classList.add('sgd-pixel-victory-hop');
+    setTimeout(function() {
+        figure.classList.remove('sgd-pixel-victory-hop');
+    }, 650);
+};
+
+// Flip Sprite Facing (Left / Right)
+window.sgdFlipPixelSprite = function() {
+    var figure = document.getElementById('sgd-char-figure');
+    var btn = document.getElementById('sgd-flip-btn');
     if (figure) {
-        figure.style.transform = 'perspective(900px) rotateY(0deg) rotateX(0deg)';
+        figure.classList.toggle('sgd-pixel-flipped');
+        if (btn) btn.classList.toggle('active');
     }
 };
 </script>

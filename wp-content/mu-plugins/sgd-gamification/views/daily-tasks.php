@@ -78,6 +78,13 @@ if ( $filter === 'mine' && ! $is_admin ) {
                     <input type="text" name="title" class="sgd-form-input" placeholder="e.g. Audit Q3 Security Logs & Close Stale Pull Requests" required>
                 </div>
 
+                <?php if ( function_exists( 'sgd_render_pixel_icon_picker' ) ): ?>
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label">🎨 16-Bit Quest / Avatar Icon (Chrono Trigger Style)</label>
+                    <?php echo sgd_render_pixel_icon_picker( 'task_icon', '', 'daily-task-icon-picker', false ); ?>
+                </div>
+                <?php endif; ?>
+
                 <div class="sgd-form-group">
                     <label class="sgd-form-label">Detailed Job Instructions & Proof Requirements *</label>
                     <textarea name="description" rows="2" class="sgd-form-textarea" placeholder="Detail the exact job this employee must execute. Remember: they will need to upload a photo proof upon finishing!" required></textarea>
@@ -206,7 +213,21 @@ $page_streak = sgd_get_user_streak( $current_user_id );
             <div class="sgd-quest-card <?php echo $is_completed ? 'completed-border' : ''; ?> <?php echo $is_promo ? 'sgd-promo-trial-card' : ''; ?>" style="<?php echo $is_assigned_to_me ? 'border:3px solid #8e44ad; box-shadow:0 0 15px rgba(142,68,173,0.3);' : ''; ?>">
                 <div class="sgd-quest-top">
                     <div class="sgd-quest-header-left">
-                        <span class="sgd-quest-exclamation"><?php echo $is_completed ? '✅' : ( $is_promo ? '👑' : '❗' ); ?></span>
+                        <?php
+                        $saved_icon = ( ! empty( $task->icon ) && function_exists( 'sgd_sanitize_quest_icon' ) ) ? sgd_sanitize_quest_icon( $task->icon ) : '';
+                        $display_icon = $saved_icon !== '' ? $saved_icon : ( $is_promo ? 'star_medal' : 'scroll' );
+                        ?>
+                        <?php if ( function_exists( 'sgd_render_pixel_quest_icon' ) ): ?>
+                            <span class="sgd-task-pixel-icon-badge <?php echo $is_completed ? 'is-completed' : ''; ?> <?php echo $is_admin ? 'sgd-task-icon-editable' : ''; ?>"
+                                  <?php if ( $is_admin ): ?>onclick="var d=document.getElementById('daily-icon-edit-<?php echo (int) $task->id; ?>'); if(d){ d.open = !d.open; }" title="Klik untuk ganti Ikon 16-Bit (Admin)"<?php endif; ?>>
+                                <?php echo sgd_render_pixel_quest_icon( $display_icon, 46 ); ?>
+                                <?php if ( $is_completed ): ?>
+                                    <span class="sgd-task-pixel-done-tick" title="Completed">✓</span>
+                                <?php endif; ?>
+                            </span>
+                        <?php else: ?>
+                            <span class="sgd-quest-exclamation"><?php echo $is_completed ? '✅' : ( $is_promo ? '👑' : '❗' ); ?></span>
+                        <?php endif; ?>
                         <div>
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                                 <?php if ( $is_promo ): ?>
@@ -247,6 +268,21 @@ $page_streak = sgd_get_user_streak( $current_user_id );
                         <span class="sgd-quest-reward-num">+<?php echo $reward_xp; ?> XP ⭐</span>
                     </div>
                 </div>
+
+                <?php if ( $is_admin && function_exists( 'sgd_render_pixel_icon_picker' ) ): ?>
+                    <details class="sgd-inline-icon-edit-drawer" id="daily-icon-edit-<?php echo (int) $task->id; ?>">
+                        <summary class="sgd-inline-icon-edit-summary">🎨 Change 16-Bit Icon (Admin)</summary>
+                        <form method="post" class="sgd-inline-icon-edit-form">
+                            <input type="hidden" name="sgd_action" value="sgd_admin_update_task_icon">
+                            <input type="hidden" name="task_id" value="<?php echo (int) $task->id; ?>">
+                            <input type="hidden" name="redirect_to" value="daily">
+                            <?php echo sgd_render_pixel_icon_picker( 'task_icon', $saved_icon, 'daily-card-icon-picker-' . (int) $task->id, true ); ?>
+                            <div style="margin-top:8px; display:flex; justify-content:flex-end;">
+                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-gold">💾 Save 16-Bit Icon</button>
+                            </div>
+                        </form>
+                    </details>
+                <?php endif; ?>
 
                 <div class="sgd-quest-desc">
                     <?php echo nl2br( esc_html( $task->description ) ); ?>

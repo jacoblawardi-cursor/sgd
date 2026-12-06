@@ -211,7 +211,7 @@ $kanban_columns = [
                         <!-- Manager & Members Showcase -->
                         <div class="sgd-team-members-block">
                             <div class="sgd-team-mgr-pill" title="Manager Task Group: <?php echo esc_attr( $t->manager_name ); ?>">
-                                <span class="sgd-mgr-icon"><?php echo $t->manager_avatar; ?></span>
+                                <span class="sgd-mgr-icon sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $t->manager_avatar, 22 ) : $t->manager_avatar; ?></span>
                                 <span class="sgd-mgr-name">Manager: <strong><?php echo esc_html( $t->manager_name ); ?></strong></span>
                             </div>
 
@@ -221,8 +221,8 @@ $kanban_columns = [
                                 foreach ( $t->members as $mb ): 
                                     if ( $shown_count < 5 ):
                                 ?>
-                                    <span class="sgd-member-chip" title="<?php echo esc_attr( $mb['display_name'] . ' (' . $mb['job_class'] . ')' ); ?>">
-                                        <?php echo $mb['avatar']; ?>
+                                    <span class="sgd-member-chip sgd-pixel-portrait-wrap" title="<?php echo esc_attr( $mb['display_name'] . ' (' . $mb['job_class'] . ')' ); ?>">
+                                        <?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $mb['avatar'], 24 ) : $mb['avatar']; ?>
                                     </span>
                                 <?php 
                                     $shown_count++;
@@ -300,7 +300,7 @@ $kanban_columns = [
                         👥 Anggota (<?php echo count( $current_team->members ); ?>): 
                         <span class="sgd-board-member-avatars">
                             <?php foreach ( $current_team->members as $m ): ?>
-                                <span class="sgd-board-avatar" title="<?php echo esc_attr( $m['display_name'] . ' (' . $m['job_class'] . ')' ); ?>"><?php echo $m['avatar']; ?></span>
+                                <span class="sgd-board-avatar sgd-pixel-portrait-wrap" title="<?php echo esc_attr( $m['display_name'] . ' (' . $m['job_class'] . ')' ); ?>"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $m['avatar'], 24 ) : $m['avatar']; ?></span>
                             <?php endforeach; ?>
                         </span>
                     </span>
@@ -497,6 +497,12 @@ $kanban_columns = [
                                         </select>
                                     </div>
                                 </div>
+                                <?php if ( current_user_can( 'administrator' ) && function_exists( 'sgd_render_pixel_icon_picker' ) ): ?>
+                                    <div class="sgd-inline-icon-picker-box" style="margin-bottom:10px;">
+                                        <label style="font-size:10px; color:#ffd700; display:block; margin-bottom:4px; font-weight:bold;">🎨 Ikon Quest 16-Bit (Admin):</label>
+                                        <?php echo sgd_render_pixel_icon_picker( 'task_icon', '', 'inline-qicon-' . sanitize_title( $col_key ), true ); ?>
+                                    </div>
+                                <?php endif; ?>
                                 <!-- EXPLICIT PROMINENT SECRET TASK TOGGLE ROW -->
                                 <div class="sgd-inline-secret-box" style="margin-bottom:10px;">
                                     <label class="sgd-secret-toggle-banner">
@@ -647,6 +653,11 @@ $kanban_columns = [
                                     <div class="sgd-card-top">
                                         <div style="display:flex; align-items:center; gap:6px; flex:1; flex-wrap:wrap;">
                                             <span class="sgd-card-drag-handle" title="⭐ Drag kartu untuk memindahkan status tugas">⠿</span>
+                                            <?php if ( ! empty( $task->icon ) && function_exists( 'sgd_render_pixel_quest_icon' ) && sgd_sanitize_quest_icon( $task->icon ) !== '' ): ?>
+                                                <span class="sgd-card-quest-pixel-icon sgd-pixel-portrait-wrap" title="16-Bit Quest Icon">
+                                                    <?php echo sgd_render_pixel_quest_icon( $task->icon, 28 ); ?>
+                                                </span>
+                                            <?php endif; ?>
                                             <h4 class="sgd-card-title"><?php echo esc_html( $task->title ); ?></h4>
                                             <?php if ( $is_secret_task ): ?>
                                                 <span class="sgd-card-secret-badge" title="Tugas Rahasia: Hanya terlihat oleh anggota tugas">🔒 Rahasia</span>
@@ -810,7 +821,7 @@ $kanban_columns = [
                                                         $tm_job = function_exists('sgd_get_user_job_class') ? sgd_get_user_job_class( $tm['id'] ) : 'Staff';
                                                     ?>
                                                         <span class="sgd-card-avatar <?php echo ( (int)$tm['id'] === (int)$current_user_id ) ? 'sgd-card-avatar-me' : ''; ?>" title="<?php echo esc_attr( $tm['display_name'] . ' (' . $tm_job . ')' . ( (int)$tm['id'] === (int)$current_user_id ? ' - Anda' : '' ) ); ?>" style="z-index:<?php echo 10 - $idx; ?>;">
-                                                            <span class="sgd-avatar-icon"><?php echo $tm['avatar']; ?></span>
+                                                            <span class="sgd-avatar-icon sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $tm['avatar'], 22 ) : $tm['avatar']; ?></span>
                                                         </span>
                                                     <?php endforeach; ?>
                                                 <?php elseif ( $can_manage_team ): ?>
@@ -931,7 +942,7 @@ $kanban_columns = [
                         ?>
                             <label class="sgd-member-check-item">
                                 <input type="checkbox" name="member_ids[]" value="<?php echo esc_attr( $u->ID ); ?>" checked>
-                                <span class="sgd-check-avatar"><?php echo $u_avatar; ?></span>
+                                <span class="sgd-check-avatar sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $u_avatar, 24 ) : $u_avatar; ?></span>
                                 <span class="sgd-check-info">
                                     <strong><?php echo esc_html( $u->display_name ); ?></strong>
                                     <small><?php echo esc_html( $u_class ); ?></small>
@@ -1025,7 +1036,7 @@ $kanban_columns = [
                         ?>
                             <label class="sgd-member-check-item">
                                 <input type="checkbox" name="member_ids[]" value="<?php echo esc_attr( $u->ID ); ?>" class="edit-member-check" data-user-id="<?php echo esc_attr( $u->ID ); ?>">
-                                <span class="sgd-check-avatar"><?php echo $u_avatar; ?></span>
+                                <span class="sgd-check-avatar sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $u_avatar, 24 ) : $u_avatar; ?></span>
                                 <span class="sgd-check-info">
                                     <strong><?php echo esc_html( $u->display_name ); ?></strong>
                                     <small><?php echo esc_html( $u_class ); ?></small>
@@ -1313,7 +1324,7 @@ $kanban_columns = [
                                 ?>
                                     <label class="sgd-task-member-option">
                                         <input type="checkbox" name="assigned_members[]" value="<?php echo esc_attr( $tmb['id'] ); ?>" class="modal-assigned-member-check" data-user-id="<?php echo esc_attr( $tmb['id'] ); ?>" data-user-name="<?php echo esc_attr( $tmb['display_name'] ); ?>" data-user-avatar="<?php echo esc_attr( $tmb['avatar'] ); ?>">
-                                        <span class="sgd-tmb-avatar"><?php echo $tmb['avatar']; ?></span>
+                                        <span class="sgd-tmb-avatar sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $tmb['avatar'], 22 ) : $tmb['avatar']; ?></span>
                                         <span class="sgd-tmb-name" style="flex:1;"><?php echo esc_html( $tmb['display_name'] ); ?></span>
                                         <span style="font-size:9px; color:#8fa0bd;"><?php echo esc_html( $tmb['job_class'] ?? 'Staff' ); ?></span>
                                     </label>
@@ -1322,6 +1333,18 @@ $kanban_columns = [
                         </div>
 
                         <!-- QUEST LEVEL RANK & SCALING WIDGET (S/A/B/C/D/E/F) -->
+                        <?php if ( current_user_can( 'administrator' ) && function_exists( 'sgd_render_pixel_icon_picker' ) ): ?>
+                        <div class="sgd-sidebar-widget" id="modal-quest-icon-widget">
+                            <label class="sgd-form-label" style="font-size:12px; color:#ffd700; margin-bottom:6px;">
+                                🎨 Ikon Quest 16-Bit (Admin):
+                            </label>
+                            <?php echo sgd_render_pixel_icon_picker( 'task_icon', '', 'modal-task-icon-picker', true ); ?>
+                            <div style="font-size:10px; color:#8fa0bd; margin-top:6px;">
+                                Ikon 16-bit bergaya <em>Chrono Trigger</em> tampil di kartu Kanban & siap dipakai sebagai Avatar.
+                            </div>
+                        </div>
+                        <?php endif; ?>
+
                         <div class="sgd-sidebar-widget" id="modal-quest-level-widget">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                                 <label class="sgd-form-label" for="modal-task-quest-level" style="margin:0; font-size:12px; color:#ffd700;">

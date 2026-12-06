@@ -13,6 +13,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 define( 'SGD_PLUGIN_DIR', __DIR__ . '/sgd-gamification' );
 define( 'SGD_PLUGIN_URL', content_url( 'mu-plugins/sgd-gamification' ) );
 
+// Load 16-bit Chrono Trigger–style Pixel Avatar & Hero Sprite Engine
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/pixel-avatars.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/pixel-avatars.php';
+}
+
 // 1. Database & Role Setup
 function sgd_install_database() {
     global $wpdb;
@@ -63,6 +68,12 @@ function sgd_install_database() {
     if ( empty( $has_xp_col ) ) {
         $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `reward_xp` INT NOT NULL DEFAULT 200 AFTER `reward_diamonds`" );
         $wpdb->query( "UPDATE `$table_tasks` SET `reward_xp` = `reward_diamonds` WHERE `reward_xp` = 0 OR `reward_xp` IS NULL" );
+    }
+
+    // Ensure 16-bit quest icon column exists on tasks table
+    $has_task_icon_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_tasks` LIKE 'icon'" );
+    if ( empty( $has_task_icon_col ) ) {
+        $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `icon` VARCHAR(50) DEFAULT '' AFTER `category`" );
     }
 
     // Task completions & photo proof log table (preserves photo submissions across recurring daily resets)
@@ -293,6 +304,12 @@ function sgd_install_database() {
     $has_secret_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_quest_tasks` LIKE 'is_secret'" );
     if ( empty( $has_secret_col ) ) {
         $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `is_secret` TINYINT(1) NOT NULL DEFAULT 0 AFTER `cover_image`" );
+    }
+
+    // Ensure 16-bit quest icon column exists on quest tasks table
+    $has_quest_icon_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_quest_tasks` LIKE 'icon'" );
+    if ( empty( $has_quest_icon_col ) ) {
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `icon` VARCHAR(50) DEFAULT '' AFTER `title`" );
     }
 
     // Auto-seed sample cover images for a couple of tasks so it renders nicely out of the box
@@ -2080,6 +2097,44 @@ function sgd_check_achievements( $user_id ) {
     }
 }
 
+// Queue and retrieve one-shot 16-bit Chrono Trigger Battle Slash completion animations
+function sgd_queue_slash_animation( $user_id, array $payload ) {
+    if ( ! $user_id ) return;
+    $user = get_userdata( $user_id );
+    $data = [
+        'hero_name'       => $user ? $user->display_name : 'Hero',
+        'hero_class'      => function_exists( 'sgd_get_user_rpg_class' ) ? sgd_get_user_rpg_class( $user_id ) : 'warrior',
+        'hero_avatar'     => function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $user_id ) : '⚔️',
+        'hero_level'      => function_exists( 'sgd_get_user_xp_data' ) ? (int) ( sgd_get_user_xp_data( $user_id )['level'] ?? 1 ) : 1,
+        'task_title'      => sanitize_text_field( $payload['task_title'] ?? 'Guild Quest' ),
+        'task_icon'       => sanitize_key( $payload['task_icon'] ?? 'scroll' ),
+        'task_type'       => sanitize_key( $payload['task_type'] ?? 'daily' ),
+        'reward_xp'       => max( 0, (int) ( $payload['reward_xp'] ?? 0 ) ),
+        'reward_diamonds' => max( 0, (int) ( $payload['reward_diamonds'] ?? 0 ) ),
+        'streak_count'    => max( 0, (int) ( $payload['streak_count'] ?? 0 ) ),
+        'damage'          => max( 999, (int) ( $payload['damage'] ?? 9999 ) ),
+        'queued_at'       => time(),
+    ];
+    if ( empty( $data['task_icon'] ) ) {
+        $data['task_icon'] = ( $data['task_type'] === 'urgent' ) ? 'fire_orb' : 'scroll';
+    }
+    update_user_meta( $user_id, 'sgd_pending_slash_battle', $data );
+}
+
+function sgd_pop_slash_animation( $user_id ) {
+    if ( ! $user_id ) return null;
+    $data = get_user_meta( $user_id, 'sgd_pending_slash_battle', true );
+    if ( empty( $data ) || ! is_array( $data ) ) {
+        return null;
+    }
+    delete_user_meta( $user_id, 'sgd_pending_slash_battle' );
+    // Ignore stale animations older than 10 minutes
+    if ( ! empty( $data['queued_at'] ) && ( time() - (int) $data['queued_at'] ) > 600 ) {
+        return null;
+    }
+    return $data;
+}
+
 // Queue and retrieve gilded achievement celebration alerts for employees
 function sgd_queue_achievement_alert( $user_id, $achievement_id ) {
     $alerts = get_user_meta( $user_id, 'sgd_pending_achievement_alerts', true );
@@ -2512,6 +2567,38 @@ function sgd_complete_quest_task( $task_id, $actor_user_id = 0 ) {
         ],
         [ 'id' => $task_id ]
     );
+
+    // Queue 16-bit Chrono Trigger Battle Slash animation for the completing actor (and assigned hero)
+    if ( function_exists( 'sgd_queue_slash_animation' ) ) {
+        $slash_actor = $actor_user_id ?: get_current_user_id();
+        $resolved_q_icon = ( ! empty( $task->icon ) && function_exists( 'sgd_sanitize_quest_icon' ) )
+            ? sgd_sanitize_quest_icon( $task->icon )
+            : '';
+        if ( $resolved_q_icon === '' ) {
+            $resolved_q_icon = 'masamune';
+        }
+        $first_award = ! empty( $award_summary ) ? $award_summary[0] : null;
+        $slash_payload = [
+            'task_title'      => $task->title,
+            'task_icon'       => $resolved_q_icon,
+            'task_type'       => 'quest',
+            'reward_xp'       => $first_award ? (int) $first_award['awarded_xp'] : $base_xp,
+            'reward_diamonds' => $first_award ? (int) $first_award['awarded_gold'] : $base_gold,
+            'streak_count'    => 0,
+            'damage'          => 4800 + ( $base_xp * 5 ),
+        ];
+        if ( $slash_actor ) {
+            sgd_queue_slash_animation( $slash_actor, $slash_payload );
+        }
+        foreach ( $award_summary as $ar ) {
+            $target_uid = (int) ( $ar['user_id'] ?? 0 );
+            if ( $target_uid && $target_uid !== (int) $slash_actor ) {
+                $slash_payload['reward_xp']       = (int) $ar['awarded_xp'];
+                $slash_payload['reward_diamonds'] = (int) $ar['awarded_gold'];
+                sgd_queue_slash_animation( $target_uid, $slash_payload );
+            }
+        }
+    }
 
     return $award_summary;
 }
@@ -3497,6 +3584,25 @@ function sgd_handle_form_actions() {
         // Check and award automatic achievements (and queue gilded alerts)
         sgd_check_achievements( $current_user_id );
 
+        // Queue 16-bit Chrono Trigger Hero-Slashing-Quest victory battle animation
+        if ( function_exists( 'sgd_queue_slash_animation' ) ) {
+            $resolved_icon = ( ! empty( $task->icon ) && function_exists( 'sgd_sanitize_quest_icon' ) )
+                ? sgd_sanitize_quest_icon( $task->icon )
+                : '';
+            if ( $resolved_icon === '' ) {
+                $resolved_icon = $is_promo_trial ? 'star_medal' : ( $task->type === 'urgent' ? 'fire_orb' : 'scroll' );
+            }
+            sgd_queue_slash_animation( $current_user_id, [
+                'task_title'      => $task->title,
+                'task_icon'       => $resolved_icon,
+                'task_type'       => $task->type,
+                'reward_xp'       => $total_xp_awarded,
+                'reward_diamonds' => $total_diamonds,
+                'streak_count'    => $streak_count,
+                'damage'          => $task->type === 'urgent' ? 9999 : ( 2400 + ( $total_xp_awarded * 4 ) ),
+            ] );
+        }
+
         if ( $is_promo_trial ) {
             sgd_set_flash( 'celebration', "🌟 PROMOTION TRIAL COMPLETED! (+{$total_xp_awarded} XP!) Grand Marshal Admin has been notified to upgrade your Employee Job Class to Manager! 👑" );
         } elseif ( $task->type === 'daily' ) {
@@ -3589,6 +3695,7 @@ function sgd_handle_form_actions() {
             $title = sanitize_text_field( $_POST['title'] ?? '' );
             $description = sanitize_textarea_field( $_POST['description'] ?? '' );
             $category = sanitize_text_field( $_POST['category'] ?? 'General' );
+            $task_icon = function_exists( 'sgd_sanitize_quest_icon' ) ? sgd_sanitize_quest_icon( $_POST['task_icon'] ?? '' ) : '';
             $reward = (int) ( $_POST['reward_diamonds'] ?? ( $type === 'urgent' ? 1000 : 200 ) );
             $reward_xp = (int) ( $_POST['reward_xp'] ?? ( ! empty($_POST['reward_diamonds']) ? $_POST['reward_diamonds'] : 200 ) );
             $assigned_to = (int) ( $_POST['assigned_to'] ?? 0 );
@@ -3602,6 +3709,7 @@ function sgd_handle_form_actions() {
                     'title'           => $title,
                     'description'     => $description,
                     'category'        => $category,
+                    'icon'            => $task_icon,
                     'reward_diamonds' => $reward,
                     'reward_xp'       => $reward_xp,
                     'assigned_to'     => $assigned_to,
@@ -3626,6 +3734,24 @@ function sgd_handle_form_actions() {
                 }
             }
             $redirect_page = sanitize_text_field( $_POST['redirect_to'] ?? 'admin' );
+            wp_safe_redirect( sgd_get_portal_url( $redirect_page ) );
+            exit;
+        }
+
+        // Admin Quick Update Task 16-Bit Icon (directly from Daily / Urgent pages)
+        if ( $action === 'sgd_admin_update_task_icon' ) {
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $task_icon = function_exists( 'sgd_sanitize_quest_icon' ) ? sgd_sanitize_quest_icon( $_POST['task_icon'] ?? '' ) : '';
+            if ( $task_id > 0 ) {
+                // Defensively ensure icon column exists
+                $has_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_tasks` LIKE 'icon'" );
+                if ( empty( $has_col ) ) {
+                    $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `icon` VARCHAR(50) DEFAULT '' AFTER `category`" );
+                }
+                $wpdb->update( $table_tasks, [ 'icon' => $task_icon ], [ 'id' => $task_id ] );
+                sgd_set_flash( 'success', '🎨 16-bit Quest Icon updated!' );
+            }
+            $redirect_page = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
             wp_safe_redirect( sgd_get_portal_url( $redirect_page ) );
             exit;
         }
@@ -4517,11 +4643,15 @@ function sgd_handle_form_actions() {
                 $assigned_members_arr[] = (int) $current_user_id;
             }
             $assigned_members_str = implode( ',', array_unique( $assigned_members_arr ) );
+            $task_icon = ( current_user_can( 'administrator' ) && function_exists( 'sgd_sanitize_quest_icon' ) )
+                ? sgd_sanitize_quest_icon( $_POST['task_icon'] ?? '' )
+                : '';
 
             $wpdb->insert( $table_quest_tasks, [
                 'team_id'          => $team_id,
                 'column_name'      => $column_name,
                 'title'            => $title,
+                'icon'             => $task_icon,
                 'description'      => '',
                 'deadline'         => null,
                 'assigned_members' => $assigned_members_str,
@@ -4666,12 +4796,16 @@ function sgd_handle_form_actions() {
             $reward_xp = isset( $_POST['reward_xp'] ) ? max( 0, (int) $_POST['reward_xp'] ) : ( $task->reward_xp ?? 200 );
             $reward_gold = isset( $_POST['reward_gold'] ) ? max( 0, (int) $_POST['reward_gold'] ) : ( $task->reward_gold ?? 50 );
             $is_secret = isset( $_POST['is_secret'] ) ? ( ! empty( $_POST['is_secret'] ) ? 1 : 0 ) : (int) ( $task->is_secret ?? 0 );
+            $task_icon = ( current_user_can( 'administrator' ) && isset( $_POST['task_icon'] ) && function_exists( 'sgd_sanitize_quest_icon' ) )
+                ? sgd_sanitize_quest_icon( $_POST['task_icon'] )
+                : (string) ( $task->icon ?? '' );
 
             $table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
             $wpdb->update(
                 $table_quest_tasks,
                 [
                     'title'            => $title,
+                    'icon'             => $task_icon,
                     'column_name'      => $column_name,
                     'description'      => $description,
                     'deadline'         => $deadline,
@@ -4743,6 +4877,7 @@ function sgd_handle_form_actions() {
                 'team_id'          => $task->team_id,
                 'column_name'      => $task->column_name,
                 'title'            => $cloned_title,
+                'icon'             => (string) ( $task->icon ?? '' ),
                 'description'      => $task->description,
                 'deadline'         => $task->deadline,
                 'assigned_members' => $task->assigned_members,

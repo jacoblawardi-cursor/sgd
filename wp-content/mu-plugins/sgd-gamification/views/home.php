@@ -141,8 +141,8 @@ $all_teams = function_exists('sgd_get_all_quest_teams') ? sgd_get_all_quest_team
         <div class="sgd-hero-top">
             <div class="sgd-hero-profile">
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" title="Buka Lembar Karakter (Armory)" style="text-decoration:none;">
-                    <div class="sgd-hero-avatar-ring">
-                        <span><?php echo $home_avatar; ?></span>
+                    <div class="sgd-hero-avatar-ring sgd-pixel-avatar-ring">
+                        <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $home_avatar, 56 ) : $home_avatar; ?></span>
                         <span class="sgd-hero-lvl-tag">Lv.<?php echo $home_xp['level']; ?></span>
                     </div>
                 </a>
@@ -413,12 +413,19 @@ $all_teams = function_exists('sgd_get_all_quest_teams') ? sgd_get_all_quest_team
                             ?>
                                 <div class="sgd-dash-task-item">
                                     <div class="sgd-dash-task-top">
-                                        <div style="flex:1;">
-                                            <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $mt->team_id, 'open_task' => $mt->id, 'filter' => 'my-tasks' ], home_url( '/' ) ) ); ?>" class="sgd-dash-task-title">
-                                                <?php echo esc_html( $mt->title ); ?>
-                                            </a>
-                                            <div style="font-size:11px; color:#8fa0bd; margin-top:2px;">
-                                                Grup: <strong><?php echo esc_html( $mt->team_name ?: 'Tim' ); ?></strong>
+                                        <div style="flex:1; display:flex; align-items:flex-start; gap:10px;">
+                                            <?php if ( ! empty( $mt->icon ) && function_exists( 'sgd_render_pixel_quest_icon' ) && sgd_sanitize_quest_icon( $mt->icon ) !== '' ): ?>
+                                                <span class="sgd-pixel-portrait-wrap" style="margin-top:2px; flex-shrink:0;">
+                                                    <?php echo sgd_render_pixel_quest_icon( $mt->icon, 32 ); ?>
+                                                </span>
+                                            <?php endif; ?>
+                                            <div style="flex:1;">
+                                                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $mt->team_id, 'open_task' => $mt->id, 'filter' => 'my-tasks' ], home_url( '/' ) ) ); ?>" class="sgd-dash-task-title">
+                                                    <?php echo esc_html( $mt->title ); ?>
+                                                </a>
+                                                <div style="font-size:11px; color:#8fa0bd; margin-top:2px;">
+                                                    Grup: <strong><?php echo esc_html( $mt->team_name ?: 'Tim' ); ?></strong>
+                                                </div>
                                             </div>
                                         </div>
                                         <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
@@ -526,7 +533,7 @@ $all_teams = function_exists('sgd_get_all_quest_teams') ? sgd_get_all_quest_team
                             <div class="sgd-podium-item rank-<?php echo $idx + 1; ?>">
                                 <div class="sgd-podium-left">
                                     <span class="sgd-podium-rank"><?php echo $medals[$idx] ?? '#' . ($idx + 1); ?></span>
-                                    <span style="font-size:22px;"><?php echo $lead_user['avatar'] ?? '👤'; ?></span>
+                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $lead_user['avatar'] ?? '⚔️', 30 ) : ( $lead_user['avatar'] ?? '👤' ); ?></span>
                                     <div>
                                         <div class="sgd-podium-name"><?php echo esc_html( $lead_user['display_name'] ); ?></div>
                                         <div class="sgd-podium-sub">

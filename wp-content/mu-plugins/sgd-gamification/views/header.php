@@ -73,7 +73,7 @@ $flash = sgd_get_flash();
             <div class="sgd-unit-frame">
                 <div class="sgd-portrait sgd-fancy-portrait <?php echo $is_lvl30_plus ? 'sgd-portrait-lvl30' : ''; ?>" title="<?php echo $is_logged_in ? 'Click to open Character Armory' : ''; ?>">
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-portrait-icon-link" style="text-decoration:none; display:flex; align-items:center; justify-content:center; width:100%; height:100%;" title="Buka Lembar Karakter (Armory)">
-                        <span class="sgd-portrait-icon"><?php echo $user_avatar; ?></span>
+                        <span class="sgd-portrait-icon sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $user_avatar, 42 ) : $user_avatar; ?></span>
                     </a>
                     <?php if ( $is_logged_in ): ?>
                         <button type="button" class="sgd-avatar-modal-trigger" title="Change Hero Avatar">✎</button>
@@ -426,7 +426,7 @@ $flash = sgd_get_flash();
                             ?>
                                 <label class="sgd-avatar-option-card <?php echo $is_active_av ? 'active' : ''; ?>">
                                     <input type="radio" name="avatar_icon" value="<?php echo esc_attr( $av_icon ); ?>" <?php checked( $is_active_av ); ?> style="display:none;">
-                                    <span class="sgd-avatar-big-icon"><?php echo $av_icon; ?></span>
+                                    <span class="sgd-avatar-big-icon sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $av_icon, 54 ) : $av_icon; ?></span>
                                     <span class="sgd-avatar-opt-title"><?php echo esc_html( $av_label ); ?></span>
                                 </label>
                             <?php endforeach; ?>

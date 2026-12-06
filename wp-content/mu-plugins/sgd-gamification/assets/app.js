@@ -190,6 +190,34 @@ document.addEventListener('DOMContentLoaded', function() {
                 { f: 1567.98, type: 'sine', d: 0.85, t: 0.54 }        // G6 Shimmer
             ];
             notes.forEach(n => this.playTone(n.f, n.type || 'square', n.d, n.t));
+        },
+
+        playSlashBattle: function() {
+            // 16-bit Chrono Trigger dash whoosh -> dual sword slash crunch -> victory arpeggio
+            // Dash whoosh
+            this.playTone(220, 'triangle', 0.08, 0.35);
+            this.playTone(340, 'triangle', 0.08, 0.42);
+            // Slash #1 sharp metallic slice
+            this.playTone(1240, 'sawtooth', 0.06, 0.68);
+            this.playTone(620, 'square', 0.09, 0.72);
+            this.playTone(180, 'sawtooth', 0.11, 0.74);
+            // Slash #2 counter cross-slash critical hit
+            this.playTone(1480, 'sawtooth', 0.06, 0.86);
+            this.playTone(740, 'square', 0.10, 0.90);
+            this.playTone(140, 'sawtooth', 0.14, 0.92);
+            // Quest vanish dissolve
+            this.playTone(520, 'triangle', 0.07, 1.12);
+            this.playTone(390, 'triangle', 0.07, 1.19);
+            this.playTone(260, 'triangle', 0.09, 1.26);
+            // Classic 16-bit JRPG victory fanfare chime
+            const fanfare = [
+                { f: 523.25, type: 'square', d: 0.10, t: 1.52 },
+                { f: 659.25, type: 'square', d: 0.10, t: 1.62 },
+                { f: 783.99, type: 'square', d: 0.10, t: 1.72 },
+                { f: 1046.50, type: 'square', d: 0.36, t: 1.84 },
+                { f: 1318.51, type: 'triangle', d: 0.42, t: 1.92 }
+            ];
+            fanfare.forEach(n => this.playTone(n.f, n.type, n.d, n.t));
         }
     };
 
@@ -352,6 +380,50 @@ document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.sgd-btn, .sgd-tab-btn, .sgd-portal-card').forEach(btn => {
         btn.addEventListener('click', () => AudioEngine.playClick());
     });
+
+    // Auto-play 16-Bit Chrono Trigger Battle Slash Completion Overlay
+    const slashOverlay = document.getElementById('sgd-battle-slash-overlay');
+    if (slashOverlay) {
+        const triggerSlashSfx = function() {
+            try { AudioEngine.playSlashBattle(); } catch(e) {}
+        };
+        setTimeout(triggerSlashSfx, 120);
+
+        const closeSlashOverlay = function() {
+            AudioEngine.playClick();
+            slashOverlay.style.transition = 'opacity 0.22s ease';
+            slashOverlay.style.opacity = '0';
+            setTimeout(() => slashOverlay.remove(), 230);
+        };
+
+        const btnClose = document.getElementById('sgd-battle-close-btn');
+        if (btnClose) {
+            btnClose.addEventListener('click', closeSlashOverlay);
+        }
+
+        const btnReplay = document.getElementById('sgd-battle-replay-btn');
+        if (btnReplay) {
+            btnReplay.addEventListener('click', function() {
+                slashOverlay.classList.remove('is-playing');
+                void slashOverlay.offsetWidth;
+                slashOverlay.classList.add('is-playing');
+                triggerSlashSfx();
+            });
+        }
+
+        slashOverlay.addEventListener('click', function(e) {
+            if (e.target === slashOverlay) {
+                closeSlashOverlay();
+            }
+        });
+
+        document.addEventListener('keydown', function onSlashEsc(e) {
+            if (e.key === 'Escape' && document.getElementById('sgd-battle-slash-overlay')) {
+                closeSlashOverlay();
+                document.removeEventListener('keydown', onSlashEsc);
+            }
+        });
+    }
 
     // Auto-play victory sound if celebration banner is present
     const celebrationBanner = document.querySelector('.sgd-flash-celebration');
@@ -1543,6 +1615,11 @@ document.addEventListener('DOMContentLoaded', function() {
             const secretInput = document.getElementById('modal-task-is-secret');
             if (secretInput) {
                 secretInput.checked = (task.is_secret == 1 || task.is_secret === true || task.is_secret === '1');
+            }
+
+            // 16-Bit Quest Icon Picker (Admin)
+            if (typeof window.sgdSyncQuestIconPicker === 'function') {
+                window.sgdSyncQuestIconPicker('modal-task-icon-picker', task.icon || '');
             }
 
             // Quest Level / Rank (S / A / B / C / D / E / F)
@@ -3118,5 +3195,34 @@ document.addEventListener('DOMContentLoaded', function() {
         if (typeof sfxClick === 'function') {
             try { sfxClick(); } catch(e) {}
         }
+    };
+
+    // 16-Bit Chrono Trigger Quest / Avatar Icon Picker Controls
+    window.sgdSelectQuestIcon = function(choiceEl) {
+        if (!choiceEl) return;
+        const picker = choiceEl.closest('.sgd-qicon-picker');
+        if (!picker) return;
+        const radio = choiceEl.querySelector('.sgd-qicon-radio-input');
+        if (radio) {
+            radio.checked = true;
+        }
+        picker.querySelectorAll('.sgd-qicon-choice').forEach(function(el) {
+            el.classList.toggle('active', el === choiceEl);
+        });
+        if (typeof sfxClick === 'function') {
+            try { sfxClick(); } catch(e) {}
+        }
+    };
+
+    window.sgdSyncQuestIconPicker = function(pickerId, iconKey) {
+        const picker = document.getElementById(pickerId);
+        if (!picker) return;
+        const clean = iconKey || '';
+        picker.querySelectorAll('.sgd-qicon-choice').forEach(function(el) {
+            const match = (el.getAttribute('data-icon-key') || '') === clean;
+            el.classList.toggle('active', match);
+            const rad = el.querySelector('.sgd-qicon-radio-input');
+            if (rad) rad.checked = match;
+        });
     };
 });

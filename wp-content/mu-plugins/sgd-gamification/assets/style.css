@@ -10580,3 +10580,977 @@ body.sgd-theme-hearthstone .sgd-shop-item-card:hover {
   background: rgba(255, 215, 0, 0.05) !important;
 }
 
+
+/* =====================================================================
+   16-BIT CHRONO TRIGGER–STYLE PIXEL AVATARS & HERO ARMORY SPRITES
+   ===================================================================== */
+.sgd-pixel-portrait-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+.sgd-pixel-portrait-svg,
+.sgd-pixel-hero-svg {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.sgd-pixel-portrait-svg {
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+/* Classic SNES Chrono Trigger square-beveled portrait windows */
+.sgd-portrait {
+  border-radius: 6px !important;
+  overflow: visible;
+}
+
+.sgd-portrait .sgd-pixel-portrait-svg {
+  border-radius: 4px;
+}
+
+.sgd-hero-avatar-ring.sgd-pixel-avatar-ring {
+  border-radius: 8px !important;
+  padding: 3px;
+}
+
+.sgd-card-avatar,
+.sgd-board-avatar,
+.sgd-member-chip {
+  border-radius: 4px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sgd-card-avatar .sgd-avatar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.sgd-podium-avatar.sgd-pixel-portrait-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.sgd-podium-avatar.gold-avatar .sgd-pixel-portrait-svg {
+  box-shadow: 0 0 18px rgba(255, 215, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.7);
+}
+
+.sgd-avatar-option-card .sgd-avatar-big-icon.sgd-pixel-portrait-wrap {
+  display: inline-flex;
+  margin-bottom: 10px;
+}
+
+.sgd-avatar-option-card:hover .sgd-avatar-big-icon .sgd-pixel-portrait-svg,
+.sgd-avatar-option-card.active .sgd-avatar-big-icon .sgd-pixel-portrait-svg {
+  box-shadow: 0 0 14px rgba(255, 215, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.75);
+}
+
+/* Full-Body 16-Bit Character Stage (Armory) */
+.sgd-pixel-stage-wrap {
+  cursor: pointer;
+  user-select: none;
+  max-width: 390px;
+  height: 460px;
+  position: relative;
+}
+
+.sgd-pixel-hero-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 370px;
+  max-height: 440px;
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.75));
+}
+
+/* Authentic 16-Bit 2-Frame Stepped Idle Animation (zero sub-pixel blur) */
+.sgd-pixel-frame-1 {
+  animation: sgdPixelIdleFrame1 0.8s steps(1, end) infinite;
+}
+
+.sgd-pixel-frame-2 {
+  animation: sgdPixelIdleFrame2 0.8s steps(1, end) infinite;
+}
+
+@keyframes sgdPixelIdleFrame1 {
+  0%, 49.9%   { opacity: 1; }
+  50%, 100%   { opacity: 0; }
+}
+
+@keyframes sgdPixelIdleFrame2 {
+  0%, 49.9%   { opacity: 0; }
+  50%, 100%   { opacity: 1; }
+}
+
+/* Flip Sprite Facing (keeps pedestal grounded) */
+.sgd-pixel-sprite-wrap {
+  transform-box: view-box;
+  transform-origin: 22px 24px;
+}
+
+.sgd-pixel-flipped .sgd-pixel-sprite-wrap {
+  transform: scaleX(-1);
+}
+
+/* Chrono Trigger–Style Stepped Victory Hop */
+.sgd-pixel-victory-hop .sgd-pixel-sprite-wrap {
+  animation: sgdPixelVictoryHop 0.6s steps(1, end) 1;
+}
+
+.sgd-pixel-flipped.sgd-pixel-victory-hop .sgd-pixel-sprite-wrap {
+  animation: sgdPixelVictoryHopFlipped 0.6s steps(1, end) 1;
+}
+
+@keyframes sgdPixelVictoryHop {
+  0%   { transform: translateY(0px); }
+  15%  { transform: translateY(-2px); }
+  30%  { transform: translateY(-4px); }
+  50%  { transform: translateY(-3px); }
+  68%  { transform: translateY(-1px); }
+  82%  { transform: translateY(1px); }
+  100% { transform: translateY(0px); }
+}
+
+@keyframes sgdPixelVictoryHopFlipped {
+  0%   { transform: scaleX(-1) translateY(0px); }
+  15%  { transform: scaleX(-1) translateY(-2px); }
+  30%  { transform: scaleX(-1) translateY(-4px); }
+  50%  { transform: scaleX(-1) translateY(-3px); }
+  68%  { transform: scaleX(-1) translateY(-1px); }
+  82%  { transform: scaleX(-1) translateY(1px); }
+  100% { transform: scaleX(-1) translateY(0px); }
+}
+
+/* Stepped 16-Bit Elemental Sparkles, Rising Motes & Pedestal Runes */
+.sgd-px-sp-1 {
+  animation: sgdPixelSparkle 1.2s steps(2, end) infinite;
+}
+
+.sgd-px-sp-2 {
+  animation: sgdPixelSparkle 1.2s steps(2, end) 0.6s infinite;
+}
+
+@keyframes sgdPixelSparkle {
+  0%, 100% { opacity: 1; transform: translateY(0px); }
+  50%      { opacity: 0.2; transform: translateY(-2px); }
+}
+
+.sgd-px-m-1 { animation: sgdPixelMoteRise 1.6s steps(4, end) infinite; }
+.sgd-px-m-2 { animation: sgdPixelMoteRise 1.8s steps(4, end) 0.35s infinite; }
+.sgd-px-m-3 { animation: sgdPixelMoteRise 1.4s steps(4, end) 0.7s infinite; }
+.sgd-px-m-4 { animation: sgdPixelMoteRise 1.7s steps(4, end) 1.0s infinite; }
+.sgd-px-m-5 { animation: sgdPixelMoteRise 1.5s steps(4, end) 0.5s infinite; }
+
+@keyframes sgdPixelMoteRise {
+  0%   { opacity: 0; transform: translateY(2px); }
+  25%  { opacity: 1; transform: translateY(0px); }
+  75%  { opacity: 0.9; transform: translateY(-4px); }
+  100% { opacity: 0; transform: translateY(-7px); }
+}
+
+.sgd-pixel-pedestal-runes {
+  animation: sgdPixelRunePulse 1.4s steps(2, end) infinite;
+}
+
+@keyframes sgdPixelRunePulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+/* Combat Aura Toggle Off */
+.sgd-fx-disabled .sgd-pixel-aura-fx,
+.sgd-fx-disabled .sgd-pixel-pedestal-runes {
+  display: none !important;
+}
+
+/* =====================================================================
+   16-BIT CHRONO TRIGGER QUEST / AVATAR ICON PICKER & CARD BADGES
+   ===================================================================== */
+.sgd-qicon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+  background: #0b0f1b;
+  border: 1.5px solid #2b3550;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.sgd-qicon-picker.sgd-qicon-picker-compact {
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 5px;
+  padding: 7px;
+}
+
+.sgd-qicon-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 4px;
+  background: #14192b;
+  border: 2px solid #28334e;
+  border-radius: 6px;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.sgd-qicon-picker-compact .sgd-qicon-choice {
+  padding: 4px;
+  gap: 0;
+}
+
+.sgd-qicon-choice:hover {
+  background: #1c2440;
+  border-color: #c69b3a;
+  transform: translateY(-2px);
+}
+
+.sgd-qicon-choice.active {
+  background: linear-gradient(180deg, rgba(255, 215, 0, 0.22) 0%, rgba(160, 110, 10, 0.25) 100%);
+  border-color: #ffd700;
+  color: #fff3b0;
+  box-shadow: 0 0 10px rgba(255, 215, 0, 0.45);
+}
+
+.sgd-qicon-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sgd-qicon-none-box {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #101524;
+  border: 1.5px dashed #475569;
+  border-radius: 4px;
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  color: #94a3b8;
+}
+
+.sgd-qicon-picker-compact .sgd-qicon-none-box {
+  width: 28px;
+  height: 28px;
+  font-size: 6px;
+}
+
+/* Task & Quest Card 16-Bit Icon Display */
+.sgd-task-pixel-icon-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+
+.sgd-task-pixel-icon-badge.sgd-task-pixel-icon-urgent:not(.is-completed) {
+  filter: drop-shadow(0 0 10px rgba(255, 82, 82, 0.65));
+}
+
+.sgd-task-pixel-done-tick {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: #2ecc71;
+  border: 2px solid #0b132b;
+  color: #0b132b;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.sgd-card-quest-pixel-icon {
+  flex-shrink: 0;
+}
+
+/* Native radio input inside 16-bit icon picker + inline card icon drawer */
+.sgd-qicon-choice {
+  position: relative;
+}
+
+.sgd-qicon-radio-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.sgd-qicon-choice:has(.sgd-qicon-radio-input:checked) {
+  background: linear-gradient(180deg, rgba(255, 215, 0, 0.24) 0%, rgba(160, 110, 10, 0.28) 100%);
+  border-color: #ffd700;
+  color: #fff3b0;
+  box-shadow: 0 0 10px rgba(255, 215, 0, 0.45);
+}
+
+.sgd-task-icon-editable {
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.sgd-task-icon-editable:hover {
+  transform: scale(1.08);
+}
+
+.sgd-inline-icon-edit-drawer {
+  margin: 0 0 12px 0;
+  background: rgba(11, 15, 27, 0.92);
+  border: 1px solid rgba(198, 155, 58, 0.45);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.sgd-inline-icon-edit-summary {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: #ffd700;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.sgd-inline-icon-edit-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sgd-inline-icon-edit-form {
+  margin-top: 8px;
+}
+
+/* =====================================================================
+   16-BIT CHRONO TRIGGER HERO SLASHING QUEST VICTORY ANIMATION OVERLAY
+   ===================================================================== */
+.sgd-battle-slash-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(4, 7, 18, 0.88);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  animation: sgdBattleBackdropIn 0.22s ease-out both;
+}
+
+@keyframes sgdBattleBackdropIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.sgd-battle-slash-window {
+  width: 100%;
+  max-width: 740px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+
+/* Classic Chrono Trigger SNES Blue-Silver Double-Beveled Dialog Bar */
+.sgd-ct-dialog-bar {
+  background: linear-gradient(180deg, #1b3a84 0%, #102458 55%, #091336 100%);
+  border: 3px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 2px #475569,
+    inset 0 0 0 4px #091336,
+    0 10px 30px rgba(0, 0, 0, 0.78);
+  padding: 12px 18px;
+}
+
+.sgd-battle-tech-header {
+  text-align: center;
+}
+
+.sgd-battle-tech-kicker {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: #93c5fd;
+  letter-spacing: 1.5px;
+  margin-bottom: 5px;
+}
+
+.sgd-battle-tech-title {
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  line-height: 1.45;
+  color: #fffef5;
+}
+
+.sgd-battle-tech-title span {
+  color: #ffd700;
+}
+
+/* Battle Arena Stage */
+.sgd-battle-arena-stage {
+  position: relative;
+  height: 310px;
+  border: 3px solid #cbd5e1;
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 35%, #1e2a5a 0%, #0b1026 65%, #050814 100%);
+  box-shadow:
+    inset 0 0 0 2px #334155,
+    inset 0 0 40px rgba(0, 0, 0, 0.8),
+    0 14px 36px rgba(0, 0, 0, 0.85);
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-arena-stage {
+  animation: sgdBattleArenaShake 2.6s steps(1, end) both;
+}
+
+@keyframes sgdBattleArenaShake {
+  0%, 26%   { transform: translate(0, 0); }
+  28%       { transform: translate(-7px, 4px); }
+  30%       { transform: translate(8px, -5px); }
+  32%       { transform: translate(-6px, -3px); }
+  34%       { transform: translate(6px, 4px); }
+  36%       { transform: translate(-4px, 2px); }
+  38%       { transform: translate(5px, -3px); }
+  41%, 100% { transform: translate(0, 0); }
+}
+
+/* SNES Starry Sky & Perspective Pixel Grid Floor */
+.sgd-battle-sky-stars {
+  position: absolute;
+  inset: 0 0 42% 0;
+  background-image:
+    radial-gradient(2px 2px at 14% 25%, #fff 99%, transparent 100%),
+    radial-gradient(2px 2px at 28% 58%, #93c5fd 99%, transparent 100%),
+    radial-gradient(2px 2px at 46% 18%, #fde047 99%, transparent 100%),
+    radial-gradient(2px 2px at 63% 44%, #fff 99%, transparent 100%),
+    radial-gradient(2px 2px at 81% 22%, #67e8f9 99%, transparent 100%),
+    radial-gradient(2px 2px at 90% 52%, #fff 99%, transparent 100%);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.sgd-battle-grid-floor {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 0;
+  height: 46%;
+  background:
+    repeating-linear-gradient(90deg, rgba(96, 165, 250, 0.16) 0 2px, transparent 2px 46px),
+    repeating-linear-gradient(180deg, rgba(96, 165, 250, 0.18) 0 2px, transparent 2px 26px),
+    linear-gradient(180deg, #162044 0%, #0a1026 100%);
+  border-top: 2px solid #60a5fa;
+  box-shadow: inset 0 6px 22px rgba(56, 189, 248, 0.25);
+  pointer-events: none;
+}
+
+/* White Impact Screen Flash */
+.sgd-battle-impact-flash {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-impact-flash {
+  animation: sgdBattleImpactFlash 2.6s steps(1, end) both;
+}
+
+@keyframes sgdBattleImpactFlash {
+  0%, 26%   { opacity: 0; }
+  27%       { opacity: 0.85; }
+  29%       { opacity: 0.15; }
+  34%       { opacity: 0.65; }
+  37%, 100% { opacity: 0; }
+}
+
+/* Ground Pixel Shadow */
+.sgd-battle-ground-shadow {
+  width: 96px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(2, 4, 12, 0.75);
+  margin: -10px auto 0 auto;
+}
+
+/* LEFT FIGHTER: USER 16-BIT HERO AVATAR */
+.sgd-battle-hero-fighter {
+  position: absolute;
+  left: 14%;
+  bottom: 42px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.sgd-battle-hero-sprite-inner {
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.75));
+}
+
+.sgd-battle-hero-afterimage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  opacity: 0;
+  filter: brightness(2.2) hue-rotate(180deg) drop-shadow(0 0 8px #38bdf8);
+  pointer-events: none;
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-hero-fighter {
+  animation: sgdHeroDashAndVictory 2.6s linear both;
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-hero-afterimage {
+  animation: sgdHeroAfterimage 2.6s steps(2, end) both;
+}
+
+@keyframes sgdHeroDashAndVictory {
+  0%   { transform: translate(0, 0); }
+  10%  { transform: translate(-18px, 0); }
+  14%  { transform: translate(-20px, -4px); }
+  22%  { transform: translate(190px, -14px); }
+  27%  { transform: translate(265px, 0) scale(1.06); }
+  33%  { transform: translate(295px, -6px) scale(1.08); }
+  40%  { transform: translate(270px, 0) scale(1); }
+  52%  { transform: translate(110px, -28px); }
+  62%  { transform: translate(0, 0); }
+  68%  { transform: translate(0, -18px); }
+  74%  { transform: translate(0, 0); }
+  80%  { transform: translate(0, -14px); }
+  86%  { transform: translate(0, 0); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes sgdHeroAfterimage {
+  0%, 14%   { opacity: 0; transform: translate(0, 0); }
+  18%       { opacity: 0.65; transform: translate(-34px, 4px); }
+  24%       { opacity: 0.55; transform: translate(-44px, 2px); }
+  32%       { opacity: 0.45; transform: translate(-28px, 0); }
+  42%, 100% { opacity: 0; transform: translate(0, 0); }
+}
+
+/* RIGHT TARGET: QUEST / TASK 16-BIT AVATAR */
+.sgd-battle-quest-target {
+  position: absolute;
+  right: 13%;
+  bottom: 44px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 190px;
+}
+
+.sgd-battle-target-hud {
+  width: 100%;
+  margin-bottom: 12px;
+  text-align: center;
+  transition: opacity 0.2s ease;
+}
+
+.sgd-battle-target-name {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: #fde047;
+  text-shadow: 0 2px 4px #000;
+  margin-bottom: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sgd-battle-hp-track {
+  height: 10px;
+  background: #140a16;
+  border: 2px solid #e2e8f0;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.sgd-battle-hp-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #dc2626 0%, #f97316 55%, #facc15 100%);
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-hp-fill {
+  animation: sgdTargetHpDrain 2.6s steps(8, end) both;
+}
+
+@keyframes sgdTargetHpDrain {
+  0%, 27%   { width: 100%; }
+  33%       { width: 42%; }
+  40%, 100% { width: 0%; }
+}
+
+.sgd-battle-target-body {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sgd-battle-quest-avatar-wrap {
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.8));
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-quest-avatar-wrap {
+  animation: sgdQuestAvatarSlashed 2.6s steps(1, end) both;
+}
+
+@keyframes sgdQuestAvatarSlashed {
+  0%        { transform: translate(0, 0); opacity: 1; filter: drop-shadow(0 8px 14px rgba(0,0,0,0.8)); }
+  12%       { transform: translate(0, -4px); opacity: 1; }
+  26%       { transform: translate(0, 0); opacity: 1; }
+  28%       { transform: translate(12px, -4px) scale(1.08); opacity: 1; filter: brightness(6) contrast(2); }
+  30%       { transform: translate(-10px, 3px); opacity: 1; filter: brightness(1); }
+  33%       { transform: translate(14px, -6px) scale(1.1); opacity: 1; filter: brightness(6) contrast(2); }
+  36%       { transform: translate(-8px, 4px); opacity: 0.9; filter: brightness(2.5) saturate(2); }
+  41%       { transform: translate(6px, -4px) scale(1.05, 0.85); opacity: 0.7; filter: brightness(4); }
+  46%       { transform: translate(-4px, -10px) scale(1.15, 0.55); opacity: 0.4; filter: brightness(5); }
+  52%, 100% { transform: translate(0, -18px) scale(1.25, 0.1); opacity: 0; }
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-target-shadow {
+  animation: sgdTargetShadowFade 2.6s steps(2, end) both;
+}
+
+@keyframes sgdTargetShadowFade {
+  0%, 45%   { opacity: 1; transform: scale(1); }
+  54%, 100% { opacity: 0; transform: scale(0.3); }
+}
+
+/* 16-BIT DIAGONAL PIXEL SWORD SLASH ARC */
+.sgd-battle-slash-fx-layer {
+  position: absolute;
+  inset: -12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.sgd-battle-slash-svg {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.9));
+}
+
+.sgd-slash-arc-1,
+.sgd-slash-arc-2 {
+  opacity: 0;
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-slash-arc-1 {
+  animation: sgdPixelSlashOne 2.6s steps(4, end) both;
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-slash-arc-2 {
+  animation: sgdPixelSlashTwo 2.6s steps(4, end) both;
+}
+
+@keyframes sgdPixelSlashOne {
+  0%, 25%   { opacity: 0; clip-path: inset(0 0 100% 100%); }
+  27%       { opacity: 1; clip-path: inset(0 0 40% 40%); }
+  30%       { opacity: 1; clip-path: inset(0 0 0 0); }
+  35%       { opacity: 0.85; clip-path: inset(30% 30% 0 0); }
+  38%, 100% { opacity: 0; clip-path: inset(100% 100% 0 0); }
+}
+
+@keyframes sgdPixelSlashTwo {
+  0%, 31%   { opacity: 0; clip-path: inset(0 100% 100% 0); }
+  33%       { opacity: 1; clip-path: inset(0 35% 35% 0); }
+  36%       { opacity: 1; clip-path: inset(0 0 0 0); }
+  41%       { opacity: 0.8; clip-path: inset(35% 0 0 35%); }
+  45%, 100% { opacity: 0; clip-path: inset(100% 0 0 100%); }
+}
+
+/* 8 PIXEL SPARKS BURST OUTWARD ON IMPACT */
+.sgd-battle-sparks-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.sgd-bspark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s1 { animation: sgdSpark1 2.6s steps(5, end) both; }
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s2 { animation: sgdSpark2 2.6s steps(5, end) both; }
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s3 { animation: sgdSpark3 2.6s steps(5, end) both; }
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s4 { animation: sgdSpark4 2.6s steps(5, end) both; }
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s5 { animation: sgdSpark5 2.6s steps(5, end) both; }
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s6 { animation: sgdSpark6 2.6s steps(5, end) both; }
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s7 { animation: sgdSpark7 2.6s steps(5, end) both; }
+.sgd-battle-slash-backdrop.is-playing .sgd-bspark.s8 { animation: sgdSpark8 2.6s steps(5, end) both; }
+
+@keyframes sgdSpark1 { 0%,27%{opacity:0;transform:translate(0,0)} 29%{opacity:1} 45%{opacity:0;transform:translate(-72px,-64px)} 100%{opacity:0} }
+@keyframes sgdSpark2 { 0%,27%{opacity:0;transform:translate(0,0)} 29%{opacity:1} 45%{opacity:0;transform:translate(76px,-56px)} 100%{opacity:0} }
+@keyframes sgdSpark3 { 0%,27%{opacity:0;transform:translate(0,0)} 29%{opacity:1} 45%{opacity:0;transform:translate(82px,18px)} 100%{opacity:0} }
+@keyframes sgdSpark4 { 0%,27%{opacity:0;transform:translate(0,0)} 29%{opacity:1} 45%{opacity:0;transform:translate(-68px,46px)} 100%{opacity:0} }
+@keyframes sgdSpark5 { 0%,32%{opacity:0;transform:translate(0,0)} 34%{opacity:1} 50%{opacity:0;transform:translate(10px,-82px)} 100%{opacity:0} }
+@keyframes sgdSpark6 { 0%,32%{opacity:0;transform:translate(0,0)} 34%{opacity:1} 50%{opacity:0;transform:translate(62px,64px)} 100%{opacity:0} }
+@keyframes sgdSpark7 { 0%,32%{opacity:0;transform:translate(0,0)} 34%{opacity:1} 50%{opacity:0;transform:translate(-84px,-8px)} 100%{opacity:0} }
+@keyframes sgdSpark8 { 0%,32%{opacity:0;transform:translate(0,0)} 34%{opacity:1} 50%{opacity:0;transform:translate(-18px,76px)} 100%{opacity:0} }
+
+/* FLOATING SNES CRITICAL DAMAGE POPUP */
+.sgd-battle-dmg-popup {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sgd-battle-dmg-crit {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: #38bdf8;
+  text-shadow: 2px 2px 0 #091336, -1px -1px 0 #091336;
+  margin-bottom: 3px;
+}
+
+.sgd-battle-dmg-num {
+  font-family: var(--font-pixel);
+  font-size: 22px;
+  color: #fde047;
+  text-shadow: 3px 3px 0 #7f1d1d, -2px -2px 0 #181224, 0 0 14px rgba(253, 224, 71, 0.85);
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-dmg-popup {
+  animation: sgdBattleDmgBounce 2.6s ease-out both;
+}
+
+@keyframes sgdBattleDmgBounce {
+  0%, 28%   { opacity: 0; transform: translate(-50%, 16px) scale(0.6); }
+  32%       { opacity: 1; transform: translate(-50%, -26px) scale(1.2); }
+  38%       { opacity: 1; transform: translate(-50%, -10px) scale(1); }
+  44%       { opacity: 1; transform: translate(-50%, -20px) scale(1); }
+  58%       { opacity: 1; transform: translate(-50%, -28px) scale(1); }
+  66%, 100% { opacity: 0; transform: translate(-50%, -46px) scale(0.95); }
+}
+
+/* VICTORY BANNER STAMP */
+.sgd-battle-victory-banner {
+  position: absolute;
+  right: 9%;
+  top: 44%;
+  transform: translateY(-50%);
+  z-index: 18;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sgd-battle-victory-stamp {
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  color: #ffd700;
+  background: rgba(9, 19, 54, 0.92);
+  border: 2px solid #ffd700;
+  border-radius: 6px;
+  padding: 10px 14px;
+  text-shadow: 2px 2px 0 #000;
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+.sgd-battle-slash-backdrop.is-playing .sgd-battle-victory-banner {
+  animation: sgdBattleVictoryStamp 2.6s ease-out both;
+}
+
+@keyframes sgdBattleVictoryStamp {
+  0%, 56%   { opacity: 0; transform: translateY(-50%) scale(1.5); }
+  64%       { opacity: 1; transform: translateY(-50%) scale(0.95); }
+  70%, 100% { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+
+/* BOTTOM CHRONO TRIGGER ATB STATUS & REWARDS HUD */
+.sgd-battle-bottom-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sgd-battle-party-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sgd-battle-party-name {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.sgd-battle-party-lv {
+  color: #ffd700;
+  font-size: 9px;
+}
+
+.sgd-battle-atb-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sgd-battle-atb-lbl,
+.sgd-battle-atb-max {
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  color: #93c5fd;
+}
+
+.sgd-battle-atb-max {
+  color: #4ade80;
+}
+
+.sgd-battle-atb-track {
+  width: 96px;
+  height: 8px;
+  background: #060b1d;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 2px;
+  overflow: hidden;
+  display: inline-block;
+}
+
+.sgd-battle-atb-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8 0%, #4ade80 100%);
+}
+
+.sgd-battle-rewards-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sgd-battle-reward-chip {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  border: 1.5px solid;
+}
+
+.sgd-battle-reward-chip.xp {
+  background: rgba(255, 215, 0, 0.16);
+  border-color: #ffd700;
+  color: #fde047;
+}
+
+.sgd-battle-reward-chip.gem {
+  background: rgba(0, 229, 255, 0.16);
+  border-color: #00e5ff;
+  color: #67e8f9;
+}
+
+.sgd-battle-reward-chip.streak {
+  background: rgba(255, 107, 53, 0.18);
+  border-color: #ff6b35;
+  color: #fdba74;
+}
+
+.sgd-battle-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .sgd-battle-arena-stage {
+    height: 250px;
+  }
+  .sgd-battle-hero-fighter {
+    left: 6%;
+    bottom: 28px;
+  }
+  .sgd-battle-quest-target {
+    right: 6%;
+    bottom: 30px;
+    width: 145px;
+  }
+  @keyframes sgdHeroDashAndVictory {
+    0%   { transform: translate(0, 0); }
+    10%  { transform: translate(-10px, 0); }
+    27%  { transform: translate(135px, 0) scale(1.05); }
+    35%  { transform: translate(150px, -4px) scale(1.06); }
+    62%  { transform: translate(0, 0); }
+    72%  { transform: translate(0, -14px); }
+    80%  { transform: translate(0, 0); }
+    100% { transform: translate(0, 0); }
+  }
+  .sgd-battle-victory-banner {
+    right: 50%;
+    transform: translate(50%, -50%);
+  }
+  .sgd-battle-victory-stamp {
+    font-size: 10px;
+  }
+}

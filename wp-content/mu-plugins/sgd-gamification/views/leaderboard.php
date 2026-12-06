@@ -49,8 +49,11 @@ foreach ( $leaderboard as $hero ) {
         ?>
             <div class="sgd-podium-card podium-silver">
                 <div class="sgd-podium-rank-badge">🥈 2ND PLACE</div>
-                <div class="sgd-podium-avatar">
-                    <?php echo $second['avatar'] ?? sgd_get_user_avatar( $second['user_id'] ); ?>
+                <div class="sgd-podium-avatar sgd-pixel-portrait-wrap">
+                    <?php
+                    $sec_av = $second['avatar'] ?? sgd_get_user_avatar( $second['user_id'] );
+                    echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $sec_av, 58 ) : $sec_av;
+                    ?>
                 </div>
                 <div class="sgd-podium-name"><?php echo esc_html( $second['display_name'] ); ?></div>
                 <div class="sgd-podium-faction">
@@ -75,8 +78,11 @@ foreach ( $leaderboard as $hero ) {
             <div class="sgd-podium-card podium-gold">
                 <div class="sgd-podium-crown">👑</div>
                 <div class="sgd-podium-rank-badge gold-badge">🥇 GRAND CHAMPION</div>
-                <div class="sgd-podium-avatar gold-avatar">
-                    <?php echo $first['avatar'] ?? sgd_get_user_avatar( $first['user_id'] ); ?>
+                <div class="sgd-podium-avatar gold-avatar sgd-pixel-portrait-wrap">
+                    <?php
+                    $fst_av = $first['avatar'] ?? sgd_get_user_avatar( $first['user_id'] );
+                    echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $fst_av, 68 ) : $fst_av;
+                    ?>
                 </div>
                 <div class="sgd-podium-name" style="font-size:18px; color:#ffd700;"><?php echo esc_html( $first['display_name'] ); ?></div>
                 <div class="sgd-podium-faction" style="color:#ffeaa7;">
@@ -100,8 +106,11 @@ foreach ( $leaderboard as $hero ) {
         ?>
             <div class="sgd-podium-card podium-bronze">
                 <div class="sgd-podium-rank-badge">🥉 3RD PLACE</div>
-                <div class="sgd-podium-avatar">
-                    <?php echo $third['avatar'] ?? sgd_get_user_avatar( $third['user_id'] ); ?>
+                <div class="sgd-podium-avatar sgd-pixel-portrait-wrap">
+                    <?php
+                    $trd_av = $third['avatar'] ?? sgd_get_user_avatar( $third['user_id'] );
+                    echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $trd_av, 58 ) : $trd_av;
+                    ?>
                 </div>
                 <div class="sgd-podium-name"><?php echo esc_html( $third['display_name'] ); ?></div>
                 <div class="sgd-podium-faction">
@@ -169,7 +178,7 @@ foreach ( $leaderboard as $hero ) {
                     </td>
                     <td>
                         <div style="display:flex; align-items:center; gap:10px;">
-                            <span style="font-size:24px;"><?php echo $avatar_icon; ?></span>
+                            <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $avatar_icon, 32 ) : $avatar_icon; ?></span>
                             <div>
                                 <div style="font-weight:bold; color:#fff; font-size:14px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                     <?php echo esc_html( $hero['display_name'] ); ?>

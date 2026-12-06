@@ -157,8 +157,8 @@ foreach ( $emp_unlocked_raw as $eu ) {
                     <div class="sgd-promo-candidate-card <?php echo $is_manager ? 'promoted-card' : ''; ?>" style="background:#141724; border:2px solid #ffd700; border-radius:10px; padding:22px; box-shadow:0 8px 24px rgba(0,0,0,0.6);">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:15px; border-bottom:1px solid #2d3852; padding-bottom:16px; margin-bottom:18px;">
                             <div style="display:flex; align-items:center; gap:16px;">
-                                <div style="width:58px; height:58px; border-radius:50%; border:3px solid #ffd700; background:#0b0d14; display:flex; align-items:center; justify-content:center; font-size:32px; box-shadow:0 0 15px rgba(255,215,0,0.5); position:relative;">
-                                    <?php echo esc_html( $cand['avatar'] ); ?>
+                                <div style="width:58px; height:58px; border-radius:6px; border:3px solid #ffd700; background:#0b0d14; display:flex; align-items:center; justify-content:center; box-shadow:0 0 15px rgba(255,215,0,0.5); position:relative;">
+                                    <?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $cand['avatar'], 48 ) : esc_html( $cand['avatar'] ); ?>
                                     <span style="position:absolute; bottom:-4px; right:-4px; background:#ffd700; color:#000; font-family:var(--font-pixel); font-size:8px; font-weight:bold; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; border:2px solid #000;">
                                         30
                                     </span>
@@ -370,7 +370,7 @@ foreach ( $emp_unlocked_raw as $eu ) {
                         <tr style="border-bottom:1px solid #1f2538;">
                             <td style="padding:10px 14px;">
                                 <div style="display:flex; align-items:center; gap:8px;">
-                                    <span style="font-size:22px;"><?php echo $u_avatar; ?></span>
+                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $u_avatar, 30 ) : $u_avatar; ?></span>
                                     <div>
                                         <div style="font-weight:bold; color:#fff;"><?php echo esc_html( $u->display_name ); ?></div>
                                         <div style="font-size:11px; color:#8fa0bd;"><?php echo esc_html( $u->user_login ); ?></div>
@@ -531,6 +531,13 @@ foreach ( $emp_unlocked_raw as $eu ) {
                     <input type="text" name="title" class="sgd-form-input" value="<?php echo esc_attr( $edit_task ? $edit_task->title : '' ); ?>" placeholder="e.g. Server Health Verification" required>
                 </div>
 
+                <?php if ( function_exists( 'sgd_render_pixel_icon_picker' ) ): ?>
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label">🎨 16-Bit Quest / Avatar Icon (Chrono Trigger Style)</label>
+                    <?php echo sgd_render_pixel_icon_picker( 'task_icon', $edit_task ? ( $edit_task->icon ?? '' ) : '', 'admin-task-icon-picker', false ); ?>
+                </div>
+                <?php endif; ?>
+
                 <div class="sgd-form-group">
                     <label class="sgd-form-label">Quest Description & Acceptance Criteria</label>
                     <textarea name="description" rows="3" class="sgd-form-textarea" placeholder="Detail the exact steps and requirements for this task..." required><?php echo esc_textarea( $edit_task ? $edit_task->description : '' ); ?></textarea>
@@ -588,7 +595,12 @@ foreach ( $emp_unlocked_raw as $eu ) {
                                 <?php endif; ?>
                             </td>
                             <td style="padding:10px 14px; color:#fff; font-weight:bold;">
-                                <?php echo esc_html( $t->title ); ?>
+                                <div style="display:flex; align-items:center; gap:10px;">
+                                    <?php if ( ! empty( $t->icon ) && function_exists( 'sgd_render_pixel_quest_icon' ) && sgd_sanitize_quest_icon( $t->icon ) !== '' ): ?>
+                                        <span class="sgd-pixel-portrait-wrap" title="16-Bit Quest Icon"><?php echo sgd_render_pixel_quest_icon( $t->icon, 30 ); ?></span>
+                                    <?php endif; ?>
+                                    <span><?php echo esc_html( $t->title ); ?></span>
+                                </div>
                             </td>
                             <td style="padding:10px 14px;">
                                 <?php if ( $assigned_user ): ?>
@@ -968,7 +980,7 @@ foreach ( $emp_unlocked_raw as $eu ) {
                         <tr class="sgd-admin-user-row" style="border-bottom:1px solid #1f2538; transition:background 0.15s ease;">
                             <td style="padding:10px 12px;">
                                 <div style="display:flex; align-items:center; gap:8px;">
-                                    <span style="font-size:20px;"><?php echo $ru['avatar']; ?></span>
+                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $ru['avatar'], 28 ) : $ru['avatar']; ?></span>
                                     <div>
                                         <div style="font-weight:bold; color:#fff; font-size:13px;" class="sgd-user-name">
                                             <?php echo esc_html( $ru['display_name'] ); ?>
