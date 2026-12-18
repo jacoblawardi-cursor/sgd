@@ -76,6 +76,20 @@ function sgd_install_database() {
         $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `icon` VARCHAR(50) DEFAULT '' AFTER `category`" );
     }
 
+    // Ensure submission/verification columns exist on daily/urgent tasks table
+    $has_task_ver_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_tasks` LIKE 'verified_by'" );
+    if ( empty( $has_task_ver_col ) ) {
+        $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `verified_by` BIGINT UNSIGNED DEFAULT 0 AFTER `proof_notes`" );
+        $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `verified_time` DATETIME DEFAULT NULL AFTER `verified_by`" );
+        $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `verification_notes` TEXT DEFAULT NULL AFTER `verified_time`" );
+    }
+
+    // Ensure scheduled_date (work date) column exists on daily/urgent tasks table
+    $has_task_sched_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_tasks` LIKE 'scheduled_date'" );
+    if ( empty( $has_task_sched_col ) ) {
+        $wpdb->query( "ALTER TABLE `$table_tasks` ADD COLUMN `scheduled_date` DATE DEFAULT NULL AFTER `assigned_to`" );
+    }
+
     // Task completions & photo proof log table (preserves photo submissions across recurring daily resets)
     $table_task_logs = $wpdb->prefix . 'sgd_task_logs';
     $sql_task_logs = "CREATE TABLE IF NOT EXISTS $table_task_logs (
@@ -420,7 +434,197 @@ function sgd_install_database() {
         }
     }
 
-    // Cicle Kanban: Task Comments table
+    // Ensure Submitted -> Verified / Needs Revision, Blocked (Reason + Owner), & Open Part/Vendor Dependency columns exist
+    $has_ver_status_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_quest_tasks` LIKE 'verification_status'" );
+    if ( empty( $has_ver_status_col ) ) {
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `verification_status` VARCHAR(30) NOT NULL DEFAULT 'none' AFTER `column_name`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `submitted_by` BIGINT UNSIGNED DEFAULT 0 AFTER `verification_status`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `submitted_at` DATETIME DEFAULT NULL AFTER `submitted_by`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `submission_notes` TEXT DEFAULT NULL AFTER `submitted_at`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `work_verified` TINYINT(1) NOT NULL DEFAULT 0 AFTER `submission_notes`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `verified_by` BIGINT UNSIGNED DEFAULT 0 AFTER `work_verified`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `verified_at` DATETIME DEFAULT NULL AFTER `verified_by`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `verification_notes` TEXT DEFAULT NULL AFTER `verified_at`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `is_blocked` TINYINT(1) NOT NULL DEFAULT 0 AFTER `verification_notes`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `blocker_reason` TEXT DEFAULT NULL AFTER `is_blocked`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `blocker_owner_id` BIGINT UNSIGNED DEFAULT 0 AFTER `blocker_reason`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `blocker_category` VARCHAR(30) DEFAULT 'other' AFTER `blocker_owner_id`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `blocked_at` DATETIME DEFAULT NULL AFTER `blocker_category`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `has_open_dependency` TINYINT(1) NOT NULL DEFAULT 0 AFTER `blocked_at`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `dependency_type` VARCHAR(30) DEFAULT '' AFTER `has_open_dependency`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `dependency_note` TEXT DEFAULT NULL AFTER `dependency_type`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `dependency_owner_id` BIGINT UNSIGNED DEFAULT 0 AFTER `dependency_note`" );
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `dependency_status` VARCHAR(20) NOT NULL DEFAULT 'none' AFTER `dependency_owner_id`" );
+        // Mark existing completed tasks as verified
+        $wpdb->query( "UPDATE `$table_quest_tasks` SET `verification_status` = 'verified', `work_verified` = 1 WHERE `column_name` = 'Selesai'" );
+    }
+
+    // Ensure scheduled_date (work date) column exists on Kanban quest tasks table
+    $has_q_sched_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_quest_tasks` LIKE 'scheduled_date'" );
+    if ( empty( $has_q_sched_col ) ) {
+        $wpdb->query( "ALTER TABLE `$table_quest_tasks` ADD COLUMN `scheduled_date` DATE DEFAULT NULL AFTER `deadline`" );
+    }
+
+    // One-time realistic seed for SGD operational workflow states (Submitted, Blocked w/ Reason+Owner, Verified Work + Open Part/Vendor Dependency, Needs Revision)
+    if ( ! get_option( 'sgd_v2_operational_workflow_seeded' ) ) {
+        $first_team_id = (int) $wpdb->get_var( "SELECT id FROM `$table_quest_teams` ORDER BY id ASC LIMIT 1" );
+        if ( $first_team_id > 0 ) {
+            $adm_u  = get_user_by( 'login', 'admin' );
+            $emp1_u = get_user_by( 'login', 'employee' );
+            $emp2_u = get_user_by( 'login', 'employee2' );
+            $adm_id_s  = $adm_u ? (int) $adm_u->ID : 1;
+            $emp1_id_s = $emp1_u ? (int) $emp1_u->ID : $adm_id_s;
+            $emp2_id_s = $emp2_u ? (int) $emp2_u->ID : $adm_id_s;
+
+            // Ensure employee2 (Jaina) has Coordinator job class if still generic Staff so Coordinator role view works out-of-the-box
+            if ( $emp2_u ) {
+                $emp2_cls = get_user_meta( $emp2_id_s, 'sgd_job_class', true );
+                if ( empty( $emp2_cls ) || strtolower( $emp2_cls ) === 'staff' ) {
+                    update_user_meta( $emp2_id_s, 'sgd_job_class', 'Koordinator' );
+                }
+            }
+
+            $existing_submitted = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table_quest_tasks` WHERE column_name = 'Submitted'" );
+            $existing_blocked   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table_quest_tasks` WHERE column_name = 'Blocked' OR is_blocked = 1" );
+            $now_ts = current_time( 'timestamp' );
+
+            if ( $existing_submitted === 0 ) {
+                $wpdb->insert( $table_quest_tasks, [
+                    'team_id'             => $first_team_id,
+                    'column_name'         => 'Submitted',
+                    'verification_status' => 'submitted',
+                    'submitted_by'        => $emp1_id_s,
+                    'submitted_at'        => date( 'Y-m-d H:i:s', $now_ts - 3600 * 2 ),
+                    'submission_notes'    => 'Kalibrasi panel distribusi selesai dilakukan, suhu stabil 34°C, foto bukti pengukuran & label panel sudah dilampirkan.',
+                    'title'               => 'Inspeksi & Kalibrasi Panel Distribusi Lantai 3',
+                    'description'         => '<p>Pemeriksaan konektor MCB, pengukuran beban fase R-S-T, dan pelabelan ulang panel distribusi utama Lantai 3.</p>',
+                    'deadline'            => date( 'Y-m-d H:i:s', $now_ts + 3600 * 5 ),
+                    'assigned_members'    => (string) $emp1_id_s,
+                    'labels'              => wp_json_encode( [ [ 'name' => '📋 Verifikasi', 'color' => '#B4690E' ] ] ),
+                    'checklist'           => wp_json_encode( [
+                        [ 'id' => 'chk_sub_1', 'text' => 'Cek foto bukti pengukuran beban fase R-S-T', 'completed' => true ],
+                        [ 'id' => 'chk_sub_2', 'text' => 'Pastikan label & penutup panel terkunci aman', 'completed' => false ],
+                    ] ),
+                    'quest_level'         => 'E',
+                    'reward_type'         => 'both',
+                    'reward_xp'           => 250,
+                    'reward_gold'         => 75,
+                    'sort_order'          => 1,
+                    'created_by'          => $emp2_id_s,
+                    'created_at'          => date( 'Y-m-d H:i:s', $now_ts - 86400 ),
+                    'updated_at'          => current_time( 'mysql' ),
+                ] );
+            }
+
+            if ( $existing_blocked === 0 ) {
+                // 1) Technician work ALREADY VERIFIED, but Part/Vendor dependency is still OPEN (Blocked)
+                $wpdb->insert( $table_quest_tasks, [
+                    'team_id'             => $first_team_id,
+                    'column_name'         => 'Blocked',
+                    'verification_status' => 'verified',
+                    'submitted_by'        => $emp1_id_s,
+                    'submitted_at'        => date( 'Y-m-d H:i:s', $now_ts - 3600 * 5 ),
+                    'submission_notes'    => 'Unit chiller sudah dibongkar, dibersihkan, dan jalur pipa disiapkan. Tinggal pasang katup ekspansi baru.',
+                    'work_verified'       => 1,
+                    'verified_by'         => $emp2_id_s,
+                    'verified_at'         => date( 'Y-m-d H:i:s', $now_ts - 3600 * 3 ),
+                    'verification_notes'  => 'Pekerjaan teknisi di lapangan terverifikasi rapi. Tiket tetap terbuka menunggu kedatangan spare part dari vendor.',
+                    'is_blocked'          => 1,
+                    'blocker_reason'      => 'Menunggu pengiriman Spare Part Expansion Valve #EV-420 dari Vendor PT Mitra Teknik (ETA besok 10:00).',
+                    'blocker_owner_id'    => $emp2_id_s,
+                    'blocker_category'    => 'part',
+                    'blocked_at'          => date( 'Y-m-d H:i:s', $now_ts - 3600 * 3 ),
+                    'has_open_dependency' => 1,
+                    'dependency_type'     => 'part',
+                    'dependency_note'     => 'PO #PO-2026-881 — Spare Part Expansion Valve #EV-420 (PT Mitra Teknik)',
+                    'dependency_owner_id' => $emp2_id_s,
+                    'dependency_status'   => 'open',
+                    'title'               => 'Perbaikan Unit Chiller Gedung B — Penggantian Expansion Valve',
+                    'description'         => '<p>Diagnosa kebocoran tekanan refrigerant pada Chiller #2 dan persiapan penggantian Expansion Valve.</p>',
+                    'deadline'            => date( 'Y-m-d H:i:s', $now_ts + 86400 ),
+                    'assigned_members'    => (string) $emp1_id_s,
+                    'labels'              => wp_json_encode( [ [ 'name' => '🔩 Part/Vendor', 'color' => '#B4690E' ] ] ),
+                    'checklist'           => wp_json_encode( [
+                        [ 'id' => 'chk_blk_1', 'text' => 'Diagnosa & pembongkaran katup lama (Teknisi)', 'completed' => true ],
+                        [ 'id' => 'chk_blk_2', 'text' => 'Foto bukti jalur pipa bersih & tersegel', 'completed' => true ],
+                    ] ),
+                    'quest_level'         => 'D',
+                    'reward_type'         => 'both',
+                    'reward_xp'           => 300,
+                    'reward_gold'         => 100,
+                    'sort_order'          => 1,
+                    'created_by'          => $emp2_id_s,
+                    'created_at'          => date( 'Y-m-d H:i:s', $now_ts - 86400 * 2 ),
+                    'updated_at'          => current_time( 'mysql' ),
+                ] );
+
+                // 2) Blocked waiting for Executive / Management approval (Critical / Decision waiting on You)
+                $wpdb->insert( $table_quest_tasks, [
+                    'team_id'             => $first_team_id,
+                    'column_name'         => 'Blocked',
+                    'verification_status' => 'none',
+                    'is_blocked'          => 1,
+                    'blocker_reason'      => 'Membutuhkan persetujuan anggaran lembur & penawaran Vendor Genset (Rp 8,5 jt) sebelum teknisi vendor bisa masuk.',
+                    'blocker_owner_id'    => $adm_id_s,
+                    'blocker_category'    => 'vendor',
+                    'blocked_at'          => date( 'Y-m-d H:i:s', $now_ts - 3600 * 6 ),
+                    'has_open_dependency' => 1,
+                    'dependency_type'     => 'vendor',
+                    'dependency_note'     => 'Penawaran Vendor CV Daya Prima — Servis Overhaul Genset 250 kVA',
+                    'dependency_owner_id' => $adm_id_s,
+                    'dependency_status'   => 'open',
+                    'title'               => 'Overhaul Berkala Genset Cadangan 250 kVA',
+                    'description'         => '<p>Jadwal servis 1.000 jam operasional genset cadangan utama bersama teknisi vendor resmi.</p>',
+                    'deadline'            => date( 'Y-m-d H:i:s', $now_ts - 3600 * 4 ), // Overdue critical exception
+                    'assigned_members'    => implode( ',', [ $emp1_id_s, $emp2_id_s ] ),
+                    'labels'              => wp_json_encode( [ [ 'name' => '🔴 Kritis', 'color' => '#B42318' ] ] ),
+                    'checklist'           => wp_json_encode( [
+                        [ 'id' => 'chk_gen_1', 'text' => 'Persetujuan penawaran vendor & jadwal shutdown', 'completed' => false ],
+                        [ 'id' => 'chk_gen_2', 'text' => 'Uji beban 30 menit pasca servis', 'completed' => false ],
+                    ] ),
+                    'quest_level'         => 'C',
+                    'reward_type'         => 'both',
+                    'reward_xp'           => 400,
+                    'reward_gold'         => 150,
+                    'sort_order'          => 2,
+                    'created_by'          => $emp2_id_s,
+                    'created_at'          => date( 'Y-m-d H:i:s', $now_ts - 86400 * 3 ),
+                    'updated_at'          => current_time( 'mysql' ),
+                ] );
+
+                // 3) Needs Revision task in Dikerjakan for Technician to fix & resubmit
+                $wpdb->insert( $table_quest_tasks, [
+                    'team_id'             => $first_team_id,
+                    'column_name'         => 'Dikerjakan',
+                    'verification_status' => 'needs_revision',
+                    'submitted_by'        => $emp1_id_s,
+                    'submitted_at'        => date( 'Y-m-d H:i:s', $now_ts - 3600 * 4 ),
+                    'verified_by'         => $emp2_id_s,
+                    'verified_at'         => date( 'Y-m-d H:i:s', $now_ts - 3600 * 1 ),
+                    'verification_notes'  => 'Foto bukti segel hydrant di tangga darurat Utara kurang jelas & pressure gauge belum terlihat. Mohon foto ulang dan submit kembali.',
+                    'title'               => 'Pengecekan Tekanan & Segel Box Hydrant Zona Utara',
+                    'description'         => '<p>Pemeriksaan tekanan pompa hydrant, kondisi selang, nozzle, dan segel pengaman pada seluruh box Zona Utara.</p>',
+                    'deadline'            => date( 'Y-m-d H:i:s', $now_ts + 3600 * 3 ),
+                    'assigned_members'    => (string) $emp1_id_s,
+                    'labels'              => wp_json_encode( [ [ 'name' => '↩️ Revisi', 'color' => '#B4690E' ] ] ),
+                    'checklist'           => wp_json_encode( [
+                        [ 'id' => 'chk_rev_1', 'text' => 'Cek kondisi fisik selang & nozzle', 'completed' => true ],
+                        [ 'id' => 'chk_rev_2', 'text' => 'Foto pressure gauge terbaca jelas + segel utuh', 'completed' => false ],
+                    ] ),
+                    'quest_level'         => 'F',
+                    'reward_type'         => 'both',
+                    'reward_xp'           => 200,
+                    'reward_gold'         => 50,
+                    'sort_order'          => 0,
+                    'created_by'          => $emp2_id_s,
+                    'created_at'          => date( 'Y-m-d H:i:s', $now_ts - 86400 ),
+                    'updated_at'          => current_time( 'mysql' ),
+                ] );
+            }
+
+            update_option( 'sgd_v2_operational_workflow_seeded', 1 );
+        }
+    }
     $table_quest_comments = $wpdb->prefix . 'sgd_quest_comments';
     $sql_quest_comments = "CREATE TABLE IF NOT EXISTS $table_quest_comments (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -1441,14 +1645,95 @@ function sgd_get_avatar_options() {
 
 function sgd_get_available_job_classes() {
     return [
-        'Staff'             => 'Staff (Entry Hero)',
-        'Senior Staff'      => 'Senior Staff (Experienced Specialist)',
-        'Team Lead'         => 'Team Lead (Squad Commander)',
-        'Assistant Manager' => 'Assistant Manager (Junior Officer)',
-        'Manager'           => 'Manager (Full Department Leader)',
-        'Senior Manager'    => 'Senior Manager (Executive Strategist)',
-        'Director'          => 'Director / Guild Marshal',
+        'Teknisi'           => 'Teknisi (Field & Technical Execution)',
+        'Staff'             => 'Staff / Teknisi Operasional',
+        'Senior Staff'      => 'Senior Teknisi / Specialist',
+        'Koordinator'       => 'Koordinator (Blocker & Dispatch Lead)',
+        'Supervisor'        => 'Supervisor (Work Verification Lead)',
+        'Team Lead'         => 'Team Lead / Koordinator Lapangan',
+        'Assistant Manager' => 'Assistant Manager',
+        'Manager'           => 'Manager (Department Leader)',
+        'Senior Manager'    => 'Senior Manager (Operations)',
+        'Director'          => 'Director / Pimpinan SGD',
     ];
+}
+
+/**
+ * Determine the operational lens for the unified "Hari Ini" screen:
+ * - 'executive'   : You / Admin / Director / Senior Manager (exceptions & decisions waiting on you)
+ * - 'coordinator' : Coordinator / Supervisor / Manager / Team Lead / Team Manager (blocked jobs & who needs to act + verification queue)
+ * - 'technician'  : Technician / Staff (next job & what to submit)
+ */
+function sgd_get_user_operational_lens( $user_id = null ) {
+    global $wpdb;
+    if ( ! $user_id ) {
+        $user_id = get_current_user_id();
+    }
+    if ( ! $user_id ) {
+        return 'technician';
+    }
+    if ( user_can( $user_id, 'administrator' ) ) {
+        return 'executive';
+    }
+    $job_class = strtolower( trim( (string) sgd_get_user_job_class( $user_id ) ) );
+    if ( in_array( $job_class, [ 'administrator', 'director', 'senior manager', 'pimpinan' ], true ) ) {
+        return 'executive';
+    }
+    if ( in_array( $job_class, [ 'koordinator', 'coordinator', 'supervisor', 'manager', 'assistant manager', 'team lead' ], true ) ) {
+        return 'coordinator';
+    }
+    // Also treat assigned team managers as coordinators/supervisors
+    $table_teams = $wpdb->prefix . 'sgd_quest_teams';
+    $manages_team = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$table_teams` WHERE manager_id = %d", $user_id ) );
+    if ( $manages_team > 0 ) {
+        return 'coordinator';
+    }
+    return 'technician';
+}
+
+function sgd_is_supervisor_or_above( $user_id = null ) {
+    $lens = sgd_get_user_operational_lens( $user_id );
+    return in_array( $lens, [ 'executive', 'coordinator' ], true );
+}
+
+function sgd_get_operational_lens_meta( $lens ) {
+    $map = [
+        'technician' => [
+            'key'      => 'technician',
+            'badge'    => 'Teknisi',
+            'headline' => 'Tugas Berikutnya & Yang Harus Disubmit',
+            'subline'  => 'Fokus pada pekerjaan lapangan hari ini, unggah foto bukti kerja, dan perbaiki item yang perlu revisi.',
+        ],
+        'coordinator' => [
+            'key'      => 'coordinator',
+            'badge'    => 'Koordinator / Supervisor',
+            'headline' => 'Pekerjaan Terblokir, PIC Aksi & Antrean Verifikasi',
+            'subline'  => 'Pantau siapa yang harus bertindak pada hambatan terbuka dan verifikasi hasil kerja teknisi tanpa menutup dependensi part/vendor.',
+        ],
+        'executive' => [
+            'key'      => 'executive',
+            'badge'    => 'Pimpinan · Admin',
+            'headline' => 'Pengecualian Kritis & Keputusan Menunggu Anda',
+            'subline'  => 'Tindak lanjuti isu kritis, persetujuan yang tertunda, dan hambatan operasional yang membutuhkan keputusan pimpinan.',
+        ],
+    ];
+    return $map[ $lens ] ?? $map['technician'];
+}
+
+function sgd_get_allowed_kanban_columns() {
+    return [ 'To do list', 'Dikerjakan', 'Submitted', 'Blocked', 'Selesai', 'Batal' ];
+}
+
+function sgd_sanitize_scheduled_date( $raw ) {
+    $val = trim( sanitize_text_field( (string) $raw ) );
+    if ( empty( $val ) || $val === '0000-00-00' ) {
+        return null;
+    }
+    if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $val ) ) {
+        return $val;
+    }
+    $ts = strtotime( $val );
+    return $ts ? date( 'Y-m-d', $ts ) : null;
 }
 
 // -------------------------------------------------------------
@@ -2191,22 +2476,31 @@ function sgd_get_flash() {
     return $flash;
 }
 
-// Visual Theme Selector (World of Warcraft, Genshin Impact, or Hearthstone Tavern)
+// Visual Theme Selector (SGD Corporate Identity default; Genshin Impact or Hearthstone optional)
 function sgd_get_current_theme() {
-    $allowed_themes = [ 'wow', 'genshin', 'hearthstone' ];
-    if ( isset( $_GET['sgd_theme'] ) && in_array( $_GET['sgd_theme'], $allowed_themes, true ) ) {
-        return sanitize_text_field( $_GET['sgd_theme'] );
+    $allowed_themes = [ 'sgd', 'genshin', 'hearthstone' ];
+    if ( isset( $_GET['sgd_theme'] ) ) {
+        $req = sanitize_text_field( $_GET['sgd_theme'] );
+        if ( $req === 'wow' ) $req = 'sgd';
+        if ( in_array( $req, $allowed_themes, true ) ) {
+            return $req;
+        }
     }
-    if ( isset( $_COOKIE['sgd_theme'] ) && in_array( $_COOKIE['sgd_theme'], $allowed_themes, true ) ) {
-        return sanitize_text_field( $_COOKIE['sgd_theme'] );
+    if ( isset( $_COOKIE['sgd_theme'] ) ) {
+        $ck = sanitize_text_field( $_COOKIE['sgd_theme'] );
+        if ( $ck === 'wow' ) $ck = 'sgd';
+        if ( in_array( $ck, $allowed_themes, true ) ) {
+            return $ck;
+        }
     }
     if ( is_user_logged_in() ) {
         $meta = get_user_meta( get_current_user_id(), 'sgd_theme', true );
+        if ( $meta === 'wow' ) $meta = 'sgd';
         if ( in_array( $meta, $allowed_themes, true ) ) {
             return $meta;
         }
     }
-    return 'wow';
+    return 'sgd';
 }
 
 // ========================================================
@@ -2232,8 +2526,8 @@ function sgd_user_can_manage_quest( $team = null, $user_id = 0 ) {
             return true;
         }
     }
-    $job_class = get_user_meta( $user_id, 'sgd_job_class', true );
-    if ( strtolower( $job_class ) === 'manager' ) {
+    $job_class = strtolower( trim( (string) get_user_meta( $user_id, 'sgd_job_class', true ) ) );
+    if ( in_array( $job_class, [ 'manager', 'koordinator', 'coordinator', 'supervisor', 'assistant manager', 'team lead', 'senior manager', 'director', 'administrator' ], true ) ) {
         return true;
     }
     return false;
@@ -2646,10 +2940,12 @@ function sgd_get_quest_teams( $type = '' ) {
             'total'       => 0,
             'To do list'  => isset( $stats['To do list'] ) ? (int) $stats['To do list']->cnt : 0,
             'Dikerjakan'  => isset( $stats['Dikerjakan'] ) ? (int) $stats['Dikerjakan']->cnt : 0,
+            'Submitted'   => isset( $stats['Submitted'] ) ? (int) $stats['Submitted']->cnt : 0,
+            'Blocked'     => isset( $stats['Blocked'] ) ? (int) $stats['Blocked']->cnt : 0,
             'Selesai'     => isset( $stats['Selesai'] ) ? (int) $stats['Selesai']->cnt : 0,
             'Batal'       => isset( $stats['Batal'] ) ? (int) $stats['Batal']->cnt : 0,
         ];
-        $team->counts['total'] = $team->counts['To do list'] + $team->counts['Dikerjakan'] + $team->counts['Selesai'] + $team->counts['Batal'];
+        $team->counts['total'] = $team->counts['To do list'] + $team->counts['Dikerjakan'] + $team->counts['Submitted'] + $team->counts['Blocked'] + $team->counts['Selesai'] + $team->counts['Batal'];
     }
     return $teams;
 }
@@ -2679,6 +2975,31 @@ function sgd_get_quest_team( $team_id ) {
     $team->manager_class = ( $manager && function_exists('sgd_get_user_job_class') ) ? sgd_get_user_job_class( $manager->ID ) : 'Manager';
 
     return $team;
+}
+
+function sgd_hydrate_task_workflow_meta( &$task ) {
+    $task->verification_status = ! empty( $task->verification_status ) ? (string) $task->verification_status : ( ( $task->column_name ?? '' ) === 'Selesai' ? 'verified' : ( ( $task->column_name ?? '' ) === 'Submitted' ? 'submitted' : 'none' ) );
+    $task->work_verified = ! empty( $task->work_verified ) ? 1 : 0;
+    $task->is_blocked = ( ! empty( $task->is_blocked ) || ( $task->column_name ?? '' ) === 'Blocked' ) ? 1 : 0;
+    $task->has_open_dependency = ! empty( $task->has_open_dependency ) ? 1 : 0;
+    $task->dependency_status = ! empty( $task->dependency_status ) ? (string) $task->dependency_status : ( $task->has_open_dependency ? 'open' : 'none' );
+    $task->dependency_type = (string) ( $task->dependency_type ?? '' );
+    $task->dependency_note = (string) ( $task->dependency_note ?? '' );
+    $task->blocker_reason = (string) ( $task->blocker_reason ?? '' );
+    $task->blocker_category = ! empty( $task->blocker_category ) ? (string) $task->blocker_category : 'other';
+    $task->submission_notes = (string) ( $task->submission_notes ?? '' );
+    $task->verification_notes = (string) ( $task->verification_notes ?? '' );
+
+    $sub_u = ! empty( $task->submitted_by ) ? get_user_by( 'id', (int) $task->submitted_by ) : null;
+    $ver_u = ! empty( $task->verified_by ) ? get_user_by( 'id', (int) $task->verified_by ) : null;
+    $blk_u = ! empty( $task->blocker_owner_id ) ? get_user_by( 'id', (int) $task->blocker_owner_id ) : null;
+    $dep_u = ! empty( $task->dependency_owner_id ) ? get_user_by( 'id', (int) $task->dependency_owner_id ) : null;
+
+    $task->submitted_by_name = $sub_u ? $sub_u->display_name : '';
+    $task->verified_by_name = $ver_u ? $ver_u->display_name : '';
+    $task->blocker_owner_name = $blk_u ? $blk_u->display_name : '';
+    $task->dependency_owner_name = $dep_u ? $dep_u->display_name : ( $blk_u ? $blk_u->display_name : '' );
+    $task->scheduled_date = ( ! empty( $task->scheduled_date ) && $task->scheduled_date !== '0000-00-00' ) ? (string) $task->scheduled_date : '';
 }
 
 function sgd_get_quest_tasks( $team_id, $column_name = '' ) {
@@ -2783,6 +3104,7 @@ function sgd_get_quest_tasks( $team_id, $column_name = '' ) {
                 $t->cover_image = $first_img;
             }
         }
+        sgd_hydrate_task_workflow_meta( $t );
     }
     return $tasks;
 }
@@ -2869,6 +3191,7 @@ function sgd_get_quest_task( $task_id ) {
     $task->comments = sgd_get_quest_comments( $task->id );
     $task->attachments = sgd_get_quest_attachments( $task->id );
     $task->team = sgd_get_quest_team( $task->team_id );
+    sgd_hydrate_task_workflow_meta( $task );
 
     return $task;
 }
@@ -3514,6 +3837,26 @@ function sgd_handle_form_actions() {
             exit;
         }
 
+        // Reward & Streak calculation or Submitted -> Pending Verification gate
+        $is_direct_verify = sgd_is_supervisor_or_above( $current_user_id );
+        if ( ! $is_direct_verify ) {
+            // Technician submits evidence -> Submitted (NOT Done yet!)
+            $wpdb->update( $table_tasks, [
+                'status'             => 'submitted',
+                'completed_by'       => $current_user_id,
+                'completed_time'     => current_time( 'mysql' ),
+                'proof_image_url'    => $photo_url,
+                'proof_notes'        => $proof_notes,
+                'verification_notes' => null,
+                'help_status'        => ( $task->help_status === 'requested' ) ? 'resolved' : $task->help_status,
+            ], [ 'id' => $task_id ] );
+
+            sgd_set_flash( 'success', '📤 Bukti kerja berhasil dikirim (Submitted)! Status menunggu verifikasi supervisor sebelum dihitung selesai.' );
+            $redirect_tab = sanitize_text_field( $_POST['redirect_to'] ?? ( ( $task->type === 'urgent' ) ? 'urgent' : 'daily' ) );
+            wp_safe_redirect( sgd_get_portal_url( $redirect_tab === 'home' ? '' : $redirect_tab ) );
+            exit;
+        }
+
         // Reward & Streak calculation: Reward XP for daily tasks and special promotion tasks!
         $base_xp = ! empty( $task->reward_xp ) ? (int) $task->reward_xp : ( ! empty( $task->reward_diamonds ) ? (int) $task->reward_diamonds : 200 );
         $streak_count = 0;
@@ -3560,6 +3903,8 @@ function sgd_handle_form_actions() {
             'status'          => 'completed',
             'completed_by'    => $current_user_id,
             'completed_time'  => current_time( 'mysql' ),
+            'verified_by'     => $current_user_id,
+            'verified_time'   => current_time( 'mysql' ),
             'proof_image_url' => $photo_url,
             'proof_notes'     => $proof_notes,
             'help_status'     => ( $task->help_status === 'requested' ) ? 'resolved' : $task->help_status,
@@ -3699,7 +4044,8 @@ function sgd_handle_form_actions() {
             $reward = (int) ( $_POST['reward_diamonds'] ?? ( $type === 'urgent' ? 1000 : 200 ) );
             $reward_xp = (int) ( $_POST['reward_xp'] ?? ( ! empty($_POST['reward_diamonds']) ? $_POST['reward_diamonds'] : 200 ) );
             $assigned_to = (int) ( $_POST['assigned_to'] ?? 0 );
-            $is_recurring = ( isset( $_POST['is_recurring'] ) || ( ! isset( $_POST['task_id'] ) && $type === 'daily' ) ) ? 1 : 0;
+            $scheduled_date = sgd_sanitize_scheduled_date( $_POST['scheduled_date'] ?? '' );
+            $is_recurring = isset( $_POST['is_recurring'] ) ? 1 : ( ( ! isset( $_POST['task_id'] ) && $type === 'daily' && empty( $scheduled_date ) ) ? 1 : 0 );
 
             if ( empty( $title ) ) {
                 sgd_set_flash( 'error', 'Task title cannot be empty.' );
@@ -3713,23 +4059,25 @@ function sgd_handle_form_actions() {
                     'reward_diamonds' => $reward,
                     'reward_xp'       => $reward_xp,
                     'assigned_to'     => $assigned_to,
+                    'scheduled_date'  => $scheduled_date,
                     'is_recurring'    => $is_recurring,
                 ];
 
                 if ( $task_id > 0 ) {
                     $wpdb->update( $table_tasks, $data, [ 'id' => $task_id ] );
-                    sgd_set_flash( 'success', 'Quest updated successfully.' );
+                    sgd_set_flash( 'success', 'Tugas berhasil diperbarui.' );
                 } else {
                     $data['status'] = 'open';
                     $data['help_status'] = 'none';
                     $wpdb->insert( $table_tasks, $data );
 
+                    $date_note = $scheduled_date ? ' untuk dikerjakan tanggal ' . date( 'd M Y', strtotime( $scheduled_date ) ) : '';
                     if ( $assigned_to > 0 ) {
                         $target_hero = get_user_by( 'id', $assigned_to );
-                        $hero_name = $target_hero ? $target_hero->display_name : 'Employee';
-                        sgd_set_flash( 'success', "🎯 Custom Task assigned specifically to {$hero_name}!" );
+                        $hero_name = $target_hero ? $target_hero->display_name : 'Karyawan';
+                        sgd_set_flash( 'success', "🎯 Tugas '{$title}' ditugaskan ke {$hero_name}{$date_note}!" );
                     } else {
-                        sgd_set_flash( 'success', 'New quest posted to the bulletin board!' );
+                        sgd_set_flash( 'success', "🎯 Tugas baru '{$title}' dibuat{$date_note}!" );
                     }
                 }
             }
@@ -4571,7 +4919,7 @@ function sgd_handle_form_actions() {
                 exit;
             }
 
-            $allowed_columns = [ 'To do list', 'Dikerjakan', 'Selesai', 'Batal' ];
+            $allowed_columns = sgd_get_allowed_kanban_columns();
             $column_name = sanitize_text_field( $_POST['column_name'] ?? 'To do list' );
             if ( ! in_array( $column_name, $allowed_columns, true ) ) {
                 $column_name = 'To do list';
@@ -4646,16 +4994,49 @@ function sgd_handle_form_actions() {
             $task_icon = ( current_user_can( 'administrator' ) && function_exists( 'sgd_sanitize_quest_icon' ) )
                 ? sgd_sanitize_quest_icon( $_POST['task_icon'] ?? '' )
                 : '';
+            $scheduled_date = sgd_sanitize_scheduled_date( $_POST['scheduled_date'] ?? '' );
+            $create_desc = ! empty( $_POST['description'] ) ? wp_kses_post( wp_unslash( $_POST['description'] ) ) : '';
+            $create_deadline = null;
+            if ( ! empty( $_POST['deadline'] ) ) {
+                $dl_ts = strtotime( sanitize_text_field( $_POST['deadline'] ) );
+                if ( $dl_ts ) {
+                    $create_deadline = date( 'Y-m-d H:i:s', $dl_ts );
+                }
+            }
+
+            // Optional initial checklist items (one per line) on task creation
+            $initial_checklist_json = null;
+            if ( ! empty( $_POST['checklist_lines'] ) ) {
+                $raw_lines = preg_split( '/\r\n|\r|\n/', wp_unslash( $_POST['checklist_lines'] ) );
+                $chk_arr = [];
+                foreach ( (array) $raw_lines as $idx_l => $line ) {
+                    $txt = trim( sanitize_text_field( $line ) );
+                    if ( $txt !== '' ) {
+                        $chk_arr[] = [
+                            'id'           => 'chk_' . time() . '_' . $idx_l,
+                            'text'         => $txt,
+                            'completed'    => false,
+                            'completed_by' => null,
+                            'completed_at' => null,
+                        ];
+                    }
+                }
+                if ( ! empty( $chk_arr ) ) {
+                    $initial_checklist_json = wp_json_encode( $chk_arr );
+                }
+            }
 
             $wpdb->insert( $table_quest_tasks, [
                 'team_id'          => $team_id,
                 'column_name'      => $column_name,
                 'title'            => $title,
                 'icon'             => $task_icon,
-                'description'      => '',
-                'deadline'         => null,
+                'description'      => $create_desc,
+                'deadline'         => $create_deadline,
+                'scheduled_date'   => $scheduled_date,
                 'assigned_members' => $assigned_members_str,
                 'labels'           => $labels_json,
+                'checklist'        => $initial_checklist_json,
                 'is_secret'        => $is_secret,
                 'sort_order'       => $max_order + 1,
                 'quest_level'      => $quest_level,
@@ -4676,7 +5057,20 @@ function sgd_handle_form_actions() {
                 ] );
             }
 
-            sgd_set_flash( 'celebration', "✅ Tugas baru '{$title}' berhasil dibuat di kolom {$column_name}!" );
+            $assignee_obj = get_user_by( 'id', $assigned_user_id );
+            $assignee_lbl = $assignee_obj ? $assignee_obj->display_name : 'Anggota';
+            $sched_lbl = $scheduled_date ? ' • Jadwal kerja: ' . date( 'd M Y', strtotime( $scheduled_date ) ) : '';
+            sgd_set_flash( 'celebration', "✅ Tugas '{$title}' ditugaskan ke {$assignee_lbl}{$sched_lbl}!" );
+
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+            if ( $redirect_to === 'home' ) {
+                $home_args = [];
+                if ( $scheduled_date && $scheduled_date !== current_time( 'Y-m-d' ) ) {
+                    $home_args['sgd_date'] = $scheduled_date;
+                }
+                wp_safe_redirect( ! empty( $home_args ) ? add_query_arg( $home_args, home_url( '/' ) ) : sgd_get_portal_url() );
+                exit;
+            }
             wp_safe_redirect( add_query_arg( [
                 'sgd_page'       => 'quests',
                 'team_id'        => $team_id,
@@ -4713,22 +5107,45 @@ function sgd_handle_form_actions() {
             }
 
             $title = sanitize_text_field( $_POST['task_title'] ?? $task->title );
-            $allowed_columns = [ 'To do list', 'Dikerjakan', 'Selesai', 'Batal' ];
+            $allowed_columns = sgd_get_allowed_kanban_columns();
             $column_name = sanitize_text_field( $_POST['column_name'] ?? $task->column_name );
             if ( ! in_array( $column_name, $allowed_columns, true ) ) {
                 $column_name = $task->column_name;
             }
 
-            // MANAGER APPROVAL GATE: Only manager can update status to Selesai
+            // Blocker & open dependency fields from modal form (if posted)
+            $is_blocked_post = isset( $_POST['is_blocked'] ) ? ( ! empty( $_POST['is_blocked'] ) ? 1 : 0 ) : (int) ( $task->is_blocked ?? 0 );
+            if ( $column_name === 'Blocked' ) {
+                $is_blocked_post = 1;
+            }
+            $blocker_reason_post = isset( $_POST['blocker_reason'] ) ? sanitize_textarea_field( wp_unslash( $_POST['blocker_reason'] ) ) : (string) ( $task->blocker_reason ?? '' );
+            $blocker_owner_post = isset( $_POST['blocker_owner_id'] ) ? (int) $_POST['blocker_owner_id'] : (int) ( $task->blocker_owner_id ?? 0 );
+            $blocker_cat_post = isset( $_POST['blocker_category'] ) ? sanitize_text_field( $_POST['blocker_category'] ) : (string) ( $task->blocker_category ?? 'other' );
+            $has_dep_post = isset( $_POST['has_open_dependency'] ) ? ( ! empty( $_POST['has_open_dependency'] ) ? 1 : 0 ) : (int) ( $task->has_open_dependency ?? 0 );
+            $dep_type_post = isset( $_POST['dependency_type'] ) ? sanitize_text_field( $_POST['dependency_type'] ) : (string) ( $task->dependency_type ?? '' );
+            $dep_note_post = isset( $_POST['dependency_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['dependency_note'] ) ) : (string) ( $task->dependency_note ?? '' );
+            $dep_owner_post = isset( $_POST['dependency_owner_id'] ) ? (int) $_POST['dependency_owner_id'] : (int) ( $task->dependency_owner_id ?? 0 );
+            $dep_status_post = $has_dep_post ? ( ( $task->dependency_status ?? '' ) === 'resolved' ? 'open' : ( $task->dependency_status ?: 'open' ) ) : 'none';
+            if ( isset( $_POST['dependency_status'] ) && in_array( $_POST['dependency_status'], [ 'none', 'open', 'resolved' ], true ) ) {
+                $dep_status_post = sanitize_text_field( $_POST['dependency_status'] );
+            }
+
+            // SUPERVISOR APPROVAL GATE: Non-supervisor cannot mark Selesai directly
             if ( $column_name === 'Selesai' && $task->column_name !== 'Selesai' && ! $is_mgr ) {
-                $column_name = $task->column_name;
-                sgd_set_flash( 'error', '🔒 Kolom Selesai membutuhkan verifikasi dan persetujuan Manager Tim.' );
+                $column_name = 'Submitted';
+                sgd_set_flash( 'success', '📤 Tugas dikirim ke kolom Submitted untuk verifikasi supervisor (belum dihitung Selesai).' );
+            }
+
+            // DEPENDENCY GATE: Cannot close to Selesai while an open Part/Vendor dependency remains open
+            if ( $column_name === 'Selesai' && $has_dep_post && $dep_status_post === 'open' ) {
+                $column_name = $is_blocked_post ? 'Blocked' : 'Submitted';
+                sgd_set_flash( 'error', '⏳ Tugas tidak dapat ditutup ke Selesai selama dependensi Part/Vendor masih terbuka. Verifikasi kerja teknisi dapat dilakukan terpisah.' );
             }
 
             // Big WYSIWYG editor description: preserve rich HTML formatting safely
             $description = wp_kses_post( wp_unslash( $_POST['description'] ?? '' ) );
 
-            // Deadline
+            // Deadline & Scheduled Work Date
             $deadline_raw = sanitize_text_field( $_POST['deadline'] ?? '' );
             $deadline = null;
             if ( ! empty( $deadline_raw ) ) {
@@ -4737,6 +5154,9 @@ function sgd_handle_form_actions() {
                     $deadline = date( 'Y-m-d H:i:s', $deadline_ts );
                 }
             }
+            $scheduled_date = isset( $_POST['scheduled_date'] )
+                ? sgd_sanitize_scheduled_date( $_POST['scheduled_date'] )
+                : ( ! empty( $task->scheduled_date ) ? $task->scheduled_date : null );
 
             // Assigned members
             $raw_members = $_POST['assigned_members'] ?? [];
@@ -4801,26 +5221,43 @@ function sgd_handle_form_actions() {
                 : (string) ( $task->icon ?? '' );
 
             $table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
-            $wpdb->update(
-                $table_quest_tasks,
-                [
-                    'title'            => $title,
-                    'icon'             => $task_icon,
-                    'column_name'      => $column_name,
-                    'description'      => $description,
-                    'deadline'         => $deadline,
-                    'assigned_members' => $assigned_str,
-                    'labels'           => $labels_json,
-                    'checklist'        => $checklist_json,
-                    'is_secret'        => $is_secret,
-                    'quest_level'      => $quest_level,
-                    'reward_type'      => $reward_type,
-                    'reward_xp'        => $reward_xp,
-                    'reward_gold'      => $reward_gold,
-                    'updated_at'       => current_time( 'mysql' ),
-                ],
-                [ 'id' => $task_id ]
-            );
+            $update_payload = [
+                'title'               => $title,
+                'icon'                => $task_icon,
+                'column_name'         => $column_name,
+                'description'         => $description,
+                'deadline'            => $deadline,
+                'scheduled_date'      => $scheduled_date,
+                'assigned_members'    => $assigned_str,
+                'labels'              => $labels_json,
+                'checklist'           => $checklist_json,
+                'is_secret'           => $is_secret,
+                'quest_level'         => $quest_level,
+                'reward_type'         => $reward_type,
+                'reward_xp'           => $reward_xp,
+                'reward_gold'         => $reward_gold,
+                'is_blocked'          => $is_blocked_post,
+                'blocker_reason'      => $blocker_reason_post,
+                'blocker_owner_id'    => $blocker_owner_post,
+                'blocker_category'    => $blocker_cat_post,
+                'has_open_dependency' => $has_dep_post,
+                'dependency_type'     => $dep_type_post,
+                'dependency_note'     => $dep_note_post,
+                'dependency_owner_id' => $dep_owner_post,
+                'dependency_status'   => $dep_status_post,
+                'updated_at'          => current_time( 'mysql' ),
+            ];
+            if ( $column_name === 'Submitted' && ( $task->verification_status ?? '' ) !== 'verified' ) {
+                $update_payload['verification_status'] = 'submitted';
+                if ( empty( $task->submitted_by ) ) {
+                    $update_payload['submitted_by'] = $current_user_id;
+                    $update_payload['submitted_at'] = current_time( 'mysql' );
+                }
+            }
+            if ( $is_blocked_post && empty( $task->blocked_at ) ) {
+                $update_payload['blocked_at'] = current_time( 'mysql' );
+            }
+            $wpdb->update( $table_quest_tasks, $update_payload, [ 'id' => $task_id ] );
 
             // If column is Selesai, trigger reward distribution
             $reward_msg = '';
@@ -4880,6 +5317,7 @@ function sgd_handle_form_actions() {
                 'icon'             => (string) ( $task->icon ?? '' ),
                 'description'      => $task->description,
                 'deadline'         => $task->deadline,
+                'scheduled_date'   => ! empty( $task->scheduled_date ) ? $task->scheduled_date : null,
                 'assigned_members' => $task->assigned_members,
                 'labels'           => $task->labels,
                 'checklist'        => wp_json_encode( $task->checklist ),
@@ -4930,17 +5368,7 @@ function sgd_handle_form_actions() {
                 exit;
             }
 
-            // MANAGER APPROVAL GATE: Only Manager can approve moving task to "Selesai"
-            if ( $target_column === 'Selesai' && ! $is_mgr ) {
-                if ( ! empty( $_POST['is_ajax'] ) ) {
-                    wp_send_json_error( [ 'message' => '🔒 Kolom Selesai membutuhkan verifikasi dan persetujuan Manager Tim.' ] );
-                }
-                sgd_set_flash( 'error', '🔒 Kolom Selesai membutuhkan verifikasi dan persetujuan Manager Tim.' );
-                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id ], home_url( '/' ) ) );
-                exit;
-            }
-
-            $allowed_columns = [ 'To do list', 'Dikerjakan', 'Selesai', 'Batal' ];
+            $allowed_columns = sgd_get_allowed_kanban_columns();
             $target_column = sanitize_text_field( $_POST['target_column'] ?? '' );
             if ( ! in_array( $target_column, $allowed_columns, true ) ) {
                 if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Kolom tujuan tidak valid.' ] );
@@ -4948,15 +5376,57 @@ function sgd_handle_form_actions() {
                 exit;
             }
 
+            // SUPERVISOR APPROVAL GATE: Non-supervisor cannot move directly to "Selesai"
+            if ( $target_column === 'Selesai' && ! $is_mgr ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) {
+                    wp_send_json_error( [ 'message' => '🔒 Status Selesai membutuhkan verifikasi supervisor. Pindahkan ke kolom Submitted untuk mengirim pekerjaan.' ] );
+                }
+                sgd_set_flash( 'error', '🔒 Status Selesai membutuhkan verifikasi supervisor. Gunakan kolom Submitted untuk mengirim hasil kerja.' );
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id ], home_url( '/' ) ) );
+                exit;
+            }
+
+            // OPEN DEPENDENCY GATE: Cannot close to Selesai while Part/Vendor dependency is still open
+            if ( $target_column === 'Selesai' && ! empty( $task->has_open_dependency ) && ( $task->dependency_status ?? '' ) === 'open' ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) {
+                    wp_send_json_error( [ 'message' => '⏳ Dependensi Part/Vendor masih terbuka! Tutup dependensi terlebih dahulu sebelum memindahkan ke Selesai.' ] );
+                }
+                sgd_set_flash( 'error', '⏳ Dependensi Part/Vendor masih terbuka! Verifikasi kerja teknisi tetap tercatat, namun tugas belum bisa dipindahkan ke Selesai.' );
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id ], home_url( '/' ) ) );
+                exit;
+            }
+
             $table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
-            $wpdb->update(
-                $table_quest_tasks,
-                [
-                    'column_name' => $target_column,
-                    'updated_at'  => current_time( 'mysql' ),
-                ],
-                [ 'id' => $task_id ]
-            );
+            $move_data = [
+                'column_name' => $target_column,
+                'updated_at'  => current_time( 'mysql' ),
+            ];
+            if ( $target_column === 'Submitted' ) {
+                if ( empty( $task->work_verified ) ) {
+                    $move_data['verification_status'] = 'submitted';
+                }
+                $move_data['submitted_by'] = $current_user_id;
+                $move_data['submitted_at'] = current_time( 'mysql' );
+                $move_data['is_blocked'] = 0;
+            } elseif ( $target_column === 'Blocked' ) {
+                $move_data['is_blocked'] = 1;
+                $move_data['blocked_at'] = current_time( 'mysql' );
+                if ( empty( $task->blocker_owner_id ) ) {
+                    $move_data['blocker_owner_id'] = (int) ( $team->manager_id ?: $current_user_id );
+                }
+                if ( empty( $task->blocker_reason ) ) {
+                    $move_data['blocker_reason'] = 'Menunggu rincian hambatan & tindak lanjut PIC.';
+                }
+            } elseif ( $target_column === 'Selesai' ) {
+                $move_data['is_blocked'] = 0;
+                $move_data['work_verified'] = 1;
+                $move_data['verification_status'] = 'verified';
+                $move_data['verified_by'] = $current_user_id;
+                $move_data['verified_at'] = current_time( 'mysql' );
+            } else {
+                $move_data['is_blocked'] = 0;
+            }
+            $wpdb->update( $table_quest_tasks, $move_data, [ 'id' => $task_id ] );
 
             // If moved to Selesai, distribute quest rewards
             $award_msg = '';
@@ -5304,7 +5774,18 @@ function sgd_handle_form_actions() {
             }
 
             $checklist = ! empty( $task->checklist ) && is_array( $task->checklist ) ? $task->checklist : [];
-            $checklist = array_values( array_filter( $checklist, fn( $it ) => ( $it['id'] ?? '' ) !== $item_id ) );
+            $before_count = count( $checklist );
+            if ( $item_id !== '' ) {
+                $checklist = array_values( array_filter( $checklist, fn( $it ) => (string) ( $it['id'] ?? '' ) !== $item_id ) );
+            }
+            // Fallback by numeric index if legacy item had no id
+            if ( count( $checklist ) === $before_count && isset( $_POST['item_index'] ) && $_POST['item_index'] !== '' ) {
+                $idx = (int) $_POST['item_index'];
+                if ( isset( $checklist[ $idx ] ) ) {
+                    unset( $checklist[ $idx ] );
+                    $checklist = array_values( $checklist );
+                }
+            }
 
             $wpdb->update(
                 $wpdb->prefix . 'sgd_quest_tasks',
@@ -5384,12 +5865,51 @@ function sgd_handle_form_actions() {
             }
 
             $table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
+            $has_open_dep = ! empty( $task->has_open_dependency ) && ( $task->dependency_status ?? '' ) === 'open';
+            $keep_dep_open = ! empty( $_POST['keep_dependency_open'] ) || $has_open_dep;
+
+            if ( $keep_dep_open ) {
+                // Supervisor verifies technician's work WITHOUT closing the open Part/Vendor dependency!
+                $next_col = ! empty( $task->is_blocked ) ? 'Blocked' : 'Submitted';
+                $wpdb->update(
+                    $table_quest_tasks,
+                    [
+                        'column_name'         => $next_col,
+                        'verification_status' => 'verified',
+                        'work_verified'       => 1,
+                        'verified_by'         => $current_user_id,
+                        'verified_at'         => current_time( 'mysql' ),
+                        'checklist'           => wp_json_encode( $checklist ),
+                        'updated_at'          => current_time( 'mysql' ),
+                    ],
+                    [ 'id' => $task_id ]
+                );
+                $msg = '✅ Pekerjaan teknisi TERVERIFIKASI! Dependensi Part/Vendor tetap terbuka sehingga tiket belum ditutup ke Selesai.';
+                if ( ! empty( $_POST['is_ajax'] ) ) {
+                    wp_send_json_success( [
+                        'message'         => $msg,
+                        'target_column'   => $next_col,
+                        'work_verified'   => 1,
+                        'dependency_open' => true,
+                        'checklist'       => $checklist,
+                    ] );
+                }
+                sgd_set_flash( 'success', $msg );
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+                exit;
+            }
+
             $wpdb->update(
                 $table_quest_tasks,
                 [
-                    'column_name' => 'Selesai',
-                    'checklist'   => wp_json_encode( $checklist ),
-                    'updated_at'  => current_time( 'mysql' ),
+                    'column_name'         => 'Selesai',
+                    'verification_status' => 'verified',
+                    'work_verified'       => 1,
+                    'verified_by'         => $current_user_id,
+                    'verified_at'         => current_time( 'mysql' ),
+                    'is_blocked'          => 0,
+                    'checklist'           => wp_json_encode( $checklist ),
+                    'updated_at'          => current_time( 'mysql' ),
                 ],
                 [ 'id' => $task_id ]
             );
@@ -5480,6 +6000,465 @@ function sgd_handle_form_actions() {
                 wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
                 exit;
             }
+        }
+
+        // 23. Technician Submit Work -> Moves to Submitted (NOT Done yet!)
+        if ( $action === 'sgd_submit_quest_task' ) {
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $task = sgd_get_quest_task( $task_id );
+            if ( ! $task ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan.' ] );
+                sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan.' );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+
+            $submission_notes = sanitize_textarea_field( wp_unslash( $_POST['submission_notes'] ?? '' ) );
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+
+            // Optional photo evidence upload attached directly during submission
+            if ( ! empty( $_FILES['evidence_photo'] ) && ! empty( $_FILES['evidence_photo']['name'] ) && ( $_FILES['evidence_photo']['error'] ?? 1 ) === UPLOAD_ERR_OK ) {
+                require_once ABSPATH . 'wp-admin/includes/file.php';
+                require_once ABSPATH . 'wp-admin/includes/media.php';
+                $uploaded = wp_handle_upload( $_FILES['evidence_photo'], [ 'test_form' => false ] );
+                if ( $uploaded && ! isset( $uploaded['error'] ) ) {
+                    $wpdb->insert( $wpdb->prefix . 'sgd_quest_attachments', [
+                        'task_id'    => $task_id,
+                        'user_id'    => $current_user_id,
+                        'file_url'   => $uploaded['url'],
+                        'file_name'  => sanitize_file_name( $_FILES['evidence_photo']['name'] ),
+                        'file_size'  => (int) ( $_FILES['evidence_photo']['size'] ?? 0 ),
+                        'file_type'  => sanitize_text_field( $uploaded['type'] ?? '' ),
+                        'created_at' => current_time( 'mysql' ),
+                    ] );
+                }
+            }
+
+            $wpdb->update(
+                $wpdb->prefix . 'sgd_quest_tasks',
+                [
+                    'column_name'         => 'Submitted',
+                    'verification_status' => 'submitted',
+                    'submitted_by'        => $current_user_id,
+                    'submitted_at'        => current_time( 'mysql' ),
+                    'submission_notes'    => $submission_notes,
+                    'work_verified'       => 0,
+                    'is_blocked'          => 0,
+                    'updated_at'          => current_time( 'mysql' ),
+                ],
+                [ 'id' => $task_id ]
+            );
+
+            $msg = "📤 Pekerjaan '{$task->title}' dikirim ke status Submitted (Menunggu Verifikasi Supervisor — belum dihitung Selesai).";
+            if ( ! empty( $_POST['is_ajax'] ) ) {
+                wp_send_json_success( [
+                    'message' => $msg,
+                    'task'    => sgd_get_quest_task( $task_id ),
+                ] );
+            }
+            sgd_set_flash( 'success', $msg );
+            if ( $redirect_to === 'home' ) {
+                wp_safe_redirect( sgd_get_portal_url() );
+            } elseif ( $redirect_to === 'daily' ) {
+                wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
+            } else {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+            }
+            exit;
+        }
+
+        // 24. Supervisor Verify Technician Work (Decoupled from closing open Part/Vendor Dependency!)
+        if ( $action === 'sgd_verify_quest_work' ) {
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $task = sgd_get_quest_task( $task_id );
+            if ( ! $task ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan.' ] );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+            $team = sgd_get_quest_team( $task->team_id );
+            if ( ! sgd_user_can_manage_quest( $team, $current_user_id ) ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => '⛔ Hanya Supervisor, Koordinator, atau Admin yang berhak memverifikasi pekerjaan.' ] );
+                sgd_set_flash( 'error', '⛔ Hanya Supervisor, Koordinator, atau Admin yang berhak memverifikasi pekerjaan.' );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+
+            $verify_notes = sanitize_textarea_field( wp_unslash( $_POST['verification_notes'] ?? '' ) );
+            $verify_mode  = sanitize_text_field( $_POST['verify_mode'] ?? 'verify_and_close' ); // 'verify_only' or 'verify_and_close'
+            $keep_dep_open = ! empty( $_POST['keep_dependency_open'] ) || ( $verify_mode === 'verify_only' );
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+
+            // Optional new or updated open Part/Vendor dependency specified during verification
+            $dep_type = sanitize_text_field( $_POST['dependency_type'] ?? ( $task->dependency_type ?? '' ) );
+            $dep_note = sanitize_textarea_field( wp_unslash( $_POST['dependency_note'] ?? ( $task->dependency_note ?? '' ) ) );
+            $dep_owner = (int) ( $_POST['dependency_owner_id'] ?? ( $task->dependency_owner_id ?? 0 ) );
+
+            $has_open_dep = ( ! empty( $task->has_open_dependency ) && ( $task->dependency_status ?? '' ) === 'open' ) || ( $keep_dep_open && ( ! empty( $dep_type ) || ! empty( $dep_note ) ) );
+
+            // Check off checklist items on verification
+            $checklist = ! empty( $task->checklist ) && is_array( $task->checklist ) ? $task->checklist : [];
+            if ( ! empty( $_POST['auto_check_checklist'] ) ) {
+                foreach ( $checklist as &$ci ) {
+                    $ci['completed'] = true;
+                    $ci['completed_by'] = $current_user_id;
+                    $ci['completed_at'] = current_time( 'mysql' );
+                }
+            }
+
+            $table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
+
+            if ( $has_open_dep || $verify_mode === 'verify_only' ) {
+                // Verify technician work WITHOUT closing the open part/vendor dependency or closing task to Selesai
+                $final_dep_owner = $dep_owner ?: ( (int) $task->blocker_owner_id ?: (int) ( $team->manager_id ?: $current_user_id ) );
+                $final_dep_type  = $dep_type ?: 'part';
+                $final_col = ( $has_open_dep || ! empty( $task->is_blocked ) ) ? 'Blocked' : 'Submitted';
+                $final_blocker_reason = ! empty( $task->blocker_reason ) ? $task->blocker_reason : ( $dep_note ?: 'Menunggu penyelesaian dependensi Part/Vendor (kerja teknisi sudah terverifikasi).' );
+
+                $update_arr = [
+                    'column_name'         => $final_col,
+                    'verification_status' => 'verified',
+                    'work_verified'       => 1,
+                    'verified_by'         => $current_user_id,
+                    'verified_at'         => current_time( 'mysql' ),
+                    'verification_notes'  => $verify_notes ?: 'Pekerjaan teknisi terverifikasi; dependensi Part/Vendor masih terbuka.',
+                    'checklist'           => wp_json_encode( $checklist ),
+                    'updated_at'          => current_time( 'mysql' ),
+                ];
+                if ( $has_open_dep ) {
+                    $update_arr['is_blocked']          = 1;
+                    $update_arr['blocker_reason']      = $final_blocker_reason;
+                    $update_arr['blocker_owner_id']    = $final_dep_owner;
+                    $update_arr['blocker_category']    = in_array( $final_dep_type, [ 'part', 'vendor', 'approval', 'access', 'other' ], true ) ? $final_dep_type : 'part';
+                    $update_arr['blocked_at']          = $task->blocked_at ?: current_time( 'mysql' );
+                    $update_arr['has_open_dependency'] = 1;
+                    $update_arr['dependency_type']     = $final_dep_type;
+                    $update_arr['dependency_note']     = $dep_note ?: $final_blocker_reason;
+                    $update_arr['dependency_owner_id'] = $final_dep_owner;
+                    $update_arr['dependency_status']   = 'open';
+                }
+
+                $wpdb->update( $table_quest_tasks, $update_arr, [ 'id' => $task_id ] );
+                $msg = "✅ Pekerjaan teknisi TERVERIFIKASI! Dependensi Part/Vendor tetap terbuka (belum ditutup ke Selesai).";
+            } else {
+                // No open dependency: verify work AND close task to Selesai (Done) + distribute rewards
+                $wpdb->update(
+                    $table_quest_tasks,
+                    [
+                        'column_name'         => 'Selesai',
+                        'verification_status' => 'verified',
+                        'work_verified'       => 1,
+                        'verified_by'         => $current_user_id,
+                        'verified_at'         => current_time( 'mysql' ),
+                        'verification_notes'  => $verify_notes ?: 'Terverifikasi dan ditutup selesai.',
+                        'is_blocked'          => 0,
+                        'checklist'           => wp_json_encode( $checklist ),
+                        'updated_at'          => current_time( 'mysql' ),
+                    ],
+                    [ 'id' => $task_id ]
+                );
+                $award_result = sgd_complete_quest_task( $task_id, $current_user_id );
+                $msg = "✅ Pekerjaan terverifikasi & tugas ditutup Selesai (Done)!";
+                if ( ! empty( $award_result ) ) {
+                    $parts = [];
+                    foreach ( $award_result as $ar ) {
+                        $parts[] = "{$ar['user_name']} (+{$ar['awarded_xp']} XP)";
+                    }
+                    $msg .= ' Apresiasi dicatat untuk: ' . implode( ', ', $parts ) . '.';
+                }
+            }
+
+            if ( ! empty( $_POST['is_ajax'] ) ) {
+                wp_send_json_success( [
+                    'message' => $msg,
+                    'task'    => sgd_get_quest_task( $task_id ),
+                ] );
+            }
+            sgd_set_flash( 'celebration', $msg );
+            if ( $redirect_to === 'home' ) {
+                wp_safe_redirect( sgd_get_portal_url() );
+            } elseif ( $redirect_to === 'daily' ) {
+                wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
+            } else {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+            }
+            exit;
+        }
+
+        // 25. Supervisor Request Revision (Submitted -> Needs Revision, returns to Dikerjakan)
+        if ( $action === 'sgd_request_quest_revision' ) {
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $task = sgd_get_quest_task( $task_id );
+            if ( ! $task ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan.' ] );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+            $team = sgd_get_quest_team( $task->team_id );
+            if ( ! sgd_user_can_manage_quest( $team, $current_user_id ) ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => '⛔ Hanya Supervisor, Koordinator, atau Admin yang berhak meminta revisi.' ] );
+                sgd_set_flash( 'error', '⛔ Hanya Supervisor, Koordinator, atau Admin yang berhak meminta revisi.' );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+
+            $revision_notes = sanitize_textarea_field( wp_unslash( $_POST['revision_notes'] ?? '' ) );
+            if ( empty( $revision_notes ) ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Catatan revisi wajib diisi agar teknisi tahu apa yang perlu diperbaiki.' ] );
+                sgd_set_flash( 'error', '⚠️ Mohon isi catatan revisi untuk teknisi.' );
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+                exit;
+            }
+
+            $wpdb->update(
+                $wpdb->prefix . 'sgd_quest_tasks',
+                [
+                    'column_name'         => 'Dikerjakan',
+                    'verification_status' => 'needs_revision',
+                    'work_verified'       => 0,
+                    'verified_by'         => $current_user_id,
+                    'verified_at'         => current_time( 'mysql' ),
+                    'verification_notes'  => $revision_notes,
+                    'is_blocked'          => 0,
+                    'updated_at'          => current_time( 'mysql' ),
+                ],
+                [ 'id' => $task_id ]
+            );
+
+            // Also append revision feedback to task comments thread for full audit trail
+            $wpdb->insert( $wpdb->prefix . 'sgd_quest_comments', [
+                'task_id'    => $task_id,
+                'user_id'    => $current_user_id,
+                'comment'    => "↩️ [NEEDS REVISION] " . $revision_notes,
+                'created_at' => current_time( 'mysql' ),
+            ] );
+
+            $msg = "↩️ Tugas '{$task->title}' dikembalikan ke teknisi (Needs Revision).";
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+            if ( ! empty( $_POST['is_ajax'] ) ) {
+                wp_send_json_success( [
+                    'message' => $msg,
+                    'task'    => sgd_get_quest_task( $task_id ),
+                ] );
+            }
+            sgd_set_flash( 'success', $msg );
+            if ( $redirect_to === 'home' ) {
+                wp_safe_redirect( sgd_get_portal_url() );
+            } elseif ( $redirect_to === 'daily' ) {
+                wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
+            } else {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+            }
+            exit;
+        }
+
+        // 26. Mark Task Blocked (Requires Reason & Owner + optional Part/Vendor Dependency)
+        if ( $action === 'sgd_set_quest_blocked' ) {
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $task = sgd_get_quest_task( $task_id );
+            if ( ! $task ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan.' ] );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+
+            $blocker_reason = sanitize_textarea_field( wp_unslash( $_POST['blocker_reason'] ?? '' ) );
+            $blocker_owner_id = (int) ( $_POST['blocker_owner_id'] ?? 0 );
+            $blocker_category = sanitize_text_field( $_POST['blocker_category'] ?? 'other' );
+            $has_dep = ! empty( $_POST['has_open_dependency'] ) || in_array( $blocker_category, [ 'part', 'vendor' ], true ) ? 1 : 0;
+            $dep_note = sanitize_textarea_field( wp_unslash( $_POST['dependency_note'] ?? '' ) );
+
+            if ( empty( $blocker_reason ) ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Alasan blokir (Blocker Reason) wajib diisi.' ] );
+                sgd_set_flash( 'error', '⚠️ Alasan blokir wajib diisi.' );
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+                exit;
+            }
+            if ( $blocker_owner_id <= 0 ) {
+                $team = sgd_get_quest_team( $task->team_id );
+                $blocker_owner_id = (int) ( $team && $team->manager_id ? $team->manager_id : $current_user_id );
+            }
+
+            $wpdb->update(
+                $wpdb->prefix . 'sgd_quest_tasks',
+                [
+                    'column_name'         => 'Blocked',
+                    'is_blocked'          => 1,
+                    'blocker_reason'      => $blocker_reason,
+                    'blocker_owner_id'    => $blocker_owner_id,
+                    'blocker_category'    => in_array( $blocker_category, [ 'part', 'vendor', 'approval', 'access', 'other' ], true ) ? $blocker_category : 'other',
+                    'blocked_at'          => current_time( 'mysql' ),
+                    'has_open_dependency' => $has_dep,
+                    'dependency_type'     => $has_dep ? ( in_array( $blocker_category, [ 'part', 'vendor' ], true ) ? $blocker_category : 'other' ) : '',
+                    'dependency_note'     => $has_dep ? ( $dep_note ?: $blocker_reason ) : '',
+                    'dependency_owner_id' => $has_dep ? $blocker_owner_id : 0,
+                    'dependency_status'   => $has_dep ? 'open' : 'none',
+                    'updated_at'          => current_time( 'mysql' ),
+                ],
+                [ 'id' => $task_id ]
+            );
+
+            $owner_u = get_user_by( 'id', $blocker_owner_id );
+            $owner_lbl = $owner_u ? $owner_u->display_name : 'PIC';
+            $msg = "🚧 Tugas '{$task->title}' dipindahkan ke Blocked (PIC: {$owner_lbl}).";
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+            if ( ! empty( $_POST['is_ajax'] ) ) {
+                wp_send_json_success( [
+                    'message' => $msg,
+                    'task'    => sgd_get_quest_task( $task_id ),
+                ] );
+            }
+            sgd_set_flash( 'success', $msg );
+            if ( $redirect_to === 'home' ) {
+                wp_safe_redirect( sgd_get_portal_url() );
+            } elseif ( $redirect_to === 'daily' ) {
+                wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
+            } else {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+            }
+            exit;
+        }
+
+        // 27. Resolve Blocker & Close Open Part/Vendor Dependency
+        if ( $action === 'sgd_resolve_quest_blocker' ) {
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $task = sgd_get_quest_task( $task_id );
+            if ( ! $task ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan.' ] );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+            $team = sgd_get_quest_team( $task->team_id );
+            $is_mgr = sgd_user_can_manage_quest( $team, $current_user_id );
+            $is_owner = ( (int) $task->blocker_owner_id === (int) $current_user_id ) || ( (int) $task->dependency_owner_id === (int) $current_user_id );
+            if ( ! $is_mgr && ! $is_owner ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => '⛔ Hanya PIC Blokir, Koordinator, atau Admin yang dapat menutup hambatan ini.' ] );
+                sgd_set_flash( 'error', '⛔ Hanya PIC Blokir, Koordinator, atau Admin yang dapat menutup hambatan ini.' );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+
+            $close_if_verified = ! empty( $_POST['close_if_verified'] ) && ! empty( $task->work_verified ) && $is_mgr;
+            $next_col = $close_if_verified ? 'Selesai' : ( ( $task->verification_status === 'submitted' ) ? 'Submitted' : 'Dikerjakan' );
+
+            $wpdb->update(
+                $wpdb->prefix . 'sgd_quest_tasks',
+                [
+                    'column_name'       => $next_col,
+                    'is_blocked'        => 0,
+                    'dependency_status' => ! empty( $task->has_open_dependency ) ? 'resolved' : 'none',
+                    'updated_at'        => current_time( 'mysql' ),
+                ],
+                [ 'id' => $task_id ]
+            );
+
+            if ( $close_if_verified ) {
+                sgd_complete_quest_task( $task_id, $current_user_id );
+                $msg = "✅ Dependensi Part/Vendor selesai & pekerjaan sudah terverifikasi — tugas ditutup Selesai (Done)!";
+            } else {
+                $msg = "🔓 Blokir & dependensi dibuka! Tugas kembali ke kolom '{$next_col}'.";
+            }
+
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+            if ( ! empty( $_POST['is_ajax'] ) ) {
+                wp_send_json_success( [
+                    'message' => $msg,
+                    'task'    => sgd_get_quest_task( $task_id ),
+                ] );
+            }
+            sgd_set_flash( 'celebration', $msg );
+            if ( $redirect_to === 'home' ) {
+                wp_safe_redirect( sgd_get_portal_url() );
+            } elseif ( $redirect_to === 'daily' ) {
+                wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
+            } else {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+            }
+            exit;
+        }
+
+        // 28. Supervisor Verify Submitted Daily/Urgent Task (Submitted -> Completed/Verified)
+        if ( $action === 'sgd_verify_daily_task' ) {
+            if ( ! sgd_is_supervisor_or_above( $current_user_id ) ) {
+                sgd_set_flash( 'error', '⛔ Hanya Supervisor, Koordinator, atau Admin yang dapat memverifikasi tugas harian.' );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $task = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table_tasks WHERE id = %d", $task_id ) );
+            if ( $task && $task->status === 'submitted' ) {
+                $worker_id = (int) ( $task->completed_by ?: $task->assigned_to ?: $current_user_id );
+                $base_xp = ! empty( $task->reward_xp ) ? (int) $task->reward_xp : ( ! empty( $task->reward_diamonds ) ? (int) $task->reward_diamonds : 200 );
+                $streak_count = 0;
+                $streak_bonus = 0;
+                $total_xp_awarded = $base_xp;
+                $total_diamonds = 0;
+
+                if ( $task->type === 'daily' ) {
+                    $streak_data = sgd_record_user_daily_completion( $worker_id );
+                    $streak_count = $streak_data['current'];
+                    if ( $streak_data['bonus_percent'] > 0 ) {
+                        $streak_bonus = (int) round( $base_xp * ( $streak_data['bonus_percent'] / 100 ) );
+                        $total_xp_awarded = $base_xp + $streak_bonus;
+                    }
+                    sgd_add_xp( $worker_id, $total_xp_awarded );
+                } elseif ( $task->type === 'urgent' ) {
+                    $total_diamonds = (int) ( $task->reward_diamonds ?: 1000 );
+                    sgd_add_diamonds( $worker_id, $total_diamonds );
+                    sgd_add_xp( $worker_id, $total_xp_awarded );
+                } else {
+                    sgd_add_xp( $worker_id, $total_xp_awarded );
+                }
+
+                $verify_notes = sanitize_textarea_field( wp_unslash( $_POST['verification_notes'] ?? 'Terverifikasi oleh supervisor.' ) );
+                $wpdb->update( $table_tasks, [
+                    'status'             => 'completed',
+                    'verified_by'        => $current_user_id,
+                    'verified_time'      => current_time( 'mysql' ),
+                    'verification_notes' => $verify_notes,
+                ], [ 'id' => $task_id ] );
+
+                $wpdb->insert( $wpdb->prefix . 'sgd_task_logs', [
+                    'task_id'          => $task_id,
+                    'task_title'       => $task->title,
+                    'task_type'        => $task->type,
+                    'user_id'          => $worker_id,
+                    'diamonds_awarded' => $total_diamonds,
+                    'xp_awarded'       => $total_xp_awarded,
+                    'streak_count'     => $streak_count,
+                    'streak_bonus'     => $streak_bonus,
+                    'proof_image_url'  => $task->proof_image_url,
+                    'proof_notes'      => $task->proof_notes,
+                    'completed_time'   => current_time( 'mysql' ),
+                ] );
+                sgd_check_achievements( $worker_id );
+                sgd_set_flash( 'celebration', "✅ Tugas '{$task->title}' telah diverifikasi selesai (+{$total_xp_awarded} XP)." );
+            }
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
+            wp_safe_redirect( sgd_get_portal_url( $redirect_to === 'home' ? '' : $redirect_to ) );
+            exit;
+        }
+
+        // 29. Supervisor Request Revision on Submitted Daily/Urgent Task
+        if ( $action === 'sgd_revise_daily_task' ) {
+            if ( ! sgd_is_supervisor_or_above( $current_user_id ) ) {
+                sgd_set_flash( 'error', '⛔ Hanya Supervisor, Koordinator, atau Admin yang dapat meminta revisi.' );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $rev_notes = sanitize_textarea_field( wp_unslash( $_POST['revision_notes'] ?? 'Mohon lengkapi bukti foto dan submit ulang.' ) );
+            $wpdb->update( $table_tasks, [
+                'status'             => 'needs_revision',
+                'verified_by'        => $current_user_id,
+                'verified_time'      => current_time( 'mysql' ),
+                'verification_notes' => $rev_notes,
+            ], [ 'id' => $task_id ] );
+
+            sgd_set_flash( 'success', '↩️ Tugas harian dikembalikan ke status Needs Revision dengan catatan supervisor.' );
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
+            wp_safe_redirect( sgd_get_portal_url( $redirect_to === 'home' ? '' : $redirect_to ) );
+            exit;
         }
 }
 

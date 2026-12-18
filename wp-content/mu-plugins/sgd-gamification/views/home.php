@@ -1,59 +1,172 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-$user_id = get_current_user_id();
-$diamonds = sgd_get_diamonds( $user_id );
+global $wpdb;
+
+$user_id      = get_current_user_id();
 $is_logged_in = is_user_logged_in();
 $current_user = wp_get_current_user();
-$is_admin = current_user_can( 'administrator' );
+$is_admin     = current_user_can( 'administrator' );
+$diamonds     = sgd_get_diamonds( $user_id );
+$home_xp      = sgd_get_user_xp_data( $user_id );
+$home_streak  = sgd_get_user_streak( $user_id );
+$home_job     = sgd_get_user_job_class( $user_id );
+$home_avatar  = sgd_get_user_avatar( $user_id );
 
-$home_xp = sgd_get_user_xp_data( $user_id );
-$home_streak = sgd_get_user_streak( $user_id );
-$home_job_class = sgd_get_user_job_class( $user_id );
-$home_avatar = sgd_get_user_avatar( $user_id );
+// Operational Lens: 'executive' (You/Admin) | 'coordinator' (Coordinator/Supervisor) | 'technician' (Technician/Staff)
+$lens      = function_exists( 'sgd_get_user_operational_lens' ) ? sgd_get_user_operational_lens( $user_id ) : 'technician';
+$lens_meta = function_exists( 'sgd_get_operational_lens_meta' ) ? sgd_get_operational_lens_meta( $lens ) : [
+    'badge'    => 'Teknisi',
+    'headline' => 'Tugas Berikutnya & Yang Harus Disubmit',
+    'subline'  => 'Fokus pada pekerjaan lapangan hari ini.',
+];
+
+$table_quest_tasks   = $wpdb->prefix . 'sgd_quest_tasks';
+$table_quest_teams   = $wpdb->prefix . 'sgd_quest_teams';
+$table_tasks         = $wpdb->prefix . 'sgd_tasks';
+$table_daily_reports = $wpdb->prefix . 'sgd_daily_reports';
+$table_attachments   = $wpdb->prefix . 'sgd_quest_attachments';
+
+$today = current_time( 'Y-m-d' );
+$requested_date = isset( $_GET['sgd_date'] ) && function_exists( 'sgd_sanitize_scheduled_date' )
+    ? sgd_sanitize_scheduled_date( $_GET['sgd_date'] )
+    : null;
+$view_date = $requested_date ?: $today;
+$is_viewing_today = ( $view_date === $today );
+$view_ts = strtotime( $view_date );
+$prev_date = date( 'Y-m-d', strtotime( '-1 day', $view_ts ) );
+$next_date = date( 'Y-m-d', strtotime( '+1 day', $view_ts ) );
+
+$now_ts = current_time( 'timestamp' );
+$days_id = [ 'Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu' ];
+$months_id = [ 1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des' ];
+$today_label = $days_id[ (int) date( 'w', $view_ts ) ] . ', ' . date( 'd', $view_ts ) . ' ' . $months_id[ (int) date( 'n', $view_ts ) ] . ' ' . date( 'Y', $view_ts );
+$all_users_list = get_users();
+$all_teams_list = function_exists( 'sgd_get_quest_teams' ) ? sgd_get_quest_teams() : [];
+
+// Fetch all active non-cancelled Kanban tasks visible to current user
+$raw_kanban_tasks = $wpdb->get_results(
+    "SELECT t.*, tm.name AS team_name, tm.type AS team_type
+     FROM $table_quest_tasks t
+     LEFT JOIN $table_quest_teams tm ON t.team_id = tm.id
+     WHERE t.column_name != 'Batal'
+     ORDER BY (t.scheduled_date = '{$view_date}') DESC, (t.deadline IS NULL OR t.deadline = '0000-00-00 00:00:00') ASC, t.deadline ASC, t.updated_at DESC"
+);
+
+$all_open_tasks        = [];
+$my_next_jobs          = [];
+$my_upcoming_jobs      = [];
+$my_revision_jobs      = [];
+$my_submitted_jobs     = [];
+$my_blocked_jobs       = [];
+$all_blocked_jobs      = [];
+$all_submitted_jobs    = [];
+$all_open_dep_jobs     = [];
+$critical_overdue_jobs = [];
+$decisions_for_me      = [];
+$all_upcoming_jobs     = [];
+
+foreach ( (array) $raw_kanban_tasks as $kt ) {
+    if ( function_exists( 'sgd_hydrate_task_workflow_meta' ) ) {
+        sgd_hydrate_task_workflow_meta( $kt );
+    }
+    $assigned_ids = array_filter( array_map( 'intval', explode( ',', $kt->assigned_members ?? '' ) ) );
+    $is_mine = $user_id && ( in_array( (int) $user_id, $assigned_ids, true ) || ( (int) $kt->created_by === (int) $user_id && empty( $assigned_ids ) ) );
+
+    // Respect secret tasks
+    if ( ! empty( $kt->is_secret ) && ! $is_admin && ! $is_mine ) {
+        continue;
+    }
+
+    $kt->att_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table_attachments WHERE task_id = %d", $kt->id ) );
+    $chk_arr = json_decode( $kt->checklist ?? '[]', true );
+    $kt->chk_total = is_array( $chk_arr ) ? count( $chk_arr ) : 0;
+    $kt->chk_done  = is_array( $chk_arr ) ? count( array_filter( $chk_arr, fn( $c ) => ! empty( $c['completed'] ) ) ) : 0;
+
+    $is_done = ( $kt->column_name === 'Selesai' );
+    if ( $is_done ) {
+        continue;
+    }
+
+    // Scheduled Work Date gating:
+    // If scheduled_date is in the future relative to $view_date, do NOT show in active work queue yet;
+    // keep it in upcoming schedule so it automatically appears on the assigned person's tasks on that date!
+    $sched_ymd = ! empty( $kt->scheduled_date ) && $kt->scheduled_date !== '0000-00-00' ? $kt->scheduled_date : '';
+    $kt->is_scheduled_for_view_date = ( $sched_ymd !== '' && $sched_ymd === $view_date );
+    if ( $sched_ymd !== '' && $sched_ymd > $view_date ) {
+        $all_upcoming_jobs[] = $kt;
+        if ( $is_mine ) {
+            $my_upcoming_jobs[] = $kt;
+        }
+        continue;
+    }
+
+    $all_open_tasks[] = $kt;
+
+    $is_overdue = ( ! empty( $kt->deadline ) && $kt->deadline !== '0000-00-00 00:00:00' && strtotime( $kt->deadline ) < $now_ts );
+    $kt->is_overdue = $is_overdue;
+    if ( $is_overdue ) {
+        $critical_overdue_jobs[] = $kt;
+    }
+
+    $is_blocked = ( $kt->column_name === 'Blocked' || ! empty( $kt->is_blocked ) );
+    $has_open_dep = ( ! empty( $kt->has_open_dependency ) && ( $kt->dependency_status ?? '' ) === 'open' );
+    $is_submitted = ( $kt->column_name === 'Submitted' && empty( $kt->work_verified ) );
+    $is_revision  = ( ( $kt->verification_status ?? '' ) === 'needs_revision' );
+
+    if ( $is_blocked ) {
+        $all_blocked_jobs[] = $kt;
+    }
+    if ( $has_open_dep ) {
+        $all_open_dep_jobs[] = $kt;
+    }
+    if ( $is_submitted ) {
+        $all_submitted_jobs[] = $kt;
+    }
+
+    if ( $is_mine ) {
+        if ( $is_revision ) {
+            $my_revision_jobs[] = $kt;
+        } elseif ( $is_blocked ) {
+            $my_blocked_jobs[] = $kt;
+        } elseif ( $is_submitted ) {
+            $my_submitted_jobs[] = $kt;
+        } else {
+            $my_next_jobs[] = $kt;
+        }
+    }
+
+    // Decisions waiting on current user (Executive / Admin or Blocker Owner)
+    if ( ( $is_blocked && (int) $kt->blocker_owner_id === (int) $user_id ) || ( $has_open_dep && (int) $kt->dependency_owner_id === (int) $user_id ) ) {
+        $decisions_for_me[] = $kt;
+    }
+}
+
+// Daily & Urgent classic tasks (filtered by $view_date so future scheduled tasks appear on their scheduled date)
+$my_open_daily_tasks = $wpdb->get_results( $wpdb->prepare(
+    "SELECT * FROM $table_tasks
+     WHERE type = 'daily'
+       AND status IN ('open', 'in_progress', 'needs_revision')
+       AND (assigned_to = 0 OR assigned_to = %d)
+       AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)
+     ORDER BY (scheduled_date = %s) DESC, (status = 'needs_revision') DESC, id DESC LIMIT 5",
+    $user_id, $view_date, $view_date
+) );
+$submitted_daily_tasks = $wpdb->get_results(
+    "SELECT * FROM $table_tasks WHERE status = 'submitted' ORDER BY completed_time DESC LIMIT 6"
+);
+$sos_requests = $wpdb->get_results( "SELECT * FROM $table_tasks WHERE help_status = 'requested' ORDER BY need_help_time DESC" );
+$pending_orders_count = $is_admin ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sgd_redemptions WHERE status = 'pending'" ) : 0;
 $lvl30_candidates = $is_admin ? sgd_get_level_30_candidates() : [];
 
-global $wpdb;
-$table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
-$table_quest_teams = $wpdb->prefix . 'sgd_quest_teams';
-$table_tasks = $wpdb->prefix . 'sgd_tasks';
-$table_daily_reports = $wpdb->prefix . 'sgd_daily_reports';
-
-// 1. My Active Assigned Kanban Tasks
-$my_active_tasks = $wpdb->get_results( $wpdb->prepare(
-    "SELECT t.*, tm.name as team_name, tm.type as team_type 
-     FROM $table_quest_tasks t 
-     LEFT JOIN $table_quest_teams tm ON t.team_id = tm.id 
-     WHERE t.column_name != 'Selesai' AND t.column_name != 'Batal' 
-     AND (FIND_IN_SET(%d, t.assigned_members) OR t.assigned_members LIKE %s OR t.created_by = %d)
-     ORDER BY (t.deadline IS NULL OR t.deadline = '0000-00-00 00:00:00') ASC, t.deadline ASC, t.id DESC 
-     LIMIT 5",
-    $user_id, '%' . $wpdb->esc_like( (string) $user_id ) . '%', $user_id
+$has_daily_report_today = (bool) $wpdb->get_var( $wpdb->prepare(
+    "SELECT id FROM $table_daily_reports WHERE user_id = %d AND report_date = %s LIMIT 1",
+    $user_id, $today
 ) );
+$has_spun_wheel_today = ( get_user_meta( $user_id, 'sgd_last_wheel_spin', true ) === $today );
 
-$my_active_count = (int) $wpdb->get_var( $wpdb->prepare(
-    "SELECT COUNT(*) FROM $table_quest_tasks WHERE column_name != 'Selesai' AND column_name != 'Batal' AND (FIND_IN_SET(%d, assigned_members) OR assigned_members LIKE %s OR created_by = %d)",
-    $user_id, '%' . $wpdb->esc_like( (string) $user_id ) . '%', $user_id
-) );
-
-$first_my_task = ! empty( $my_active_tasks ) ? $my_active_tasks[0] : null;
-$my_tasks_link = sgd_get_portal_url( 'quests' );
-
-// 2. Urgent / Approaching Deadline Tasks (<= 3 Days, Today, or Overdue across all teams)
-$urgent_deadline_tasks = $wpdb->get_results( $wpdb->prepare(
-    "SELECT t.*, tm.name as team_name, tm.type as team_type 
-     FROM $table_quest_tasks t 
-     LEFT JOIN $table_quest_teams tm ON t.team_id = tm.id 
-     WHERE t.column_name != 'Selesai' AND t.column_name != 'Batal' 
-     AND (t.is_secret = 0 OR (t.is_secret = 1 AND (FIND_IN_SET(%d, t.assigned_members) OR t.assigned_members LIKE %s OR t.created_by = %d)))
-     AND t.deadline IS NOT NULL AND t.deadline != '0000-00-00 00:00:00' 
-     AND t.deadline <= DATE_ADD(NOW(), INTERVAL 3 DAY) 
-     ORDER BY t.deadline ASC LIMIT 4",
-    $user_id, '%' . $wpdb->esc_like( (string) $user_id ) . '%', $user_id
-) );
-
-// 3. Leaderboard Top 3 & User Rank
-$leaderboard_all = function_exists('sgd_get_leaderboard_data') ? sgd_get_leaderboard_data() : [];
+// Rankings & Rewards data (rendered explicitly BELOW the work)
+$leaderboard_all = function_exists( 'sgd_get_leaderboard_data' ) ? sgd_get_leaderboard_data() : [];
 $leaderboard_top = array_slice( $leaderboard_all, 0, 3 );
 $my_rank = 1;
 foreach ( $leaderboard_all as $idx => $lb_user ) {
@@ -63,591 +176,918 @@ foreach ( $leaderboard_all as $idx => $lb_user ) {
     }
 }
 
-// 4. Daily Check-in & Tasks
-$today = current_time( 'Y-m-d' );
-$has_daily_report_today = (bool) $wpdb->get_var( $wpdb->prepare(
-    "SELECT id FROM $table_daily_reports WHERE user_id = %d AND report_date = %s LIMIT 1",
-    $user_id, $today
-) );
-$has_spun_wheel_today = ( get_user_meta( $user_id, 'sgd_last_wheel_spin', true ) === $today );
+// Helper for task link
+$task_url = function( $t ) {
+    return add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $t->team_id, 'open_task' => $t->id ], home_url( '/' ) );
+};
 
-// 5. Classic Daily / Urgent Tasks Count
-$daily_count = (int) $wpdb->get_var( $wpdb->prepare(
-    "SELECT COUNT(*) FROM $table_tasks WHERE type = 'daily' AND status != 'completed' AND (assigned_to = 0 OR assigned_to = %d)",
-    $user_id
-) );
-$urgent_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_tasks WHERE type = 'urgent' AND status != 'completed'" );
-
-// 6. Admin / Manager Alerts
-$sos_requests = $is_admin ? $wpdb->get_results( "SELECT * FROM $table_tasks WHERE help_status = 'requested' ORDER BY need_help_time DESC" ) : [];
-$pending_orders_count = $is_admin ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sgd_redemptions WHERE status = 'pending'" ) : 0;
-$all_teams = function_exists('sgd_get_all_quest_teams') ? sgd_get_all_quest_teams() : [];
+// Compute the 4 unified status strip tiles tailored to current operational lens
+if ( $lens === 'technician' ) {
+    $strip_metrics = [
+        [
+            'label' => 'Tugas Berikutnya',
+            'value' => count( $my_next_jobs ) + count( $my_open_daily_tasks ),
+            'hint'  => 'Siap dikerjakan & disubmit',
+            'tone'  => 'tone-forest',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Perlu Revisi',
+            'value' => count( $my_revision_jobs ),
+            'hint'  => count( $my_revision_jobs ) > 0 ? 'Perbaiki & submit ulang' : 'Tidak ada revisi',
+            'tone'  => count( $my_revision_jobs ) > 0 ? 'tone-amber' : 'tone-charcoal',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Submitted (Menunggu)',
+            'value' => count( $my_submitted_jobs ),
+            'hint'  => 'Menunggu verifikasi supervisor',
+            'tone'  => count( $my_submitted_jobs ) > 0 ? 'tone-amber' : 'tone-charcoal',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Terblokir',
+            'value' => count( $my_blocked_jobs ),
+            'hint'  => 'Menunggu PIC / Part / Vendor',
+            'tone'  => count( $my_blocked_jobs ) > 0 ? 'tone-amber' : 'tone-charcoal',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+    ];
+} elseif ( $lens === 'coordinator' ) {
+    $strip_metrics = [
+        [
+            'label' => 'Pekerjaan Terblokir',
+            'value' => count( $all_blocked_jobs ),
+            'hint'  => 'Perlu tindak lanjut PIC',
+            'tone'  => count( $all_blocked_jobs ) > 0 ? 'tone-amber' : 'tone-forest',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Menunggu Verifikasi',
+            'value' => count( $all_submitted_jobs ) + count( $submitted_daily_tasks ),
+            'hint'  => 'Submitted — belum Done',
+            'tone'  => ( count( $all_submitted_jobs ) + count( $submitted_daily_tasks ) ) > 0 ? 'tone-amber' : 'tone-forest',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Dependensi Part/Vendor',
+            'value' => count( $all_open_dep_jobs ),
+            'hint'  => 'Masih terbuka di lapangan',
+            'tone'  => count( $all_open_dep_jobs ) > 0 ? 'tone-amber' : 'tone-charcoal',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Lewat Tenggat (Kritis)',
+            'value' => count( $critical_overdue_jobs ),
+            'hint'  => 'Segera eskalasi / atur ulang',
+            'tone'  => count( $critical_overdue_jobs ) > 0 ? 'tone-red' : 'tone-forest',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+    ];
+} else {
+    $decisions_total = count( $decisions_for_me ) + $pending_orders_count + count( $lvl30_candidates ) + count( $all_submitted_jobs );
+    $critical_total  = count( $sos_requests ) + count( $critical_overdue_jobs );
+    $strip_metrics = [
+        [
+            'label' => 'Pengecualian Kritis',
+            'value' => $critical_total,
+            'hint'  => count( $sos_requests ) . ' SOS · ' . count( $critical_overdue_jobs ) . ' lewat tenggat',
+            'tone'  => $critical_total > 0 ? 'tone-red' : 'tone-forest',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Menunggu Keputusan Anda',
+            'value' => $decisions_total,
+            'hint'  => 'Blokir PIC Anda, verifikasi & persetujuan',
+            'tone'  => $decisions_total > 0 ? 'tone-amber' : 'tone-forest',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Terblokir (Semua Tim)',
+            'value' => count( $all_blocked_jobs ),
+            'hint'  => count( $all_open_dep_jobs ) . ' dependensi Part/Vendor terbuka',
+            'tone'  => count( $all_blocked_jobs ) > 0 ? 'tone-amber' : 'tone-charcoal',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+        [
+            'label' => 'Submitted (Belum Selesai)',
+            'value' => count( $all_submitted_jobs ) + count( $submitted_daily_tasks ),
+            'hint'  => 'Menunggu verifikasi supervisor',
+            'tone'  => ( count( $all_submitted_jobs ) + count( $submitted_daily_tasks ) ) > 0 ? 'tone-amber' : 'tone-forest',
+            'url'   => sgd_get_portal_url( 'quests' ),
+        ],
+    ];
+}
 ?>
 
-<div class="sgd-dashboard-wrap">
+<div class="sgd-today-shell">
 
-    <!-- FLASHING EMERGENCY SOS HELP ALERT BANNER (FOR ADMIN) -->
-    <?php if ( $is_admin && ! empty( $sos_requests ) ): ?>
-        <div class="sgd-sos-active-alert" style="background:radial-gradient(circle at 50% 20%, #4a1010 0%, #200505 100%); border:3px solid #ff4444; border-radius:10px; padding:16px 20px; margin-bottom:20px; box-shadow:0 0 25px rgba(255,68,68,0.5); animation:pulse-urgent 1.2s infinite; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div style="display:flex; align-items:center; gap:14px;">
-                <span style="font-size:32px;">🚨</span>
-                <div>
-                    <div style="font-family:var(--font-pixel); font-size:10px; color:#ff9999; letter-spacing:1px; text-transform:uppercase;">
-                        EMERGENCY SOS: <?php echo count($sos_requests); ?> KARYAWAN MEMBUTUHKAN BANTUAN!
-                    </div>
-                    <div style="font-size:13px; color:#fff; margin-top:3px;">
-                        <?php 
-                        $first_sos = $sos_requests[0];
-                        $sos_emp = get_user_by('id', $first_sos->need_help_by);
-                        echo '<strong>' . ($sos_emp ? esc_html($sos_emp->display_name) : 'Karyawan') . '</strong> meminta bantuan pada: <em>' . esc_html($first_sos->title) . '</em>';
-                        ?>
-                    </div>
-                </div>
-            </div>
-            <a href="<?php echo esc_url( sgd_get_portal_url('admin') ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-gold" style="white-space:nowrap;">
-                🛡️ Buka SOS Dispatch Board ➔
-            </a>
-        </div>
-    <?php endif; ?>
-
-    <!-- LEVEL 30 PROMOTION ALERT BANNER (FOR ADMIN) -->
-    <?php if ( $is_admin && ! empty( $lvl30_candidates ) ): ?>
-        <div class="sgd-lvl30-home-banner" style="background:radial-gradient(circle at 50% 20%, #2e240a 0%, #151105 100%); border:3px solid #ffd700; border-radius:10px; padding:16px 20px; margin-bottom:20px; box-shadow:0 0 25px rgba(255,215,0,0.5); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div style="display:flex; align-items:center; gap:14px;">
-                <span style="font-size:34px;">👑</span>
-                <div>
-                    <div style="font-family:var(--font-pixel); font-size:10px; color:#ffd700; letter-spacing:1px; text-transform:uppercase;">
-                        ⭐ PEMBERITAHUAN PROMOSI LEVEL 30 (CALON MANAGER):
-                    </div>
-                    <div style="font-size:13px; color:#fff; margin-top:3px;">
-                        <?php 
-                        $names_list = [];
-                        foreach ( $lvl30_candidates as $c ) {
-                            $names_list[] = '<strong>' . esc_html($c['display_name']) . '</strong> (' . esc_html($c['job_class']) . ')';
-                        }
-                        echo implode(', ', $names_list);
-                        ?> telah mencapai Level 30! Silakan evaluasi dan promosikan menjadi Manager.
-                    </div>
-                </div>
-            </div>
-            <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'admin', 'admin_tab' => 'promotion' ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-gold" style="white-space:nowrap;">
-                👑 Buka Promotion Hall ➔
-            </a>
-        </div>
-    <?php endif; ?>
-
-    <!-- 1. HERO WELCOME & LEVEL PROGRESSION -->
-    <div class="sgd-dashboard-hero">
-        <div class="sgd-hero-top">
-            <div class="sgd-hero-profile">
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" title="Buka Lembar Karakter (Armory)" style="text-decoration:none;">
-                    <div class="sgd-hero-avatar-ring sgd-pixel-avatar-ring">
-                        <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $home_avatar, 56 ) : $home_avatar; ?></span>
-                        <span class="sgd-hero-lvl-tag">Lv.<?php echo $home_xp['level']; ?></span>
-                    </div>
-                </a>
-                <div>
-                    <h2 class="sgd-hero-greeting">
-                        Selamat Datang kembali, <?php echo $is_logged_in ? esc_html($current_user->display_name) : 'Guest Hero'; ?>!
-                        <span class="sgd-job-class-pill <?php echo strtolower($home_job_class) === 'manager' ? 'sgd-job-class-manager' : 'sgd-job-class-staff'; ?>">
-                            <?php echo ( strtolower($home_job_class) === 'manager' ? '⭐ MANAGER' : '🎖️ STAFF' ); ?>
-                        </span>
-                    </h2>
-                    <p class="sgd-hero-subtitle">
-                        <?php echo esc_html( $home_xp['title'] ); ?> • Divisi: <strong style="color:#00e5ff;"><?php echo esc_html( $home_xp['faction'] ); ?></strong>
-                    </p>
-                </div>
-            </div>
-
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-btn" style="background:linear-gradient(180deg, #3a2205 0%, #1a1002 100%); border:1px solid var(--wow-gold); color:var(--wow-gold-light); font-weight:bold; box-shadow:0 0 10px rgba(255,215,0,0.25);">
-                    🛡️ Lembar Karakter (Armory) ➔
-                </a>
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-btn sgd-btn-gold" style="font-weight:bold; box-shadow:0 0 15px rgba(255,215,0,0.35);">
-                    🎯 Buka Papan Kanban ➔
-                </a>
-            </div>
-        </div>
-
-        <!-- Experience Bar -->
-        <div class="sgd-hero-xp-section">
-            <div class="sgd-hero-xp-info">
-                <span style="color:#ffd700; font-weight:bold;">👑 Progres Level Hero:</span>
-                <span style="color:#fff;">
-                    <strong><?php echo number_format($home_xp['xp_in_level']); ?></strong> / <?php echo number_format($home_xp['xp_needed']); ?> XP
-                    <span style="color:#ffd700; font-weight:bold;">(<?php echo $home_xp['percent']; ?>%)</span>
+    <!-- 1. UNIFIED "HARI INI" OPERATIONAL HEADER -->
+    <section class="sgd-today-header">
+        <div>
+            <div class="sgd-today-eyebrow">
+                <span class="sgd-today-date-chip">
+                    🌿 <?php echo $is_viewing_today ? 'HARI INI' : 'JADWAL'; ?> · <?php echo esc_html( $today_label ); ?>
                 </span>
-            </div>
-            <div class="sgd-hero-xp-track">
-                <div class="sgd-hero-xp-fill" style="width:<?php echo $home_xp['percent']; ?>%;"></div>
-            </div>
-            <div style="display:flex; justify-content:space-between; margin-top:6px; font-size:10px; color:#8fa0bd;">
-                <span>Level <?php echo $home_xp['level']; ?></span>
-                <span>✨ Total: <?php echo number_format($home_xp['total_xp']); ?> XP</span>
-                <span>Target: Level <?php echo min(60, $home_xp['level'] + 1); ?></span>
-            </div>
-        </div>
-    </div>
-
-    <!-- 2. HIGH-IMPACT 4 KPI STATS METRIC CARDS -->
-    <div class="sgd-kpi-grid">
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-kpi-card kpi-diamonds" title="Klik untuk belanja di Cash Shop">
-            <div class="sgd-kpi-icon" style="color:#00e5ff;">💎</div>
-            <div class="sgd-kpi-content">
-                <div class="sgd-kpi-label">Saldo Diamonds / Gold</div>
-                <div class="sgd-kpi-value" style="color:#00e5ff;"><?php echo number_format($diamonds); ?> 💎</div>
-                <div class="sgd-kpi-sub">Tukar Voucher & Cuti ➔</div>
-            </div>
-        </a>
-
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-kpi-card kpi-xp" title="Klik untuk melihat Pencapaian & Feats">
-            <div class="sgd-kpi-icon" style="color:#ffd700;">⭐</div>
-            <div class="sgd-kpi-content">
-                <div class="sgd-kpi-label">Level & Total XP</div>
-                <div class="sgd-kpi-value" style="color:#ffd700;">Lv. <?php echo $home_xp['level']; ?></div>
-                <div class="sgd-kpi-sub"><?php echo number_format($home_xp['total_xp']); ?> Total XP • <?php echo $home_xp['ach_count']; ?> Badges</div>
-            </div>
-        </a>
-
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-kpi-card kpi-streak" title="Login harian untuk mempertahankan streak">
-            <div class="sgd-kpi-icon" style="color:#ff9f43;">🔥</div>
-            <div class="sgd-kpi-content">
-                <div class="sgd-kpi-label">Daily Login Streak</div>
-                <div class="sgd-kpi-value" style="color:#ff9f43;"><?php echo (int) $home_streak['current']; ?> Hari</div>
-                <div class="sgd-kpi-sub">
-                    <?php echo $home_streak['bonus_percent'] > 0 ? "+{$home_streak['bonus_percent']}% XP Bonus Aktif!" : "Pertahankan streak tiap hari"; ?>
-                </div>
-            </div>
-        </a>
-
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-kpi-card kpi-tasks" title="Buka Papan Kanban">
-            <div class="sgd-kpi-icon" style="color:#2ecc71;">🎯</div>
-            <div class="sgd-kpi-content">
-                <div class="sgd-kpi-label">Tugas Aktif Saya</div>
-                <div class="sgd-kpi-value" style="color:#2ecc71;"><?php echo $my_active_count; ?> Tugas</div>
-                <div class="sgd-kpi-sub">
-                    Buka Papan Kanban ➔
-                </div>
-            </div>
-        </a>
-    </div>
-
-    <!-- 2.5. QUEST RANK (S / A / B / C / D / E / F) COMPLETION STATS -->
-    <?php 
-    $my_rank_stats = sgd_get_user_quest_rank_stats( $user_id );
-    $quest_ranks_def = sgd_get_quest_ranks();
-    ?>
-    <div class="sgd-rank-stats-card">
-        <div class="sgd-rank-stats-header">
-            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                <span style="font-size:28px;">⚔️</span>
-                <div>
-                    <h3 class="sgd-rank-stats-title">
-                        PENCAPAIAN TUGAS BERDASARKAN TIER RANK (S / A / B / C / D / E / F)
-                    </h3>
-                    <p class="sgd-rank-stats-subtitle">
-                        Total Selesai: <strong style="color:#ffd700;"><?php echo $my_rank_stats['total']; ?> Quest</strong> • Rekapitulasi kontribusi Anda berdasarkan tingkat wewenang & lingkup tanggung jawab di Sinar Graha Mandiri.
-                    </p>
-                </div>
-            </div>
-            <a href="<?php echo esc_url( sgd_get_portal_url('quests') ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-gold" style="white-space:nowrap;">
-                🎯 Buka Papan Kanban ➔
-            </a>
-        </div>
-
-        <div class="sgd-rank-stats-grid">
-            <?php foreach ( $quest_ranks_def as $rk => $rdata ): 
-                $count_done = (int) ( $my_rank_stats['ranks'][ $rk ] ?? 0 );
-            ?>
-                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'filter_rank' => $rk ], home_url( '/' ) ) ); ?>" 
-                   class="sgd-rank-stat-tile rank-tile-<?php echo esc_attr( strtolower( $rk ) ); ?>"
-                   style="background:<?php echo esc_attr( $rdata['badge_bg'] ); ?>; border:1.5px solid <?php echo esc_attr( $rdata['badge_border'] ); ?>; text-decoration:none; color:inherit;"
-                   title="<?php echo esc_attr( $rdata['name'] . ': ' . $rdata['definition'] . ' (' . $rdata['scope'] . ') • Gate: Lv.' . $rdata['level_gate'] . ' • Klik untuk melihat tugas Rank ' . $rk ); ?>">
-                    
-                    <div class="sgd-rank-tile-top">
-                        <span class="sgd-rank-tile-badge" style="color:<?php echo esc_attr( $rdata['color'] ); ?>;">
-                            <?php echo $rdata['icon']; ?> <?php echo esc_html( $rdata['name'] ); ?>
-                        </span>
-                        <span class="sgd-rank-tile-gate" style="border:1px solid <?php echo esc_attr( $rdata['badge_border'] ); ?>; color:<?php echo esc_attr( $rdata['color'] ); ?>;">
-                            Gate Lv.<?php echo $rdata['level_gate']; ?>+
-                        </span>
-                    </div>
-
-                    <div class="sgd-rank-tile-count" style="color:<?php echo esc_attr( $rdata['color'] ); ?>;">
-                        <?php echo number_format( $count_done ); ?>
-                        <span style="font-size:11px; color:#cbd5e1; font-weight:normal;">Selesai</span>
-                    </div>
-
-                    <div class="sgd-rank-tile-scope">
-                        Scope: <strong><?php echo esc_html( $rdata['scope'] ); ?></strong>
-                    </div>
-
-                    <div class="sgd-rank-tile-def">
-                        "<?php echo esc_html( $rdata['definition'] ); ?>"
-                    </div>
-
-                </a>
-            <?php endforeach; ?>
-        </div>
-    </div>
-    <div class="sgd-quick-launchpad">
-        <div class="sgd-launchpad-title">
-            <span>⚡ Akses Cepat Modul Utama (Quick Launchpad)</span>
-        </div>
-        <div class="sgd-launchpad-tiles">
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-launch-tile highlight" title="Papan Kanban Tugas Terintegrasi">
-                <span class="sgd-tile-icon">🎯</span>
-                <span>Papan Kanban</span>
-            </a>
-
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-launch-tile" title="Laporan Harian Lapangan Suara & AI Decipher">
-                <span class="sgd-tile-icon">📋</span>
-                <span>Laporan Harian</span>
-                <?php if ( ! $has_daily_report_today ): ?>
-                    <span class="sgd-tile-badge">+200XP</span>
+                <span class="sgd-today-role-chip"><?php echo esc_html( $lens_meta['badge'] ); ?></span>
+                <span style="font-size:12px; color:var(--sgd-text-muted);">
+                    <?php echo $is_logged_in ? esc_html( $current_user->display_name ) : 'Tamu SGD'; ?>
+                </span>
+                <?php if ( ! $is_viewing_today ): ?>
+                    <a href="<?php echo esc_url( sgd_get_portal_url() ); ?>" class="sgd-pill sgd-pill-amber" style="text-decoration:none;">
+                        ↩️ Kembali ke Hari Ini
+                    </a>
                 <?php endif; ?>
-            </a>
-
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-launch-tile" title="Putar Roda Keberuntungan Harian">
-                <span class="sgd-tile-icon">🎰</span>
-                <span>Fortune Wheel</span>
-                <?php if ( ! $has_spun_wheel_today ): ?>
-                    <span class="sgd-tile-badge">Free</span>
-                <?php endif; ?>
-            </a>
-
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-launch-tile" title="Tukar Diamonds dengan Voucher Uang & Cuti">
-                <span class="sgd-tile-icon">💎</span>
-                <span>Cash Shop</span>
-            </a>
-
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-launch-tile" title="Peringkat Karyawan & Skuad Tim">
-                <span class="sgd-tile-icon">👑</span>
-                <span>Hall of Fame</span>
-            </a>
-
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-launch-tile" title="Tugas Harian / Daily Commissions">
-                <span class="sgd-tile-icon">📜</span>
-                <span>Daily Tasks</span>
-                <?php if ( $daily_count > 0 ): ?>
-                    <span class="sgd-tile-badge"><?php echo $daily_count; ?></span>
-                <?php endif; ?>
-            </a>
-
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-launch-tile" title="Tugas Mendesak Kritis (+1,000 Diamonds)">
-                <span class="sgd-tile-icon">⚡</span>
-                <span>Urgent Tasks</span>
-                <?php if ( $urgent_count > 0 ): ?>
-                    <span class="sgd-tile-badge"><?php echo $urgent_count; ?></span>
-                <?php endif; ?>
-            </a>
-
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-launch-tile" title="Papan Permintaan Bantuan Rekan Kerja">
-                <span class="sgd-tile-icon">🤝</span>
-                <span>Bounty Board</span>
-            </a>
-
-            <?php if ( $is_admin ): ?>
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-launch-tile admin-tile" title="Pusat Kendali Administrator">
-                    <span class="sgd-tile-icon">🛡️</span>
-                    <span>Admin Center</span>
-                    <?php if ( $pending_orders_count > 0 || ! empty( $sos_requests ) ): ?>
-                        <span class="sgd-tile-badge">!</span>
-                    <?php endif; ?>
-                </a>
-            <?php endif; ?>
+            </div>
+            <h1 class="sgd-today-title"><?php echo esc_html( $lens_meta['headline'] ); ?></h1>
+            <p class="sgd-today-subtitle"><?php echo esc_html( $lens_meta['subline'] ); ?></p>
         </div>
-    </div>
 
-    <!-- 4. MAIN DASHBOARD 2-COLUMN GRID -->
-    <div class="sgd-dashboard-grid">
+        <div class="sgd-today-header-actions">
+            <!-- Date Navigator so users can view tasks scheduled for any date -->
+            <div class="sgd-date-switcher-pill" style="display:inline-flex; align-items:center; gap:4px; background:var(--sgd-ivory); border:1.5px solid var(--sgd-border-strong); border-radius:8px; padding:3px 6px;">
+                <a href="<?php echo esc_url( add_query_arg( 'sgd_date', $prev_date, home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari sebelumnya">◀</a>
+                <input type="date" id="sgd-hari-ini-date-picker" value="<?php echo esc_attr( $view_date ); ?>" onchange="if(this.value) window.location.href='<?php echo esc_js( home_url( '/' ) ); ?>?sgd_date=' + encodeURIComponent(this.value);" style="border:none; background:transparent; font-family:var(--sgd-font-sans); font-size:12px; font-weight:700; color:var(--sgd-charcoal); cursor:pointer; padding:2px 4px;" title="Pilih tanggal untuk melihat tugas terjadwal pada tanggal tersebut">
+                <a href="<?php echo esc_url( add_query_arg( 'sgd_date', $next_date, home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari berikutnya">▶</a>
+            </div>
 
-        <!-- LEFT COLUMN: FOCUS & ACTIONABLES -->
-        <div class="sgd-dash-col-left">
+            <button type="button" class="sgd-btn sgd-btn-green" id="sgd-btn-open-quick-task" onclick="document.getElementById('sgd-modal-quick-create-task').classList.add('open');">
+                + Buat Tugas Baru
+            </button>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-btn sgd-btn-blue">
+                🎯 Kanban
+            </a>
+        </div>
+    </section>
 
-            <!-- CARD 1: TUGAS AKTIF SAYA -->
-            <div class="sgd-dash-card">
-                <div class="sgd-dash-card-header">
-                    <h3 class="sgd-dash-card-title">
-                        <span>🎯 Tugas & Misi Saya Hari Ini</span>
-                        <span style="font-size:11px; background:rgba(0,229,255,0.15); color:#00e5ff; padding:2px 8px; border-radius:10px; font-weight:normal;">
-                            <?php echo count($my_active_tasks); ?> Berjalan
-                        </span>
-                    </h3>
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-dash-card-link">
-                        Buka Semua di Kanban ➔
+    <!-- 2. FOUR OPERATIONAL METRIC TILES (NO GOLD — WORK STATUS FIRST) -->
+    <section class="sgd-today-metrics">
+        <?php foreach ( $strip_metrics as $sm ): ?>
+            <a href="<?php echo esc_url( $sm['url'] ); ?>" class="sgd-metric-tile <?php echo esc_attr( $sm['tone'] ); ?>">
+                <span class="sgd-metric-label"><?php echo esc_html( $sm['label'] ); ?></span>
+                <span class="sgd-metric-value"><?php echo (int) $sm['value']; ?></span>
+                <span class="sgd-metric-hint"><?php echo esc_html( $sm['hint'] ); ?></span>
+            </a>
+        <?php endforeach; ?>
+    </section>
+
+    <!-- 3. PRIMARY UNIFIED 2-COLUMN WORKSPACE (ADAPTIVE CONTENT IN ONE LAYOUT) -->
+    <section class="sgd-today-work-grid">
+
+        <?php if ( $lens === 'technician' ): ?>
+            <!-- ================= TECHNICIAN VIEW: LEFT = NEXT JOB & WHAT TO SUBMIT ================= -->
+            <div class="sgd-work-panel">
+                <div class="sgd-work-panel-header">
+                    <h2 class="sgd-work-panel-title">🔧 Tugas Berikutnya & Yang Harus Disubmit</h2>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" style="font-size:12px; font-weight:700; color:var(--sgd-forest); text-decoration:none;">
+                        Semua di Kanban ➔
                     </a>
                 </div>
-                <div class="sgd-dash-card-body">
-                    <?php if ( empty( $my_active_tasks ) ): ?>
-                        <div style="text-align:center; padding:26px 12px; color:#8fa0bd;">
-                            <span style="font-size:36px; display:block; margin-bottom:8px;">🎉</span>
-                            <div style="font-weight:bold; color:#fff; margin-bottom:4px;">Semua tugas Anda saat ini telah selesai!</div>
-                            <div style="font-size:12px; margin-bottom:14px;">Belum ada tugas aktif yang ditugaskan kepada Anda.</div>
-                            <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
-                                + Ambil Tugas Baru di Kanban
-                            </a>
-                        </div>
-                    <?php else: ?>
-                        <div class="sgd-dash-task-list">
-                            <?php foreach ( $my_active_tasks as $mt ): 
-                                $mt_d_ts = ! empty( $mt->deadline ) && $mt->deadline !== '0000-00-00 00:00:00' ? strtotime( $mt->deadline ) : null;
-                                $mt_dl_badge = '';
-                                if ( $mt_d_ts ) {
-                                    $diff_days = (int) round( ( strtotime( 'today', $mt_d_ts ) - strtotime( 'today', current_time('timestamp') ) ) / 86400 );
-                                    if ( $diff_days < 0 ) {
-                                        $mt_dl_badge = '<span class="sgd-task-deadline-pill overdue">⚠️ Lewat: ' . date('d M', $mt_d_ts) . '</span>';
-                                    } elseif ( $diff_days === 0 ) {
-                                        $mt_dl_badge = '<span class="sgd-task-deadline-pill today">🚨 Hari Ini (' . date('H:i', $mt_d_ts) . ')</span>';
-                                    } elseif ( $diff_days === 1 ) {
-                                        $mt_dl_badge = '<span class="sgd-task-deadline-pill urgent-3days">⏰ Besok</span>';
-                                    } else {
-                                        $mt_dl_badge = '<span class="sgd-task-deadline-pill safe">📅 ' . date('d M', $mt_d_ts) . '</span>';
-                                    }
-                                }
+                <div class="sgd-work-panel-body">
 
-                                // Checklist completion ratio
-                                $chk_raw = json_decode( $mt->checklist ?? '[]', true );
-                                $chk_total = is_array($chk_raw) ? count($chk_raw) : 0;
-                                $chk_done = is_array($chk_raw) ? count(array_filter($chk_raw, fn($c) => !empty($c['completed']))) : 0;
-                            ?>
-                                <div class="sgd-dash-task-item">
-                                    <div class="sgd-dash-task-top">
-                                        <div style="flex:1; display:flex; align-items:flex-start; gap:10px;">
-                                            <?php if ( ! empty( $mt->icon ) && function_exists( 'sgd_render_pixel_quest_icon' ) && sgd_sanitize_quest_icon( $mt->icon ) !== '' ): ?>
-                                                <span class="sgd-pixel-portrait-wrap" style="margin-top:2px; flex-shrink:0;">
-                                                    <?php echo sgd_render_pixel_quest_icon( $mt->icon, 32 ); ?>
-                                                </span>
-                                            <?php endif; ?>
-                                            <div style="flex:1;">
-                                                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $mt->team_id, 'open_task' => $mt->id, 'filter' => 'my-tasks' ], home_url( '/' ) ) ); ?>" class="sgd-dash-task-title">
-                                                    <?php echo esc_html( $mt->title ); ?>
-                                                </a>
-                                                <div style="font-size:11px; color:#8fa0bd; margin-top:2px;">
-                                                    Grup: <strong><?php echo esc_html( $mt->team_name ?: 'Tim' ); ?></strong>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
-                                            <?php 
-                                            $mt_rank = function_exists('sgd_normalize_quest_rank') ? sgd_normalize_quest_rank( $mt->quest_level ) : 'F';
-                                            $mt_rinfo = function_exists('sgd_get_quest_rank_info') ? sgd_get_quest_rank_info( $mt_rank ) : null;
-                                            ?>
-                                            <span style="font-size:10px; padding:2px 8px; border-radius:4px; background:<?php echo $mt_rinfo ? esc_attr($mt_rinfo['badge_bg']) : 'rgba(255,255,255,0.08)'; ?>; border:1px solid <?php echo $mt_rinfo ? esc_attr($mt_rinfo['badge_border']) : '#ffd700'; ?>; color:<?php echo $mt_rinfo ? esc_attr($mt_rinfo['color']) : '#ffd700'; ?>; font-weight:bold; box-shadow:<?php echo $mt_rinfo ? esc_attr($mt_rinfo['glow']) : 'none'; ?>;" title="<?php echo $mt_rinfo ? esc_attr($mt_rinfo['name'] . ': ' . $mt_rinfo['definition'] . ' (Gate: Lv.' . $mt_rinfo['level_gate'] . ')') : ''; ?>">
-                                                <?php echo $mt_rinfo ? esc_html($mt_rinfo['icon'] . ' ' . $mt_rinfo['name']) : 'Rank ' . esc_html($mt_rank); ?>
-                                            </span>
-                                            <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $mt->team_id, 'open_task' => $mt->id, 'filter' => 'my-tasks' ], home_url( '/' ) ) ); ?>" class="sgd-dash-task-open-btn" title="Buka Kartu Tugas">
-                                                Buka Kartu ➔
-                                            </a>
-                                        </div>
-                                    </div>
-                                    <div class="sgd-dash-task-meta">
-                                        <span class="sgd-card-status-pill" style="font-size:10px; padding:1px 6px; border-radius:4px; background:rgba(0,229,255,0.1); border:1px solid rgba(0,229,255,0.3); color:#00e5ff;">
-                                            <?php echo esc_html( $mt->column_name ); ?>
-                                        </span>
-                                        <?php if ( $mt_dl_badge ) echo $mt_dl_badge; ?>
-                                        <?php if ( $chk_total > 0 ): ?>
-                                            <span style="font-size:10px; color:#8fa0bd;">
-                                                ☑️ Checklist: <strong><?php echo $chk_done; ?>/<?php echo $chk_total; ?></strong>
-                                            </span>
-                                        <?php endif; ?>
-                                        <?php if ( ! empty($mt->cover_image) && $mt->cover_image !== 'none' ): ?>
-                                            <span style="font-size:10px; color:#ffd700;">🖼️ Cover</span>
-                                        <?php endif; ?>
-                                    </div>
+                    <?php if ( ! empty( $my_revision_jobs ) ): ?>
+                        <?php foreach ( $my_revision_jobs as $rj ): ?>
+                            <div class="sgd-work-item is-amber">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $rj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $rj->title ); ?>
+                                    </a>
+                                    <span class="sgd-pill sgd-pill-amber">↩️ Needs Revision</span>
                                 </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-
-            <!-- CARD 2: PERINGATAN DEADLINE MENDESAK -->
-            <div class="sgd-dash-card" style="border-color:rgba(255,71,87,0.35);">
-                <div class="sgd-dash-card-header" style="background:rgba(255,71,87,0.06);">
-                    <h3 class="sgd-dash-card-title" style="color:#ff6b81;">
-                        <span>🚨 Peringatan Deadline Mendesak (&le; 3 Hari)</span>
-                    </h3>
-                    <span style="font-size:11px; color:#8fa0bd;">Semua Tim</span>
-                </div>
-                <div class="sgd-dash-card-body">
-                    <?php if ( empty( $urgent_deadline_tasks ) ): ?>
-                        <div style="text-align:center; padding:16px 12px; color:#2ecc71; font-size:12px;">
-                            ✅ Tidak ada tugas yang mendekati deadline mendesak saat ini. Semua jadwal aman!
-                        </div>
-                    <?php else: ?>
-                        <div class="sgd-dash-task-list">
-                            <?php foreach ( $urgent_deadline_tasks as $ut ): 
-                                $ut_d_ts = strtotime( $ut->deadline );
-                                $diff_days = (int) round( ( strtotime( 'today', $ut_d_ts ) - strtotime( 'today', current_time('timestamp') ) ) / 86400 );
-                                $urgency_tag = '';
-                                if ( $diff_days < 0 ) {
-                                    $urgency_tag = '<span class="sgd-task-deadline-pill overdue">⚠️ Lewat: ' . date('d M', $ut_d_ts) . '</span>';
-                                } elseif ( $diff_days === 0 ) {
-                                    $urgency_tag = '<span class="sgd-task-deadline-pill today">🚨 Hari Ini (' . date('H:i', $ut_d_ts) . ')</span>';
-                                } elseif ( $diff_days === 1 ) {
-                                    $urgency_tag = '<span class="sgd-task-deadline-pill urgent-3days">⏰ Besok</span>';
-                                } else {
-                                    $urgency_tag = '<span class="sgd-task-deadline-pill urgent-3days">⏰ ' . $diff_days . ' hari lagi</span>';
-                                }
-                            ?>
-                                <div class="sgd-dash-task-item" style="border-left:3px solid #ff4757;">
-                                    <div class="sgd-dash-task-top">
-                                        <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $ut->team_id, 'open_task' => $ut->id ], home_url( '/' ) ) ); ?>" class="sgd-dash-task-title">
-                                            <?php echo esc_html( $ut->title ); ?>
-                                        </a>
-                                        <?php echo $urgency_tag; ?>
-                                    </div>
-                                    <div class="sgd-dash-task-meta">
-                                        <span style="color:#8fa0bd;">Grup: <strong><?php echo esc_html( $ut->team_name ?: 'Tim' ); ?></strong></span>
-                                        <span style="color:#718093;">• Kolom: <?php echo esc_html( $ut->column_name ); ?></span>
-                                    </div>
+                                <div class="sgd-work-item-callout callout-amber">
+                                    <strong>Catatan Supervisor (<?php echo esc_html( $rj->verified_by_name ?: 'Supervisor' ); ?>):</strong>
+                                    <?php echo esc_html( $rj->verification_notes ?: 'Mohon perbaiki dan lampirkan foto bukti ulang.' ); ?>
                                 </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-
-        </div>
-
-        <!-- RIGHT COLUMN: OVERVIEW & PROGRESSION -->
-        <div class="sgd-dash-col-right">
-
-            <!-- CARD 3: TOP 3 LEADERBOARD (HALL OF FAME) -->
-            <div class="sgd-dash-card">
-                <div class="sgd-dash-card-header">
-                    <h3 class="sgd-dash-card-title">
-                        <span>👑 Peringkat Karyawan (Top 3)</span>
-                    </h3>
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-dash-card-link">
-                        Peringkat Lengkap ➔
-                    </a>
-                </div>
-                <div class="sgd-dash-card-body">
-                    <div class="sgd-podium-list">
-                        <?php 
-                        $medals = [ '🥇', '🥈', '🥉' ];
-                        foreach ( $leaderboard_top as $idx => $lead_user ): 
-                        ?>
-                            <div class="sgd-podium-item rank-<?php echo $idx + 1; ?>">
-                                <div class="sgd-podium-left">
-                                    <span class="sgd-podium-rank"><?php echo $medals[$idx] ?? '#' . ($idx + 1); ?></span>
-                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $lead_user['avatar'] ?? '⚔️', 30 ) : ( $lead_user['avatar'] ?? '👤' ); ?></span>
-                                    <div>
-                                        <div class="sgd-podium-name"><?php echo esc_html( $lead_user['display_name'] ); ?></div>
-                                        <div class="sgd-podium-sub">
-                                            Lv.<?php echo $lead_user['level']; ?> • <?php echo esc_html($lead_user['job_class']); ?>
-                                        </div>
-                                    </div>
+                                <div class="sgd-work-item-meta">
+                                    <span>Tim: <strong><?php echo esc_html( $rj->team_name ?: 'Tim' ); ?></strong></span>
+                                    <span>• Checklist: <strong><?php echo $rj->chk_done; ?>/<?php echo $rj->chk_total; ?></strong></span>
+                                    <span>• Lampiran: <strong><?php echo $rj->att_count; ?> file</strong></span>
                                 </div>
-                                <div class="sgd-podium-score">
-                                    <?php echo number_format($lead_user['total_xp']); ?> XP
-                                    <div style="font-size:10px; color:#00e5ff; font-weight:normal;"><?php echo number_format($lead_user['diamonds']); ?> 💎</div>
+                                <div class="sgd-work-item-actions">
+                                    <a href="<?php echo esc_url( $task_url( $rj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-amber">
+                                        📤 Perbaiki & Submit Ulang
+                                    </a>
                                 </div>
                             </div>
                         <?php endforeach; ?>
-                    </div>
+                    <?php endif; ?>
 
-                    <div style="margin-top:14px; padding:10px 12px; background:rgba(0,229,255,0.06); border:1px solid rgba(0,229,255,0.2); border-radius:6px; font-size:11px; display:flex; justify-content:space-between; align-items:center;">
-                        <span style="color:#8fa0bd;">Posisi Peringkat Anda:</span>
-                        <strong style="color:#00e5ff; font-size:13px;">#<?php echo $my_rank; ?> dari <?php echo count($leaderboard_all); ?> Hero</strong>
-                    </div>
-                </div>
-            </div>
-
-            <!-- CARD 4: DAILY CHECK-IN & REWARDS -->
-            <div class="sgd-dash-card">
-                <div class="sgd-dash-card-header">
-                    <h3 class="sgd-dash-card-title">
-                        <span>🎁 Check-in Harian & Reward</span>
-                    </h3>
-                </div>
-                <div class="sgd-dash-card-body">
-                    <div class="sgd-checkin-list">
-                        <div class="sgd-checkin-item done">
-                            <span>🔥 Daily Streak Login</span>
-                            <span class="sgd-checkin-status done">✅ <?php echo (int) $home_streak['current']; ?> Hari Aktif</span>
-                        </div>
-
-                        <div class="sgd-checkin-item <?php echo $has_spun_wheel_today ? 'done' : ''; ?>">
-                            <span>🎰 Fortune Wheel (Spin Harian)</span>
-                            <?php if ( $has_spun_wheel_today ): ?>
-                                <span class="sgd-checkin-status done">✅ Selesai</span>
-                            <?php else: ?>
-                                <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-gold" style="font-size:10px; padding:2px 8px;">
-                                    Putar Sekarang ➔
-                                </a>
-                            <?php endif; ?>
-                        </div>
-
-                        <div class="sgd-checkin-item <?php echo $has_daily_report_today ? 'done' : ''; ?>">
-                            <span>📋 Laporan Harian Proyek (+200 XP)</span>
-                            <?php if ( $has_daily_report_today ): ?>
-                                <span class="sgd-checkin-status done">✅ Terkirim</span>
-                            <?php else: ?>
-                                <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="font-size:10px; padding:2px 8px;">
-                                    Isi Laporan ➔
-                                </a>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- CARD 5: TIM & PROYEK SAYA (WORKSPACES) -->
-            <div class="sgd-dash-card">
-                <div class="sgd-dash-card-header">
-                    <h3 class="sgd-dash-card-title">
-                        <span>🏢 Grup & Tim Workspace</span>
-                    </h3>
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-dash-card-link">
-                        Lihat Semua ➔
-                    </a>
-                </div>
-                <div class="sgd-dash-card-body">
-                    <div class="sgd-team-chips-list">
-                        <?php foreach ( $all_teams as $atm ): 
-                            $type_icon = $atm->type === 'hq' ? '🏢' : ( $atm->type === 'project' ? '🚀' : '👥' );
-                            $member_count = count( $atm->members ?? [] );
-                        ?>
-                            <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $atm->id ], home_url( '/' ) ) ); ?>" class="sgd-team-chip-item">
-                                <div class="sgd-team-chip-left">
-                                    <span style="font-size:18px;"><?php echo $type_icon; ?></span>
-                                    <div>
-                                        <div class="sgd-team-chip-title"><?php echo esc_html( $atm->name ); ?></div>
-                                        <div style="font-size:10px; color:#8fa0bd;"><?php echo strtoupper( $atm->type ); ?> • <?php echo $member_count; ?> Anggota</div>
+                    <?php if ( ! empty( $my_next_jobs ) ): ?>
+                        <?php foreach ( array_slice( $my_next_jobs, 0, 5 ) as $nj ): ?>
+                            <div class="sgd-work-item <?php echo $nj->is_overdue ? 'is-critical' : 'is-forest'; ?>">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $nj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $nj->title ); ?>
+                                    </a>
+                                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                        <?php if ( ! empty( $nj->is_scheduled_for_view_date ) ): ?>
+                                            <span class="sgd-pill sgd-pill-forest">📅 Jadwal <?php echo esc_html( date( 'd M', strtotime( $nj->scheduled_date ) ) ); ?></span>
+                                        <?php endif; ?>
+                                        <span class="sgd-pill sgd-pill-charcoal"><?php echo esc_html( $nj->column_name ); ?></span>
+                                        <?php if ( $nj->is_overdue ): ?>
+                                            <span class="sgd-pill sgd-pill-red">⚠️ Lewat Tenggat</span>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
-                                <span class="sgd-team-chip-count">Buka ➔</span>
-                            </a>
+                                <div class="sgd-work-item-meta">
+                                    <span>Tim: <strong><?php echo esc_html( $nj->team_name ?: 'Tim' ); ?></strong></span>
+                                    <?php if ( ! empty( $nj->deadline ) && $nj->deadline !== '0000-00-00 00:00:00' ): ?>
+                                        <span>• Tenggat: <strong><?php echo esc_html( date( 'd M, H:i', strtotime( $nj->deadline ) ) ); ?></strong></span>
+                                    <?php endif; ?>
+                                    <span>• Checklist: <strong><?php echo $nj->chk_done; ?>/<?php echo $nj->chk_total; ?></strong></span>
+                                    <span>• Bukti: <strong><?php echo $nj->att_count; ?> file</strong></span>
+                                </div>
+                                <div class="sgd-work-item-actions">
+                                    <a href="<?php echo esc_url( $task_url( $nj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                                        📤 Buka & Submit Bukti Kerja
+                                    </a>
+                                </div>
+                            </div>
                         <?php endforeach; ?>
-                    </div>
+                    <?php elseif ( empty( $my_revision_jobs ) ): ?>
+                        <div class="sgd-empty-state">
+                            ✅ Tidak ada tugas Kanban aktif yang perlu Anda kerjakan saat ini.
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Daily Tasks / Laporan Harian due for submission -->
+                    <?php if ( ! empty( $my_open_daily_tasks ) ): ?>
+                        <div style="margin-top:6px; padding-top:10px; border-top:1px solid var(--sgd-border);">
+                            <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.4px; color:var(--sgd-text-muted); margin-bottom:8px;">
+                                📜 Tugas Harian Yang Perlu Disubmit
+                            </div>
+                            <?php foreach ( array_slice( $my_open_daily_tasks, 0, 3 ) as $dt ):
+                                $dt_rev = ( $dt->status === 'needs_revision' );
+                                $dt_xp = ! empty( $dt->reward_xp ) ? (int) $dt->reward_xp : 200;
+                            ?>
+                                <div class="sgd-work-item <?php echo $dt_rev ? 'is-amber' : ''; ?>" style="margin-bottom:8px;">
+                                    <div class="sgd-work-item-top">
+                                        <span class="sgd-work-item-title"><?php echo esc_html( $dt->title ); ?></span>
+                                        <span class="sgd-pill <?php echo $dt_rev ? 'sgd-pill-amber' : 'sgd-pill-charcoal'; ?>">
+                                            <?php echo $dt_rev ? '↩️ Perlu Revisi' : 'Tugas Harian'; ?>
+                                        </span>
+                                    </div>
+                                    <?php if ( $dt_rev && ! empty( $dt->verification_notes ) ): ?>
+                                        <div class="sgd-work-item-callout callout-amber">
+                                            <strong>Catatan Supervisor:</strong> <?php echo esc_html( $dt->verification_notes ); ?>
+                                        </div>
+                                    <?php endif; ?>
+                                    <div class="sgd-work-item-actions">
+                                        <button type="button"
+                                                class="sgd-btn sgd-btn-sm sgd-btn-green sgd-btn-finish-trigger"
+                                                data-task-id="<?php echo (int) $dt->id; ?>"
+                                                data-task-title="<?php echo esc_attr( $dt->title ); ?>"
+                                                data-task-reward="+<?php echo $dt_xp; ?> XP">
+                                            📤 Unggah Bukti & Submit
+                                        </button>
+                                        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                                            Detail
+                                        </a>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
                 </div>
             </div>
 
-        </div>
+            <!-- ================= TECHNICIAN VIEW: RIGHT = SUBMITTED (NOT DONE) & BLOCKED ================= -->
+            <div class="sgd-work-panel panel-amber">
+                <div class="sgd-work-panel-header">
+                    <h2 class="sgd-work-panel-title">⏳ Submitted (Menunggu Verifikasi) & Terblokir</h2>
+                    <span class="sgd-pill sgd-pill-amber"><?php echo count( $my_submitted_jobs ) + count( $my_blocked_jobs ); ?> Item</span>
+                </div>
+                <div class="sgd-work-panel-body">
 
+                    <?php if ( empty( $my_submitted_jobs ) && empty( $my_blocked_jobs ) ): ?>
+                        <div class="sgd-empty-state">
+                            Tidak ada pekerjaan yang sedang menunggu verifikasi atau terblokir saat ini.
+                        </div>
+                    <?php else: ?>
+                        <?php foreach ( $my_submitted_jobs as $sj ): ?>
+                            <div class="sgd-work-item is-amber">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $sj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $sj->title ); ?>
+                                    </a>
+                                    <span class="sgd-pill sgd-pill-amber">📤 Submitted · Belum Selesai</span>
+                                </div>
+                                <div class="sgd-work-item-meta">
+                                    <span>Menunggu verifikasi supervisor • Bukti: <strong><?php echo $sj->att_count; ?> file</strong></span>
+                                </div>
+                                <?php if ( ! empty( $sj->submission_notes ) ): ?>
+                                    <div style="font-size:12px; color:var(--sgd-text-muted); font-style:italic;">
+                                        "<?php echo esc_html( $sj->submission_notes ); ?>"
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+
+                        <?php foreach ( $my_blocked_jobs as $bj ): ?>
+                            <div class="sgd-work-item is-amber">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $bj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $bj->title ); ?>
+                                    </a>
+                                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                        <span class="sgd-pill sgd-pill-amber">🚧 Blocked</span>
+                                        <?php if ( ! empty( $bj->work_verified ) ): ?>
+                                            <span class="sgd-pill sgd-pill-forest">✓ Kerja Anda Terverifikasi</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                                <div class="sgd-work-item-callout callout-amber">
+                                    <div><strong>Alasan Blokir:</strong> <?php echo esc_html( $bj->blocker_reason ?: 'Menunggu tindak lanjut.' ); ?></div>
+                                    <div style="margin-top:3px;"><strong>PIC Tindak Lanjut:</strong> <?php echo esc_html( $bj->blocker_owner_name ?: 'Koordinator' ); ?></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+
+                </div>
+            </div>
+
+        <?php elseif ( $lens === 'coordinator' ): ?>
+            <!-- ================= COORDINATOR VIEW: LEFT = BLOCKED JOBS & WHO NEEDS TO ACT ================= -->
+            <div class="sgd-work-panel panel-amber">
+                <div class="sgd-work-panel-header">
+                    <h2 class="sgd-work-panel-title">🚧 Pekerjaan Terblokir & Siapa Yang Harus Bertindak</h2>
+                    <span class="sgd-pill sgd-pill-amber"><?php echo count( $all_blocked_jobs ); ?> Terblokir</span>
+                </div>
+                <div class="sgd-work-panel-body">
+                    <?php if ( empty( $all_blocked_jobs ) ): ?>
+                        <div class="sgd-empty-state">
+                            ✅ Tidak ada pekerjaan terblokir saat ini. Semua jalur operasional lancar.
+                        </div>
+                    <?php else: ?>
+                        <?php foreach ( $all_blocked_jobs as $bj ):
+                            $has_open_dep = ( ! empty( $bj->has_open_dependency ) && ( $bj->dependency_status ?? '' ) === 'open' );
+                        ?>
+                            <div class="sgd-work-item <?php echo $bj->is_overdue ? 'is-critical' : 'is-amber'; ?>">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $bj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $bj->title ); ?>
+                                    </a>
+                                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                        <?php if ( ! empty( $bj->work_verified ) ): ?>
+                                            <span class="sgd-pill sgd-pill-forest">✓ Kerja Teknisi Terverifikasi</span>
+                                        <?php endif; ?>
+                                        <?php if ( $has_open_dep ): ?>
+                                            <span class="sgd-pill sgd-pill-amber">🔩 <?php echo strtoupper( esc_html( $bj->dependency_type ?: 'Part/Vendor' ) ); ?> Terbuka</span>
+                                        <?php endif; ?>
+                                        <?php if ( $bj->is_overdue ): ?>
+                                            <span class="sgd-pill sgd-pill-red">⚠️ Lewat Tenggat</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <div class="sgd-work-item-callout callout-amber">
+                                    <div><strong>Alasan Blokir:</strong> <?php echo esc_html( $bj->blocker_reason ?: 'Belum ada rincian alasan.' ); ?></div>
+                                    <div style="margin-top:4px; display:flex; gap:12px; flex-wrap:wrap;">
+                                        <span><strong>👤 PIC Aksi (Owner):</strong> <?php echo esc_html( $bj->blocker_owner_name ?: 'Belum ditentukan' ); ?></span>
+                                        <?php if ( $has_open_dep && ! empty( $bj->dependency_note ) ): ?>
+                                            <span><strong>📦 Dependensi:</strong> <?php echo esc_html( $bj->dependency_note ); ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <div class="sgd-work-item-actions">
+                                    <?php if ( ! empty( $bj->work_verified ) ): ?>
+                                        <form method="post" style="display:inline;">
+                                            <input type="hidden" name="sgd_action" value="sgd_resolve_quest_blocker">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $bj->id; ?>">
+                                            <input type="hidden" name="close_if_verified" value="1">
+                                            <input type="hidden" name="redirect_to" value="home">
+                                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                                                ✅ Tutup Dependensi & Selesaikan
+                                            </button>
+                                        </form>
+                                    <?php else: ?>
+                                        <form method="post" style="display:inline;">
+                                            <input type="hidden" name="sgd_action" value="sgd_verify_quest_work">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $bj->id; ?>">
+                                            <input type="hidden" name="verify_mode" value="verify_only">
+                                            <input type="hidden" name="keep_dependency_open" value="1">
+                                            <input type="hidden" name="auto_check_checklist" value="1">
+                                            <input type="hidden" name="redirect_to" value="home">
+                                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" title="Verifikasi hasil kerja teknisi tanpa menutup dependensi part/vendor yang masih terbuka">
+                                                ✓ Verifikasi Kerja Teknisi (Pertahankan Blokir Part/Vendor)
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <a href="<?php echo esc_url( $task_url( $bj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                                        Buka Kartu ➔
+                                    </a>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- ================= COORDINATOR VIEW: RIGHT = SUBMITTED AWAITING VERIFICATION ================= -->
+            <div class="sgd-work-panel">
+                <div class="sgd-work-panel-header">
+                    <h2 class="sgd-work-panel-title">📋 Menunggu Verifikasi (Submitted → Verified / Revisi)</h2>
+                    <span class="sgd-pill sgd-pill-amber"><?php echo count( $all_submitted_jobs ) + count( $submitted_daily_tasks ); ?> Menunggu</span>
+                </div>
+                <div class="sgd-work-panel-body">
+                    <?php if ( empty( $all_submitted_jobs ) && empty( $submitted_daily_tasks ) ): ?>
+                        <div class="sgd-empty-state">
+                            ✅ Semua pekerjaan yang disubmit telah diverifikasi.
+                        </div>
+                    <?php else: ?>
+                        <?php foreach ( $all_submitted_jobs as $sj ): ?>
+                            <div class="sgd-work-item is-amber">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $sj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $sj->title ); ?>
+                                    </a>
+                                    <span class="sgd-pill sgd-pill-amber">📤 Submitted</span>
+                                </div>
+                                <div class="sgd-work-item-meta">
+                                    <span>Oleh: <strong><?php echo esc_html( $sj->submitted_by_name ?: 'Teknisi' ); ?></strong></span>
+                                    <span>• Checklist: <strong><?php echo $sj->chk_done; ?>/<?php echo $sj->chk_total; ?></strong></span>
+                                    <span>• Foto/Bukti: <strong><?php echo $sj->att_count; ?> file</strong></span>
+                                </div>
+                                <?php if ( ! empty( $sj->submission_notes ) ): ?>
+                                    <div style="font-size:12px; color:var(--sgd-text-muted);">
+                                        "<?php echo esc_html( $sj->submission_notes ); ?>"
+                                    </div>
+                                <?php endif; ?>
+                                <div class="sgd-work-item-actions">
+                                    <form method="post" style="display:inline;">
+                                        <input type="hidden" name="sgd_action" value="sgd_verify_quest_work">
+                                        <input type="hidden" name="task_id" value="<?php echo (int) $sj->id; ?>">
+                                        <input type="hidden" name="verify_mode" value="verify_and_close">
+                                        <input type="hidden" name="auto_check_checklist" value="1">
+                                        <input type="hidden" name="redirect_to" value="home">
+                                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi & Selesai</button>
+                                    </form>
+                                    <a href="<?php echo esc_url( $task_url( $sj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-amber-soft">
+                                        🔍 Cek Bukti / Revisi / Part
+                                    </a>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+
+                        <?php foreach ( $submitted_daily_tasks as $sdt ):
+                            $sub_u = get_user_by( 'id', $sdt->completed_by );
+                        ?>
+                            <div class="sgd-work-item is-amber">
+                                <div class="sgd-work-item-top">
+                                    <span class="sgd-work-item-title"><?php echo esc_html( $sdt->title ); ?></span>
+                                    <span class="sgd-pill sgd-pill-amber">📤 Submitted (Harian)</span>
+                                </div>
+                                <div class="sgd-work-item-meta">
+                                    <span>Oleh: <strong><?php echo $sub_u ? esc_html( $sub_u->display_name ) : 'Teknisi'; ?></strong></span>
+                                    <?php if ( ! empty( $sdt->proof_image_url ) ): ?>
+                                        • <a href="<?php echo esc_url( $sdt->proof_image_url ); ?>" target="_blank" style="color:var(--sgd-forest); font-weight:700;">🖼️ Lihat Foto Bukti ↗</a>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="sgd-work-item-actions">
+                                    <form method="post" style="display:inline;">
+                                        <input type="hidden" name="sgd_action" value="sgd_verify_daily_task">
+                                        <input type="hidden" name="task_id" value="<?php echo (int) $sdt->id; ?>">
+                                        <input type="hidden" name="redirect_to" value="home">
+                                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi</button>
+                                    </form>
+                                    <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-amber-soft">↩️ Minta Revisi</a>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+        <?php else: ?>
+            <!-- ================= EXECUTIVE / YOU VIEW: LEFT = EXCEPTIONS & DECISIONS WAITING ON YOU ================= -->
+            <div class="sgd-work-panel <?php echo ( count( $sos_requests ) + count( $critical_overdue_jobs ) ) > 0 ? 'panel-red' : 'panel-amber'; ?>">
+                <div class="sgd-work-panel-header">
+                    <h2 class="sgd-work-panel-title">🚨 Pengecualian Kritis & Keputusan Menunggu Anda</h2>
+                    <span class="sgd-pill <?php echo ( count( $sos_requests ) + count( $critical_overdue_jobs ) ) > 0 ? 'sgd-pill-red' : 'sgd-pill-amber'; ?>">
+                        <?php echo count( $sos_requests ) + count( $critical_overdue_jobs ) + count( $decisions_for_me ) + $pending_orders_count + count( $lvl30_candidates ); ?> Perlu Tindakan
+                    </span>
+                </div>
+                <div class="sgd-work-panel-body">
+
+                    <!-- Critical: Active SOS Beacons -->
+                    <?php foreach ( $sos_requests as $sos ):
+                        $sos_u = get_user_by( 'id', $sos->need_help_by );
+                    ?>
+                        <div class="sgd-work-item is-critical">
+                            <div class="sgd-work-item-top">
+                                <span class="sgd-work-item-title">🚨 SOS Bantuan Lapangan: <?php echo esc_html( $sos->title ); ?></span>
+                                <span class="sgd-pill sgd-pill-red">KRITIS · SOS</span>
+                            </div>
+                            <div class="sgd-work-item-callout callout-red">
+                                <strong><?php echo $sos_u ? esc_html( $sos_u->display_name ) : 'Karyawan'; ?></strong> meminta dukungan segera.
+                                <?php if ( ! empty( $sos->help_notes ) ) echo ' "' . esc_html( $sos->help_notes ) . '"'; ?>
+                            </div>
+                            <div class="sgd-work-item-actions">
+                                <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-red">
+                                    Tindak Lanjuti SOS ➔
+                                </a>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+
+                    <!-- Critical: Overdue Exceptions -->
+                    <?php foreach ( $critical_overdue_jobs as $oj ): ?>
+                        <div class="sgd-work-item is-critical">
+                            <div class="sgd-work-item-top">
+                                <a href="<?php echo esc_url( $task_url( $oj ) ); ?>" class="sgd-work-item-title">
+                                    <?php echo esc_html( $oj->title ); ?>
+                                </a>
+                                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                    <span class="sgd-pill sgd-pill-red">⚠️ Lewat Tenggat</span>
+                                    <?php if ( ! empty( $oj->is_blocked ) ): ?>
+                                        <span class="sgd-pill sgd-pill-amber">🚧 Blocked</span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                            <div class="sgd-work-item-meta">
+                                <span>Tim: <strong><?php echo esc_html( $oj->team_name ?: 'Tim' ); ?></strong></span>
+                                <span>• Tenggat: <strong style="color:var(--sgd-red);"><?php echo esc_html( date( 'd M, H:i', strtotime( $oj->deadline ) ) ); ?></strong></span>
+                                <?php if ( ! empty( $oj->blocker_owner_name ) ): ?>
+                                    <span>• PIC Blokir: <strong><?php echo esc_html( $oj->blocker_owner_name ); ?></strong></span>
+                                <?php endif; ?>
+                            </div>
+                            <?php if ( ! empty( $oj->blocker_reason ) ): ?>
+                                <div class="sgd-work-item-callout callout-red">
+                                    <strong>Hambatan:</strong> <?php echo esc_html( $oj->blocker_reason ); ?>
+                                </div>
+                            <?php endif; ?>
+                            <div class="sgd-work-item-actions">
+                                <?php if ( ! empty( $oj->is_blocked ) && (int) $oj->blocker_owner_id === (int) $user_id ): ?>
+                                    <form method="post" style="display:inline;">
+                                        <input type="hidden" name="sgd_action" value="sgd_resolve_quest_blocker">
+                                        <input type="hidden" name="task_id" value="<?php echo (int) $oj->id; ?>">
+                                        <input type="hidden" name="redirect_to" value="home">
+                                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">🔓 Setujui & Buka Blokir</button>
+                                    </form>
+                                <?php endif; ?>
+                                <a href="<?php echo esc_url( $task_url( $oj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">Buka Detail ➔</a>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+
+                    <!-- Decisions waiting on You: Blocked/Dependency owned by You (non-overdue) -->
+                    <?php foreach ( $decisions_for_me as $dm ):
+                        if ( $dm->is_overdue ) continue; // Already shown above
+                    ?>
+                        <div class="sgd-work-item is-amber">
+                            <div class="sgd-work-item-top">
+                                <a href="<?php echo esc_url( $task_url( $dm ) ); ?>" class="sgd-work-item-title">
+                                    <?php echo esc_html( $dm->title ); ?>
+                                </a>
+                                <span class="sgd-pill sgd-pill-amber">⏳ Menunggu Keputusan Anda</span>
+                            </div>
+                            <div class="sgd-work-item-callout callout-amber">
+                                <strong>Alasan:</strong> <?php echo esc_html( $dm->blocker_reason ?: $dm->dependency_note ); ?>
+                            </div>
+                            <div class="sgd-work-item-actions">
+                                <form method="post" style="display:inline;">
+                                    <input type="hidden" name="sgd_action" value="sgd_resolve_quest_blocker">
+                                    <input type="hidden" name="task_id" value="<?php echo (int) $dm->id; ?>">
+                                    <input type="hidden" name="close_if_verified" value="<?php echo ! empty( $dm->work_verified ) ? '1' : '0'; ?>">
+                                    <input type="hidden" name="redirect_to" value="home">
+                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">🔓 Setujui & Buka Blokir</button>
+                                </form>
+                                <a href="<?php echo esc_url( $task_url( $dm ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">Lihat Kartu ➔</a>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+
+                    <!-- Admin Approvals: Pending Reward Orders & Level 30 Promotions -->
+                    <?php if ( $pending_orders_count > 0 ): ?>
+                        <div class="sgd-work-item is-amber">
+                            <div class="sgd-work-item-top">
+                                <span class="sgd-work-item-title">🎁 <?php echo $pending_orders_count; ?> Penukaran Reward Menunggu Persetujuan</span>
+                                <span class="sgd-pill sgd-pill-amber">Menunggu Persetujuan</span>
+                            </div>
+                            <div class="sgd-work-item-actions">
+                                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'admin', 'tab' => 'orders' ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-amber">
+                                    Tinjau Pesanan Reward ➔
+                                </a>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ( ! empty( $lvl30_candidates ) ): ?>
+                        <div class="sgd-work-item is-amber">
+                            <div class="sgd-work-item-top">
+                                <span class="sgd-work-item-title">👑 Evaluasi Promosi Level 30 (<?php echo count( $lvl30_candidates ); ?> Kandidat)</span>
+                                <span class="sgd-pill sgd-pill-gold">Keputusan HR / Promosi</span>
+                            </div>
+                            <div class="sgd-work-item-meta">
+                                <?php echo esc_html( implode( ', ', array_column( $lvl30_candidates, 'display_name' ) ) ); ?> siap dievaluasi untuk kenaikan peran.
+                            </div>
+                            <div class="sgd-work-item-actions">
+                                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'admin', 'admin_tab' => 'promotion' ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                                    Buka Evaluasi Promosi ➔
+                                </a>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ( empty( $sos_requests ) && empty( $critical_overdue_jobs ) && empty( $decisions_for_me ) && $pending_orders_count === 0 && empty( $lvl30_candidates ) ): ?>
+                        <div class="sgd-empty-state">
+                            ✅ Tidak ada pengecualian kritis atau keputusan mendesak yang tertunda saat ini.
+                        </div>
+                    <?php endif; ?>
+
+                </div>
+            </div>
+
+            <!-- ================= EXECUTIVE / YOU VIEW: RIGHT = ORG BLOCKERS & VERIFICATION QUEUE ================= -->
+            <div class="sgd-work-panel panel-amber">
+                <div class="sgd-work-panel-header">
+                    <h2 class="sgd-work-panel-title">🧭 Blokir Tim & Antrean Verifikasi</h2>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" style="font-size:12px; font-weight:700; color:var(--sgd-forest); text-decoration:none;">
+                        Buka Kanban ➔
+                    </a>
+                </div>
+                <div class="sgd-work-panel-body">
+
+                    <?php if ( ! empty( $all_blocked_jobs ) ): ?>
+                        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:var(--sgd-amber);">
+                            🚧 Pekerjaan Terblokir (Alasan & PIC)
+                        </div>
+                        <?php foreach ( array_slice( $all_blocked_jobs, 0, 4 ) as $bj ): ?>
+                            <div class="sgd-work-item is-amber">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $bj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $bj->title ); ?>
+                                    </a>
+                                    <?php if ( ! empty( $bj->work_verified ) ): ?>
+                                        <span class="sgd-pill sgd-pill-forest">✓ Kerja Terverifikasi</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="sgd-work-item-meta">
+                                    <span><strong>PIC:</strong> <?php echo esc_html( $bj->blocker_owner_name ?: 'Belum ada PIC' ); ?></span>
+                                    <span>• <?php echo esc_html( wp_trim_words( $bj->blocker_reason, 14 ) ); ?></span>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+
+                    <?php if ( ! empty( $all_submitted_jobs ) || ! empty( $submitted_daily_tasks ) ): ?>
+                        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:var(--sgd-amber); margin-top:4px;">
+                            📤 Submitted — Menunggu Verifikasi Supervisor
+                        </div>
+                        <?php foreach ( array_slice( $all_submitted_jobs, 0, 4 ) as $sj ): ?>
+                            <div class="sgd-work-item is-amber">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $sj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $sj->title ); ?>
+                                    </a>
+                                    <span class="sgd-pill sgd-pill-amber">Submitted</span>
+                                </div>
+                                <div class="sgd-work-item-meta">
+                                    <span>Disubmit oleh: <strong><?php echo esc_html( $sj->submitted_by_name ?: 'Teknisi' ); ?></strong> • Checklist <?php echo $sj->chk_done; ?>/<?php echo $sj->chk_total; ?></span>
+                                </div>
+                                <div class="sgd-work-item-actions">
+                                    <form method="post" style="display:inline;">
+                                        <input type="hidden" name="sgd_action" value="sgd_verify_quest_work">
+                                        <input type="hidden" name="task_id" value="<?php echo (int) $sj->id; ?>">
+                                        <input type="hidden" name="verify_mode" value="verify_and_close">
+                                        <input type="hidden" name="auto_check_checklist" value="1">
+                                        <input type="hidden" name="redirect_to" value="home">
+                                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi</button>
+                                    </form>
+                                    <a href="<?php echo esc_url( $task_url( $sj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">Periksa ➔</a>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+
+                    <?php if ( empty( $all_blocked_jobs ) && empty( $all_submitted_jobs ) && empty( $submitted_daily_tasks ) ): ?>
+                        <div class="sgd-empty-state">
+                            ✅ Tidak ada pekerjaan terblokir maupun antrean verifikasi yang menumpuk.
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
+    </section>
+
+    <!-- UPCOMING SCHEDULED TASKS PREVIEW (Tasks scheduled for a future date > $view_date) -->
+    <?php
+    $upcoming_preview = ( $lens === 'technician' ) ? $my_upcoming_jobs : $all_upcoming_jobs;
+    if ( ! empty( $upcoming_preview ) ):
+        usort( $upcoming_preview, fn( $a, $b ) => strcmp( $a->scheduled_date, $b->scheduled_date ) );
+    ?>
+        <details class="sgd-work-panel" style="margin-top:-6px;">
+            <summary class="sgd-work-panel-header" style="cursor:pointer; list-style:none;">
+                <span class="sgd-work-panel-title">📅 Jadwal Mendatang — Akan Muncul Otomatis pada Tanggalnya</span>
+                <span class="sgd-pill sgd-pill-charcoal"><?php echo count( $upcoming_preview ); ?> Tugas Terjadwal</span>
+            </summary>
+            <div class="sgd-work-panel-body">
+                <?php foreach ( array_slice( $upcoming_preview, 0, 8 ) as $up ):
+                    $up_assigned_names = [];
+                    foreach ( array_filter( array_map( 'intval', explode( ',', $up->assigned_members ?? '' ) ) ) as $uid_u ) {
+                        $uu = get_user_by( 'id', $uid_u );
+                        if ( $uu ) $up_assigned_names[] = $uu->display_name;
+                    }
+                ?>
+                    <div class="sgd-work-item">
+                        <div class="sgd-work-item-top">
+                            <a href="<?php echo esc_url( $task_url( $up ) ); ?>" class="sgd-work-item-title">
+                                <?php echo esc_html( $up->title ); ?>
+                            </a>
+                            <a href="<?php echo esc_url( add_query_arg( 'sgd_date', $up->scheduled_date, home_url( '/' ) ) ); ?>" class="sgd-pill sgd-pill-forest" style="text-decoration:none;" title="Pratinjau tampilan tanggal ini">
+                                📅 <?php echo esc_html( date( 'd M Y', strtotime( $up->scheduled_date ) ) ); ?> ➔
+                            </a>
+                        </div>
+                        <div class="sgd-work-item-meta">
+                            <span>👤 Ditugaskan ke: <strong><?php echo esc_html( ! empty( $up_assigned_names ) ? implode( ', ', $up_assigned_names ) : 'Tim' ); ?></strong></span>
+                            <span>• Grup: <strong><?php echo esc_html( $up->team_name ?: 'Tim' ); ?></strong></span>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </details>
+    <?php endif; ?>
+
+    <!-- =========================================================================
+         4. RANKINGS, ACHIEVEMENTS & REWARDS — EXPLICITLY BELOW THE WORK (GOLD)
+         ========================================================================= -->
+    <div class="sgd-rewards-divider">
+        <span>🏆 Pencapaian, Peringkat & Apresiasi Tim</span>
     </div>
 
-    <!-- QUICK DEMO ROLE SWITCHER (FOOTNOTE) -->
-    <div style="margin-top:25px; padding:14px 18px; background:#090e1a; border:1px solid rgba(255,215,0,0.2); border-radius:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <span style="font-family:var(--font-pixel); font-size:9px; color:#8fa0bd;">QUICK DEMO ROLE SWITCHER:</span>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <form method="post" style="display:inline;">
-                <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                <input type="hidden" name="target_user" value="employee">
-                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue">⚔️ Arthas (Staff)</button>
-            </form>
-            <form method="post" style="display:inline;">
-                <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                <input type="hidden" name="target_user" value="employee2">
-                <button type="submit" class="sgd-btn sgd-btn-sm" style="background:#8e44ad; border-color:#be2edd; color:#fff;">🧙‍♀️ Jaina (Staff 2)</button>
-            </form>
-            <form method="post" style="display:inline;">
-                <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                <input type="hidden" name="target_user" value="admin">
-                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-gold">👑 Admin / Manager</button>
+    <section class="sgd-rewards-below-grid">
+
+        <!-- Gold Card 1: Personal Level & Achievements -->
+        <div class="sgd-work-panel panel-gold">
+            <div class="sgd-work-panel-header">
+                <h3 class="sgd-work-panel-title">⭐ Pencapaian & Progres</h3>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" style="font-size:12px; font-weight:700; color:#7D5D14; text-decoration:none;">
+                    Lencana ➔
+                </a>
+            </div>
+            <div class="sgd-work-panel-body">
+                <div style="display:flex; justify-content:space-between; align-items:baseline;">
+                    <div>
+                        <span style="font-size:20px; font-weight:800; color:#7D5D14;">Level <?php echo (int) $home_xp['level']; ?></span>
+                        <span style="font-size:12px; color:var(--sgd-text-muted); margin-left:6px;"><?php echo esc_html( $home_xp['title'] ); ?></span>
+                    </div>
+                    <span class="sgd-pill sgd-pill-gold"><?php echo (int) $home_xp['percent']; ?>%</span>
+                </div>
+                <div class="sgd-gold-progress-track">
+                    <div class="sgd-gold-progress-fill" style="width:<?php echo (int) $home_xp['percent']; ?>%;"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--sgd-text-muted);">
+                    <span><?php echo number_format( $home_xp['xp_in_level'] ); ?> / <?php echo number_format( $home_xp['xp_needed'] ); ?> XP</span>
+                    <span><?php echo (int) $home_xp['ach_count']; ?> Pencapaian · Total <?php echo number_format( $home_xp['total_xp'] ); ?> XP</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gold Card 2: Team Rankings (Top 3) -->
+        <div class="sgd-work-panel panel-gold">
+            <div class="sgd-work-panel-header">
+                <h3 class="sgd-work-panel-title">👑 Peringkat Tim (Top 3)</h3>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" style="font-size:12px; font-weight:700; color:#7D5D14; text-decoration:none;">
+                    Lengkap ➔
+                </a>
+            </div>
+            <div class="sgd-work-panel-body" style="gap:7px;">
+                <?php
+                $medals = [ '🥇', '🥈', '🥉' ];
+                foreach ( $leaderboard_top as $idx => $lu ):
+                    $is_me = ( (int) ( $lu['user_id'] ?? 0 ) === (int) $user_id );
+                ?>
+                    <div class="sgd-rank-mini-row <?php echo $is_me ? 'is-me' : ''; ?>">
+                        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                            <span><?php echo $medals[ $idx ] ?? '#' . ( $idx + 1 ); ?></span>
+                            <strong style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><?php echo esc_html( $lu['display_name'] ); ?></strong>
+                        </div>
+                        <span style="font-weight:700; color:#7D5D14; white-space:nowrap;">
+                            <?php echo number_format( $lu['total_xp'] ); ?> XP
+                        </span>
+                    </div>
+                <?php endforeach; ?>
+                <div style="font-size:11.5px; color:var(--sgd-text-muted); text-align:right; margin-top:2px;">
+                    Posisi Anda: <strong style="color:#7D5D14;">#<?php echo (int) $my_rank; ?></strong> dari <?php echo count( $leaderboard_all ); ?> anggota
+                </div>
+            </div>
+        </div>
+
+        <!-- Gold Card 3: Rewards & Consistency -->
+        <div class="sgd-work-panel panel-gold">
+            <div class="sgd-work-panel-header">
+                <h3 class="sgd-work-panel-title">🎁 Poin & Rewards</h3>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" style="font-size:12px; font-weight:700; color:#7D5D14; text-decoration:none;">
+                    Tukar Reward ➔
+                </a>
+            </div>
+            <div class="sgd-work-panel-body" style="gap:8px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:12.5px; color:var(--sgd-text-muted);">Saldo Poin Apresiasi</span>
+                    <strong style="font-size:18px; color:#7D5D14;"><?php echo number_format( $diamonds ); ?> 💎</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px;">
+                    <span style="color:var(--sgd-text-muted);">Konsistensi Harian</span>
+                    <span class="sgd-pill sgd-pill-gold">🔥 <?php echo (int) $home_streak['current']; ?> Hari<?php echo $home_streak['bonus_percent'] > 0 ? ' (+' . (int) $home_streak['bonus_percent'] . '% XP)' : ''; ?></span>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-achievement">
+                        🎁 Katalog Reward
+                    </a>
+                    <?php if ( ! $has_spun_wheel_today ): ?>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                            🎰 Bonus Harian
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
+    </section>
+
+    <!-- QUICK CREATE & SCHEDULE TASK MODAL (Directly from Hari Ini) -->
+    <div class="sgd-modal-backdrop" id="sgd-modal-quick-create-task" onclick="if(event.target===this) this.classList.remove('open');">
+        <div class="sgd-modal-box" style="max-width:560px;">
+            <div class="sgd-modal-header">
+                <h3 class="sgd-modal-title">➕ Buat & Jadwalkan Tugas Baru</h3>
+                <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-modal-quick-create-task').classList.remove('open');">&times;</button>
+            </div>
+            <form method="post" action="">
+                <input type="hidden" name="sgd_action" value="sgd_create_quest_task">
+                <input type="hidden" name="column_name" value="To do list">
+                <input type="hidden" name="redirect_to" value="home">
+                <div class="sgd-modal-body">
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="quick-task-title">Judul Tugas *</label>
+                        <input type="text" name="task_title" id="quick-task-title" class="sgd-form-input" placeholder="Contoh: Cek panel genset lantai dasar" required maxlength="255">
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label" for="quick-task-assignee">👤 Ditugaskan ke (Person) *</label>
+                            <select name="assigned_user_id" id="quick-task-assignee" class="sgd-form-select" required>
+                                <?php foreach ( $all_users_list as $au ):
+                                    $au_cls = function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $au->ID ) : 'Staff';
+                                ?>
+                                    <option value="<?php echo (int) $au->ID; ?>" <?php selected( $au->user_login, 'employee' ); ?>>
+                                        <?php echo esc_html( $au->display_name . ' (' . $au_cls . ')' ); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label" for="quick-task-scheduled-date">📅 Tanggal Dikerjakan *</label>
+                            <input type="date" name="scheduled_date" id="quick-task-scheduled-date" class="sgd-form-input" value="<?php echo esc_attr( $view_date ); ?>" required>
+                            <div style="display:flex; gap:6px; margin-top:5px; flex-wrap:wrap;">
+                                <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(0, 'quick-task-scheduled-date');">Hari Ini</button>
+                                <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(1, 'quick-task-scheduled-date');">Besok</button>
+                                <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(3, 'quick-task-scheduled-date');">+3 Hari</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label" for="quick-task-team">🏢 Grup / Tim Kanban</label>
+                            <select name="team_id" id="quick-task-team" class="sgd-form-select">
+                                <?php foreach ( $all_teams_list as $tm_opt ): ?>
+                                    <option value="<?php echo (int) $tm_opt->id; ?>">
+                                        [<?php echo strtoupper( esc_html( $tm_opt->type ) ); ?>] <?php echo esc_html( $tm_opt->name ); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label" for="quick-task-deadline">⏰ Tenggat Waktu (Opsional)</label>
+                            <input type="datetime-local" name="deadline" id="quick-task-deadline" class="sgd-form-input">
+                        </div>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="quick-task-desc">📝 Instruksi Pekerjaan (Opsional)</label>
+                        <textarea name="description" id="quick-task-desc" rows="2" class="sgd-form-textarea" placeholder="Detail pekerjaan atau foto bukti yang perlu diunggah teknisi..."></textarea>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="quick-task-checklist">☑️ Checklist Verifikasi (Opsional — 1 item per baris)</label>
+                        <textarea name="checklist_lines" id="quick-task-checklist" rows="3" class="sgd-form-textarea" placeholder="Cek tekanan & kondisi komponen&#10;Unggah foto bukti sebelum & sesudah&#10;Pastikan area kerja aman & bersih"></textarea>
+                    </div>
+
+                    <div style="font-size:11.5px; color:var(--sgd-text-muted); background:var(--sgd-forest-tint); border:1px solid var(--sgd-forest-border); border-radius:8px; padding:8px 10px; margin-bottom:14px;">
+                        ℹ️ Tugas akan otomatis muncul di daftar <strong>Hari Ini</strong> orang yang ditugaskan tepat pada <strong>Tanggal Dikerjakan</strong> yang dipilih (tidak mengganggu daftar hari sebelumnya).
+                    </div>
+
+                    <div style="display:flex; justify-content:flex-end; gap:8px;">
+                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-modal-quick-create-task').classList.remove('open');">Batal</button>
+                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Buat & Jadwalkan Tugas</button>
+                    </div>
+                </div>
             </form>
         </div>
     </div>

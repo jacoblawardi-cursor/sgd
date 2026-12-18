@@ -7,21 +7,38 @@ $user_id = $current_user->ID;
 $user_diamonds = sgd_get_diamonds( $user_id );
 $is_admin = current_user_can( 'administrator' );
 $active_tab = sanitize_text_field( $_GET['sgd_page'] ?? 'home' );
-$active_theme = function_exists( 'sgd_get_current_theme' ) ? sgd_get_current_theme() : ( ( isset( $_COOKIE['sgd_theme'] ) && $_COOKIE['sgd_theme'] === 'genshin' ) ? 'genshin' : 'wow' );
+if ( $active_tab === 'hari-ini' ) $active_tab = 'home';
+$active_theme = function_exists( 'sgd_get_current_theme' ) ? sgd_get_current_theme() : 'sgd';
+if ( $active_theme === 'wow' ) $active_theme = 'sgd';
+$op_lens = function_exists( 'sgd_get_user_operational_lens' ) ? sgd_get_user_operational_lens( $user_id ) : 'technician';
+$op_lens_meta = function_exists( 'sgd_get_operational_lens_meta' ) ? sgd_get_operational_lens_meta( $op_lens ) : [ 'badge' => 'Teknisi' ];
 
 global $wpdb;
 $table_tasks = $wpdb->prefix . 'sgd_tasks';
+$table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
+$today_hdr = current_time( 'Y-m-d' );
 if ( $is_admin ) {
     $daily_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_tasks WHERE type = 'daily' AND status != 'completed'" );
+    $assigned_kanban_daily_count = (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COUNT(*) FROM $table_quest_tasks WHERE column_name NOT IN ('Selesai', 'Batal') AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
+        $today_hdr
+    ) );
 } else {
     $daily_count = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM $table_tasks WHERE type = 'daily' AND status != 'completed' AND (assigned_to = 0 OR assigned_to = %d)",
-        $user_id
+        "SELECT COUNT(*) FROM $table_tasks WHERE type = 'daily' AND status != 'completed' AND (assigned_to = 0 OR assigned_to = %d) AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
+        $user_id, $today_hdr
     ) );
+    $assigned_kanban_daily_count = $user_id ? (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COUNT(*) FROM $table_quest_tasks WHERE column_name NOT IN ('Selesai', 'Batal') AND FIND_IN_SET(%d, assigned_members) AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
+        $user_id, $today_hdr
+    ) ) : 0;
 }
+$daily_total_badge = $daily_count + $assigned_kanban_daily_count;
 $urgent_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_tasks WHERE type = 'urgent' AND status != 'completed'" );
 $sos_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_tasks WHERE help_status = 'requested'" );
 $pending_orders_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sgd_redemptions WHERE status = 'pending'" );
+$submitted_kanban_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_quest_tasks WHERE column_name = 'Submitted' AND work_verified = 0" );
+$blocked_kanban_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_quest_tasks WHERE column_name = 'Blocked' OR is_blocked = 1" );
 
 $flash = sgd_get_flash();
 ?>
@@ -32,11 +49,11 @@ $flash = sgd_get_flash();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php
     $page_titles = [
-        'hearthstone' => 'SGD Guild - Hearthstone Tavern & Mana Treasury',
-        'genshin'     => 'SGD Guild - Teyvat Adventurers\' Guild & Primogem Treasury',
-        'wow'         => 'SGD Guild - 16-Bit Gamification Portal & Goblin Treasury',
+        'sgd'         => 'SGD — Portal Operasional & Kinerja (Sinar Graha Mandiri)',
+        'hearthstone' => 'SGD — Hearthstone Tavern Theme',
+        'genshin'     => 'SGD — Teyvat Theme',
     ];
-    $title_display = $page_titles[ $active_theme ] ?? $page_titles['wow'];
+    $title_display = $page_titles[ $active_theme ] ?? $page_titles['sgd'];
     ?>
     <title><?php echo esc_html( $title_display ); ?></title>
     <script>
@@ -45,8 +62,9 @@ $flash = sgd_get_flash();
             var m = document.cookie.match(/(^|; )sgd_theme=([^;]+)/);
             var cTheme = m ? decodeURIComponent(m[2]) : null;
             var lTheme = localStorage.getItem('sgd_active_theme');
-            var t = lTheme || cTheme || '<?php echo esc_js( $active_theme ); ?>' || 'wow';
-            if (t !== 'genshin' && t !== 'hearthstone' && t !== 'wow') t = 'wow';
+            var t = lTheme || cTheme || '<?php echo esc_js( $active_theme ); ?>' || 'sgd';
+            if (t === 'wow') t = 'sgd';
+            if (t !== 'genshin' && t !== 'hearthstone' && t !== 'sgd') t = 'sgd';
             document.documentElement.setAttribute('data-sgd-theme', t);
         } catch(e) {}
     })();
@@ -57,19 +75,60 @@ $flash = sgd_get_flash();
 <body class="sgd-wow-body sgd-body-theme sgd-theme-<?php echo esc_attr( $active_theme ); ?>">
 
 <!-- TOP STATUS HUD BAR -->
-<header class="sgd-top-hud">
+<?php
+$xp_data = sgd_get_user_xp_data( $user_id );
+$user_login = $current_user ? $current_user->user_login : '';
+$user_avatar = sgd_get_user_avatar( $user_id );
+$job_class = sgd_get_user_job_class( $user_id );
+$is_lvl30_plus = ( $xp_data['level'] >= 30 );
+$lvl30_candidates = $is_admin ? sgd_get_level_30_candidates() : [];
+$streak_info = sgd_get_user_streak( $user_id );
+$mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + count( $lvl30_candidates ) ) : 0;
+?>
+<header class="sgd-top-hud" id="sgd-top-hud">
     <div class="sgd-container">
-        <div class="sgd-hud-inner">
+
+        <!-- COMPACT MOBILE HUD BAR (<= 900px) -->
+        <div class="sgd-hud-mobile-bar">
+            <div class="sgd-hud-mobile-identity">
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-mobile-portrait <?php echo $is_lvl30_plus ? 'sgd-portrait-lvl30' : ''; ?>" title="Character Armory">
+                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $user_avatar, 30 ) : $user_avatar; ?></span>
+                    <span class="sgd-mobile-level-badge <?php echo $is_lvl30_plus ? 'sgd-level-gold-crest' : ''; ?>"><?php echo (int) $xp_data['level']; ?></span>
+                </a>
+                <div class="sgd-mobile-hero-meta">
+                    <div class="sgd-mobile-hero-name"><?php echo $is_logged_in ? esc_html( $current_user->display_name ) : 'Guest Wanderer'; ?></div>
+                    <div class="sgd-mobile-xp-row" title="<?php echo number_format($xp_data['xp_in_level']); ?> / <?php echo number_format($xp_data['xp_needed']); ?> XP (<?php echo $xp_data['percent']; ?>%)">
+                        <div class="sgd-mobile-xp-track">
+                            <div class="sgd-mobile-xp-fill" style="width:<?php echo (int) $xp_data['percent']; ?>%;"></div>
+                        </div>
+                        <span class="sgd-mobile-xp-pct"><?php echo (int) $xp_data['percent']; ?>%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sgd-hud-mobile-quick">
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-mobile-stat-chip sgd-mobile-chip-gem" title="Treasury Balance">
+                    <span class="sgd-theme-text-wow">💎</span>
+                    <span class="sgd-theme-text-genshin">✦</span>
+                    <span class="sgd-theme-text-hearthstone">💠</span>
+                    <span><?php echo number_format( $user_diamonds ); ?></span>
+                </a>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-mobile-stat-chip sgd-mobile-chip-streak <?php echo ( $streak_info['current'] >= 5 ) ? 'sgd-streak-on-fire' : ''; ?>" title="Daily Quest Streak">
+                    <span>🔥</span>
+                    <span><?php echo (int) $streak_info['current']; ?>d</span>
+                </a>
+                <button type="button" class="sgd-mobile-hud-toggle" id="sgd-mobile-hud-toggle" aria-expanded="false" aria-controls="sgd-hud-drawer" title="Hero Stats, Realm, Sound & Demo Switcher">
+                    <span class="sgd-mobile-toggle-icon" aria-hidden="true">☰</span>
+                    <?php if ( $mobile_admin_alert_count > 0 ): ?>
+                        <span class="sgd-mobile-toggle-dot"><?php echo (int) $mobile_admin_alert_count; ?></span>
+                    <?php endif; ?>
+                </button>
+            </div>
+        </div>
+
+        <div class="sgd-hud-inner" id="sgd-hud-drawer">
             
             <!-- Character Unit Frame -->
-            <?php 
-            $xp_data = sgd_get_user_xp_data( $user_id );
-            $user_login = $current_user ? $current_user->user_login : '';
-            $user_avatar = sgd_get_user_avatar( $user_id );
-            $job_class = sgd_get_user_job_class( $user_id );
-            $is_lvl30_plus = ( $xp_data['level'] >= 30 );
-            $lvl30_candidates = $is_admin ? sgd_get_level_30_candidates() : [];
-            ?>
             <div class="sgd-unit-frame">
                 <div class="sgd-portrait sgd-fancy-portrait <?php echo $is_lvl30_plus ? 'sgd-portrait-lvl30' : ''; ?>" title="<?php echo $is_logged_in ? 'Click to open Character Armory' : ''; ?>">
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-portrait-icon-link" style="text-decoration:none; display:flex; align-items:center; justify-content:center; width:100%; height:100%;" title="Buka Lembar Karakter (Armory)">
@@ -144,10 +203,7 @@ $flash = sgd_get_flash();
             </div>
 
             <!-- Daily Quest Streak HUD Badge -->
-            <?php 
-            $streak_info = sgd_get_user_streak( $user_id );
-            ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" style="text-decoration:none;" title="Daily Streak: <?php echo $streak_info['current']; ?> Days. <?php echo $streak_info['is_active_today'] ? '✅ Completed for today!' : '⏳ Complete a daily task today to extend streak!'; ?>">
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-streak-hud-link" style="text-decoration:none;" title="Daily Streak: <?php echo $streak_info['current']; ?> Days. <?php echo $streak_info['is_active_today'] ? '✅ Completed for today!' : '⏳ Complete a daily task today to extend streak!'; ?>">
                 <div class="sgd-streak-hud-badge <?php echo ( $streak_info['current'] >= 5 ) ? 'sgd-streak-on-fire' : ''; ?>">
                     <span class="sgd-streak-flame-icon">🔥</span>
                     <div class="sgd-streak-hud-details">
@@ -190,18 +246,18 @@ $flash = sgd_get_flash();
 
             <!-- Quick Character Switcher & Tools -->
             <div class="sgd-hud-actions">
-                <!-- Realm Theme Switcher -->
-                <div class="sgd-theme-switcher-pill" id="sgd-theme-switcher" title="Switch Theme Realm: World of Warcraft, Genshin Impact, or Hearthstone Tavern">
-                    <span class="sgd-theme-switcher-tag">REALM:</span>
-                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'wow' ) ? 'active' : ''; ?>" data-theme="wow" title="World of Warcraft (16-Bit Retro Guild)">
-                        <span class="sgd-theme-icon">⚔️</span>
-                        <span class="sgd-theme-name">WoW</span>
+                <!-- Theme Switcher (SGD default) -->
+                <div class="sgd-theme-switcher-pill" id="sgd-theme-switcher" title="Pilih Tampilan Portal">
+                    <span class="sgd-theme-switcher-tag">TEMA:</span>
+                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'sgd' ) ? 'active' : ''; ?>" data-theme="sgd" title="Identitas SGD (Ivory, Charcoal & Forest Green)">
+                        <span class="sgd-theme-icon">🌿</span>
+                        <span class="sgd-theme-name">SGD</span>
                     </button>
-                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'genshin' ) ? 'active' : ''; ?>" data-theme="genshin" title="Genshin Impact (Teyvat Elemental)">
+                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'genshin' ) ? 'active' : ''; ?>" data-theme="genshin" title="Genshin Theme">
                         <span class="sgd-theme-icon">✦</span>
                         <span class="sgd-theme-name">Genshin</span>
                     </button>
-                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'hearthstone' ) ? 'active' : ''; ?>" data-theme="hearthstone" title="Hearthstone (Cozy Tavern & Mana Crystals)">
+                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'hearthstone' ) ? 'active' : ''; ?>" data-theme="hearthstone" title="Tavern Theme">
                         <span class="sgd-theme-icon">🎴</span>
                         <span class="sgd-theme-name">Tavern</span>
                     </button>
@@ -228,41 +284,41 @@ $flash = sgd_get_flash();
                 
                 <?php if ( $is_admin && ! empty( $lvl30_candidates ) ): ?>
                     <!-- LEVEL 30 PROMOTION ALERT BEACON FOR ADMIN -->
-                    <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'admin', 'admin_tab' => 'promotion' ], home_url( '/' ) ) ); ?>" class="sgd-lvl30-top-beacon" title="Review Level 30 Heroes for Job Class Promotion">
+                    <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'admin', 'admin_tab' => 'promotion' ], home_url( '/' ) ) ); ?>" class="sgd-lvl30-top-beacon" title="Evaluasi Promosi Karyawan Level 30">
                         <span class="sgd-lvl30-beacon-pulse"></span>
-                        👑 <strong>LVL 30 ALERT:</strong> <?php echo count($lvl30_candidates); ?> Hero(es) Ready for Promotion! ➔
+                        👑 <strong>PROMOSI LV.30:</strong> <?php echo count($lvl30_candidates); ?> Siap Evaluasi ➔
                     </a>
                 <?php endif; ?>
 
-                <div class="sgd-switch-pill" title="Quick 1-Click Role Switch for Demo Testing">
-                    <span>DEMO:</span>
+                <div class="sgd-switch-pill" title="Ganti Peran Operasional (Demo)">
+                    <span>PERAN:</span>
                     <form method="post" style="display:inline;">
                         <input type="hidden" name="sgd_action" value="sgd_switch_user">
                         <input type="hidden" name="target_user" value="admin">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_admin ) ? 'active' : ''; ?>">👑 Admin</button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                        <input type="hidden" name="target_user" value="employee">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && ! $is_admin && $user_login === 'employee' ) ? 'active' : ''; ?>">⚔️ Arthas</button>
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_admin ) ? 'active' : ''; ?>" title="Pimpinan / Admin (Exceptions & Decisions)">👑 Pimpinan</button>
                     </form>
                     <form method="post" style="display:inline;">
                         <input type="hidden" name="sgd_action" value="sgd_switch_user">
                         <input type="hidden" name="target_user" value="employee2">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'employee2' ) ? 'active' : ''; ?>">🧙‍♀️ Jaina</button>
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'employee2' ) ? 'active' : ''; ?>" title="Koordinator / Supervisor (Blocked Jobs & Verification)">🧭 Koordinator</button>
+                    </form>
+                    <form method="post" style="display:inline;">
+                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
+                        <input type="hidden" name="target_user" value="employee">
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && ! $is_admin && $user_login === 'employee' ) ? 'active' : ''; ?>" title="Teknisi Lapangan (Next Job & Submit)">🔧 Teknisi</button>
                     </form>
                     <form method="post" style="display:inline;">
                         <input type="hidden" name="sgd_action" value="sgd_switch_user">
                         <input type="hidden" name="target_user" value="employee3">
-                        <button type="submit" class="sgd-switch-btn sgd-switch-lvl30 <?php echo ( $is_logged_in && $user_login === 'employee3' ) ? 'active' : ''; ?>" title="Sylvanas (Level 30 Hero - Promotion Trial Eligible)">
-                            🏹 Sylvanas (Lv.30)
+                        <button type="submit" class="sgd-switch-btn sgd-switch-lvl30 <?php echo ( $is_logged_in && $user_login === 'employee3' ) ? 'active' : ''; ?>" title="Teknisi Senior (Level 30)">
+                            🔧 Sr. Teknisi
                         </button>
                     </form>
                     <form method="post" style="display:inline;">
                         <input type="hidden" name="sgd_action" value="sgd_switch_user">
                         <input type="hidden" name="target_user" value="employee4">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'employee4' ) ? 'active' : ''; ?>" title="Thrall (Staff Hero)">
-                            ⚡ Thrall
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'employee4' ) ? 'active' : ''; ?>" title="Koordinator Proyek (Thrall)">
+                            🧭 Proyek
                         </button>
                     </form>
                 </div>
@@ -270,14 +326,14 @@ $flash = sgd_get_flash();
                 <?php if ( $is_logged_in ): ?>
                     <form method="post" style="display:inline;">
                         <input type="hidden" name="sgd_action" value="sgd_logout">
-                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red" style="font-size:8px;">
-                            <span class="sgd-theme-text-wow">Hearthstone (Logout)</span>
-                            <span class="sgd-theme-text-genshin">Waypoint (Logout)</span>
-                            <span class="sgd-theme-text-hearthstone">Leave Table (Logout)</span>
+                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red" style="font-size:10px;">
+                            <span class="sgd-theme-text-wow">Keluar</span>
+                            <span class="sgd-theme-text-genshin">Waypoint (Keluar)</span>
+                            <span class="sgd-theme-text-hearthstone">Leave Table (Keluar)</span>
                         </button>
                     </form>
                 <?php else: ?>
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'login' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">Log In</a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'login' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">Masuk</a>
                 <?php endif; ?>
             </div>
 
@@ -299,61 +355,59 @@ $flash = sgd_get_flash();
         </div>
     <?php endif; ?>
 
-    <!-- Main Navigation Bar (Visible on subpages, with Back to Home) -->
-    <?php if ( $active_tab !== 'home' ): ?>
-        <nav class="sgd-nav-tabs">
-            <a href="<?php echo esc_url( sgd_get_portal_url() ); ?>" class="sgd-tab-btn" style="border-color:var(--wow-gold-light); color:var(--wow-gold-light);">
-                ◀ DASHBOARD
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>" style="color:#f39c12; border-color:#f39c12;">
-                🛡️ CHARACTER
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
-                🏆 ACHIEVEMENT
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>" style="color:#e056fd; border-color:#be2edd;">
-                👑 HALL OF LEGENDS
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
-                📜 DAILY TASK (+200 <span class="sgd-theme-text-wow">💎</span><span class="sgd-theme-text-genshin">✦</span><span class="sgd-theme-text-hearthstone">💠</span>)
-                <?php if ( $daily_count > 0 ): ?>
-                    <span class="sgd-badge-count"><?php echo $daily_count; ?></span>
-                <?php endif; ?>
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'laporan-harian' ) ? 'active' : ''; ?>" style="color:#00e5ff; border-color:#00e5ff;">
-                📋 LAPORAN HARIAN (+150 <span class="sgd-theme-text-wow">💎</span><span class="sgd-theme-text-genshin">✦</span><span class="sgd-theme-text-hearthstone">💠</span>)
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
-                ⚡ URGENT TASK (+1,000 <span class="sgd-theme-text-wow">💎</span><span class="sgd-theme-text-genshin">✦</span><span class="sgd-theme-text-hearthstone">💠</span>)
-                <?php if ( $urgent_count > 0 ): ?>
-                    <span class="sgd-badge-count" style="background:#ff4444;"><?php echo $urgent_count; ?></span>
-                <?php endif; ?>
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>" style="border-color:#00e5ff; color:#00e5ff;">
-                🎯 QUESTS (KANBAN)
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
-                <span class="sgd-theme-text-wow">💎</span><span class="sgd-theme-text-genshin">✦</span><span class="sgd-theme-text-hearthstone">💠</span> CASH SHOP
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>" style="color:#ffd700; border-color:#ffd700;">
-                🎰 FORTUNE WHEEL
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>" style="color:#ff9f43; border-color:#ff9f43;">
-                🤝 BOUNTIES
-            </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'login' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'login' ) ? 'active' : ''; ?>">
-                🔑 <?php echo $is_logged_in ? 'MY ACCOUNT' : 'LOG IN'; ?>
-            </a>
-            <?php if ( $is_admin ): ?>
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'admin' ) ? 'active' : ''; ?>" style="border-color:#ffcc00;">
-                    🛡️ ADMIN COMMAND
-                    <?php if ( $sos_count > 0 ): ?>
-                        <span class="sgd-badge-count" style="background:#d63031; animation:pulse-urgent 1s infinite;">SOS: <?php echo $sos_count; ?></span>
-                    <?php endif; ?>
-                </a>
+    <!-- Main Navigation Bar (Work First, Rewards & Rankings After) -->
+    <nav class="sgd-nav-tabs">
+        <a href="<?php echo esc_url( sgd_get_portal_url() ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
+            🌿 HARI INI
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>">
+            🎯 KANBAN
+            <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
+                <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
             <?php endif; ?>
-        </nav>
-    <?php endif; ?>
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
+            📜 TUGAS HARIAN
+            <?php if ( $daily_total_badge > 0 ): ?>
+                <span class="sgd-badge-count"><?php echo $daily_total_badge; ?></span>
+            <?php endif; ?>
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'laporan-harian' ) ? 'active' : ''; ?>">
+            📋 LAPORAN HARIAN
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
+            ⚡ KRITIS
+            <?php if ( $urgent_count > 0 ): ?>
+                <span class="sgd-badge-count sgd-badge-red"><?php echo $urgent_count; ?></span>
+            <?php endif; ?>
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
+            🤝 BANTUAN TIM
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
+            👑 PERINGKAT
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
+            🏆 PENCAPAIAN
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
+            🎁 REWARDS
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
+            🪪 PROFIL
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
+            🎰 BONUS HARIAN
+        </a>
+        <?php if ( $is_admin ): ?>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'admin' ) ? 'active' : ''; ?>">
+                🛡️ ADMIN
+                <?php if ( $sos_count > 0 ): ?>
+                    <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo $sos_count; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+    </nav>
 
     <!-- HERO TITLE ARMORY MODAL -->
     <?php if ( $is_logged_in ): ?>

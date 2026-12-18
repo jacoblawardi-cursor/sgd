@@ -45,35 +45,49 @@ if ( $team_id > 0 ) {
     $can_manage_team = current_user_can( 'administrator' );
 }
 
-// Columns definition
+// Columns definition (Submitted != Done; Blocked shown separately with Reason & Owner)
 $kanban_columns = [
     'To do list' => [
         'title' => 'To do list',
         'icon'  => '📝',
-        'color' => '#00e5ff',
-        'bg'    => 'rgba(0, 229, 255, 0.08)',
-        'border'=> 'rgba(0, 229, 255, 0.35)',
+        'color' => '#2D3430',
+        'bg'    => 'rgba(45, 52, 48, 0.06)',
+        'border'=> 'rgba(45, 52, 48, 0.25)',
     ],
     'Dikerjakan' => [
         'title' => 'Dikerjakan',
-        'icon'  => '⏳',
-        'color' => '#ff9f43',
-        'bg'    => 'rgba(255, 159, 67, 0.08)',
-        'border'=> 'rgba(255, 159, 67, 0.35)',
+        'icon'  => '🔧',
+        'color' => '#1F4E3D',
+        'bg'    => 'rgba(31, 78, 61, 0.06)',
+        'border'=> 'rgba(31, 78, 61, 0.30)',
+    ],
+    'Submitted' => [
+        'title' => 'Submitted (Verifikasi)',
+        'icon'  => '📤',
+        'color' => '#B4690E',
+        'bg'    => 'rgba(180, 105, 14, 0.08)',
+        'border'=> 'rgba(180, 105, 14, 0.40)',
+    ],
+    'Blocked' => [
+        'title' => 'Blocked (Terblokir)',
+        'icon'  => '🚧',
+        'color' => '#B4690E',
+        'bg'    => 'rgba(180, 105, 14, 0.10)',
+        'border'=> 'rgba(180, 105, 14, 0.45)',
     ],
     'Selesai' => [
-        'title' => 'Selesai',
+        'title' => 'Selesai (Done)',
         'icon'  => '✅',
-        'color' => '#2ecc71',
-        'bg'    => 'rgba(46, 204, 113, 0.08)',
-        'border'=> 'rgba(46, 204, 113, 0.35)',
+        'color' => '#1F4E3D',
+        'bg'    => 'rgba(31, 78, 61, 0.08)',
+        'border'=> 'rgba(31, 78, 61, 0.40)',
     ],
     'Batal' => [
         'title' => 'Batal',
         'icon'  => '🚫',
-        'color' => '#ff5252',
-        'bg'    => 'rgba(255, 82, 82, 0.08)',
-        'border'=> 'rgba(255, 82, 82, 0.35)',
+        'color' => '#B42318',
+        'bg'    => 'rgba(180, 35, 24, 0.07)',
+        'border'=> 'rgba(180, 35, 24, 0.30)',
     ],
 ];
 ?>
@@ -86,10 +100,10 @@ $kanban_columns = [
             <span class="sgd-quests-icon">🎯</span>
             <div>
                 <h1 class="sgd-quests-title">
-                    QUESTS — KANBAN BOARD
+                    KANBAN OPERASIONAL & VERIFIKASI
                 </h1>
                 <p class="sgd-quests-subtitle">
-                    Sistem manajemen tugas terintegrasi: Task Group (HQ, Tim, Proyek) & Papan Kanban 4 Kolom
+                    Alur kerja SGD: To Do → Dikerjakan → Submitted → Verified / Needs Revision → Selesai • Blokir & Dependensi Part/Vendor dilacak terpisah
                 </p>
             </div>
         </div>
@@ -241,13 +255,16 @@ $kanban_columns = [
                                 📝 <?php echo $t->counts['To do list']; ?>
                             </span>
                             <span class="sgd-stat-chip inprog" title="Dikerjakan: <?php echo $t->counts['Dikerjakan']; ?>">
-                                ⏳ <?php echo $t->counts['Dikerjakan']; ?>
+                                🔧 <?php echo $t->counts['Dikerjakan']; ?>
+                            </span>
+                            <span class="sgd-stat-chip" style="background:var(--sgd-amber-tint); color:var(--sgd-amber); border:1px solid var(--sgd-amber-border);" title="Submitted (Menunggu Verifikasi): <?php echo (int) ( $t->counts['Submitted'] ?? 0 ); ?>">
+                                📤 <?php echo (int) ( $t->counts['Submitted'] ?? 0 ); ?>
+                            </span>
+                            <span class="sgd-stat-chip" style="background:var(--sgd-amber-tint); color:var(--sgd-amber); border:1px solid var(--sgd-amber-border);" title="Blocked (Terblokir): <?php echo (int) ( $t->counts['Blocked'] ?? 0 ); ?>">
+                                🚧 <?php echo (int) ( $t->counts['Blocked'] ?? 0 ); ?>
                             </span>
                             <span class="sgd-stat-chip done" title="Selesai: <?php echo $t->counts['Selesai']; ?>">
                                 ✅ <?php echo $t->counts['Selesai']; ?>
-                            </span>
-                            <span class="sgd-stat-chip cancel" title="Batal: <?php echo $t->counts['Batal']; ?>">
-                                🚫 <?php echo $t->counts['Batal']; ?>
                             </span>
                             <span class="sgd-stat-total">
                                 Total: <strong><?php echo $total; ?></strong>
@@ -482,9 +499,9 @@ $kanban_columns = [
                                         </select>
                                     </div>
                                 </div>
-                                <div class="sgd-inline-meta-row" style="display:flex; gap:8px; margin-bottom:10px;">
-                                    <div style="flex:1;">
-                                        <label style="font-size:10px; color:#a55eea; display:block; margin-bottom:2px; font-weight:bold;">👤 Tugaskan Anggota Tim:</label>
+                                <div class="sgd-inline-meta-row" style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                                    <div style="flex:1.2; min-width:140px;">
+                                        <label style="font-size:10px; color:var(--sgd-forest, #a55eea); display:block; margin-bottom:2px; font-weight:bold;">👤 Tugaskan Anggota Tim:</label>
                                         <select name="assigned_user_id" class="sgd-form-select" style="font-size:11px; padding:4px 6px;">
                                             <option value="<?php echo esc_attr( $current_user_id ?: 1 ); ?>">👤 Saya Sendiri (<?php echo esc_html( wp_get_current_user()->display_name ?: 'Admin' ); ?>)</option>
                                             <?php foreach ( $team_members_pool as $tmb ): 
@@ -495,6 +512,14 @@ $kanban_columns = [
                                                 </option>
                                             <?php endif; endforeach; ?>
                                         </select>
+                                    </div>
+                                    <div style="flex:1; min-width:130px;">
+                                        <label style="font-size:10px; color:var(--sgd-forest, #00e5ff); display:block; margin-bottom:2px; font-weight:bold;">📅 Tanggal Dikerjakan:</label>
+                                        <input type="date" name="scheduled_date" class="sgd-form-input" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" style="font-size:11px; padding:4px 6px;" title="Tanggal tugas ini mulai dikerjakan dan muncul di Hari Ini">
+                                    </div>
+                                    <div style="flex:1.1; min-width:140px;">
+                                        <label style="font-size:10px; color:var(--sgd-red, #ff6b6b); display:block; margin-bottom:2px; font-weight:bold;">⏰ Deadline (Opsional):</label>
+                                        <input type="datetime-local" name="deadline" class="sgd-form-input" style="font-size:11px; padding:4px 6px;" title="Batas waktu akhir penyelesaian tugas">
                                     </div>
                                 </div>
                                 <?php if ( current_user_can( 'administrator' ) && function_exists( 'sgd_render_pixel_icon_picker' ) ): ?>
@@ -513,6 +538,10 @@ $kanban_columns = [
                                             <small>Jika dicentang, tugas ini disembunyikan dari siapapun kecuali anggota tugas & pembuat.</small>
                                         </span>
                                     </label>
+                                </div>
+                                <div class="sgd-form-group" style="margin-bottom:8px;">
+                                    <label style="font-size:10px; color:var(--sgd-forest, #2ecc71); display:block; margin-bottom:2px; font-weight:bold;">☑️ Checklist Awal (Opsional, 1 item/baris):</label>
+                                    <textarea name="checklist_lines" rows="2" class="sgd-form-textarea" placeholder="Item checklist 1&#10;Item checklist 2" style="font-size:11px; padding:4px 6px;"></textarea>
                                 </div>
                                 <div class="sgd-inline-form-actions">
                                     <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green sgd-btn-buat-tugas">
@@ -741,13 +770,117 @@ $kanban_columns = [
                                         </div>
                                     <?php endif; ?>
 
-                                    <!-- PROMINENT DEADLINE IN THE CARD -->
-                                    <?php if ( $has_deadline ): ?>
-                                        <div class="sgd-card-deadline-bar <?php echo esc_attr( $dl_status ); ?>" title="Tenggat Waktu: <?php echo esc_attr( date( 'd M Y, H:i', $d_ts ) ); ?>">
-                                            <span class="sgd-deadline-icon"><?php echo $dl_icon; ?></span>
-                                            <span class="sgd-deadline-text"><?php echo esc_html( $dl_display ); ?></span>
+                                    <!-- WORKFLOW STATUS CALLOUTS: Submitted / Verified / Needs Revision / Blocked (Reason + Owner) -->
+                                    <?php
+                                    $wf_status = $task->verification_status ?? 'none';
+                                    $wf_verified = ! empty( $task->work_verified );
+                                    $wf_blocked = ( $task->column_name === 'Blocked' || ! empty( $task->is_blocked ) );
+                                    $wf_open_dep = ( ! empty( $task->has_open_dependency ) && ( $task->dependency_status ?? '' ) === 'open' );
+                                    ?>
+                                    <?php if ( $wf_verified && ( $wf_blocked || $wf_open_dep || $task->column_name !== 'Selesai' ) ): ?>
+                                        <div class="sgd-card-workflow-banner wf-verified">
+                                            <strong>✓ Kerja Teknisi Terverifikasi</strong>
+                                            <span>Oleh: <?php echo esc_html( $task->verified_by_name ?: 'Supervisor' ); ?><?php echo $wf_open_dep ? ' · Menunggu Part/Vendor selesai' : ''; ?></span>
+                                        </div>
+                                    <?php elseif ( $wf_status === 'submitted' && $task->column_name === 'Submitted' ): ?>
+                                        <div class="sgd-card-workflow-banner wf-submitted">
+                                            <strong>📤 Submitted · Menunggu Verifikasi (Belum Selesai)</strong>
+                                            <?php if ( ! empty( $task->submitted_by_name ) ): ?>
+                                                <span>Disubmit oleh: <?php echo esc_html( $task->submitted_by_name ); ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php elseif ( $wf_status === 'needs_revision' ): ?>
+                                        <div class="sgd-card-workflow-banner wf-revision">
+                                            <strong>↩️ Needs Revision (Perlu Perbaikan)</strong>
+                                            <?php if ( ! empty( $task->verification_notes ) ): ?>
+                                                <span><?php echo esc_html( wp_trim_words( $task->verification_notes, 18 ) ); ?></span>
+                                            <?php endif; ?>
                                         </div>
                                     <?php endif; ?>
+
+                                    <?php if ( $wf_blocked || $wf_open_dep ): ?>
+                                        <div class="sgd-card-workflow-banner wf-blocked">
+                                            <strong>🚧 <?php echo $wf_open_dep ? 'Dependensi ' . strtoupper( esc_html( $task->dependency_type ?: 'Part/Vendor' ) ) . ' Terbuka' : 'Terblokir (Blocked)'; ?></strong>
+                                            <span><strong>Alasan:</strong> <?php echo esc_html( wp_trim_words( $task->blocker_reason ?: $task->dependency_note ?: 'Menunggu tindak lanjut', 20 ) ); ?></span>
+                                            <span><strong>👤 PIC / Owner:</strong> <?php echo esc_html( $task->blocker_owner_name ?: $task->dependency_owner_name ?: 'Koordinator' ); ?></span>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <!-- CLEAR WORK DATE & DEADLINE STRIP (ALWAYS VISIBLE ON EVERY CARD) -->
+                                    <?php
+                                    $has_sched = ( ! empty( $task->scheduled_date ) && $task->scheduled_date !== '0000-00-00' );
+                                    $today_ymd = current_time( 'Y-m-d' );
+                                    $tomorrow_ymd = date( 'Y-m-d', strtotime( '+1 day', current_time( 'timestamp' ) ) );
+
+                                    $sched_date_text = 'Belum diatur';
+                                    $sched_tag_text = '';
+                                    $sched_tone = 'tone-empty';
+                                    if ( $has_sched ) {
+                                        $sched_date_text = date( 'd M Y', strtotime( $task->scheduled_date ) );
+                                        if ( $task->scheduled_date === $today_ymd ) {
+                                            $sched_tag_text = 'Hari Ini';
+                                            $sched_tone = 'tone-forest';
+                                        } elseif ( $task->scheduled_date === $tomorrow_ymd ) {
+                                            $sched_tag_text = 'Besok';
+                                            $sched_tone = 'tone-charcoal';
+                                        } elseif ( $task->scheduled_date > $today_ymd ) {
+                                            $sched_tag_text = 'Terjadwal';
+                                            $sched_tone = 'tone-charcoal';
+                                        } else {
+                                            $sched_tag_text = 'Aktif';
+                                            $sched_tone = 'tone-forest';
+                                        }
+                                    }
+
+                                    $dl_exact_text = 'Belum diatur';
+                                    $dl_tag_text = '';
+                                    $dl_tone = 'tone-empty';
+                                    if ( $has_deadline ) {
+                                        $dl_exact_text = date( 'd M Y, H:i', $d_ts );
+                                        if ( $dl_status === 'completed' ) {
+                                            $dl_tag_text = 'Selesai';
+                                            $dl_tone = 'tone-forest';
+                                        } elseif ( $dl_status === 'cancelled' ) {
+                                            $dl_tag_text = 'Batal';
+                                            $dl_tone = 'tone-charcoal';
+                                        } elseif ( $dl_status === 'overdue' ) {
+                                            $dl_tag_text = 'Lewat Tenggat';
+                                            $dl_tone = 'tone-red';
+                                        } elseif ( $dl_status === 'today' ) {
+                                            $dl_tag_text = 'Jatuh Tempo Hari Ini';
+                                            $dl_tone = 'tone-red';
+                                        } elseif ( $dl_status === 'urgent-3days' ) {
+                                            $dl_tag_text = ( $calendar_diff_days === 1 ) ? 'Besok' : $calendar_diff_days . ' Hari Lagi';
+                                            $dl_tone = 'tone-amber';
+                                        } elseif ( $dl_status === 'upcoming' ) {
+                                            $dl_tag_text = $calendar_diff_days . ' Hari Lagi';
+                                            $dl_tone = 'tone-amber';
+                                        } else {
+                                            $dl_tag_text = 'Aman';
+                                            $dl_tone = 'tone-charcoal';
+                                        }
+                                    }
+                                    ?>
+                                    <div class="sgd-card-schedule-box" onclick="event.stopPropagation(); sgdQuickEditTaskDates(<?php echo (int) $task->id; ?>);" style="cursor:pointer;" title="Klik untuk atur Tanggal Dikerjakan & Deadline">
+                                        <div class="sgd-card-sched-row <?php echo esc_attr( $sched_tone ); ?>">
+                                            <span class="sgd-sched-lbl">📅 Kerjakan:</span>
+                                            <strong class="sgd-sched-val"><?php echo esc_html( $sched_date_text ); ?></strong>
+                                            <?php if ( $sched_tag_text ): ?>
+                                                <span class="sgd-sched-tag"><?php echo esc_html( $sched_tag_text ); ?></span>
+                                            <?php else: ?>
+                                                <span class="sgd-sched-set-link">+ Atur</span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="sgd-card-sched-row <?php echo esc_attr( $dl_tone ); ?>">
+                                            <span class="sgd-sched-lbl">⏰ Deadline:</span>
+                                            <strong class="sgd-sched-val"><?php echo esc_html( $dl_exact_text ); ?></strong>
+                                            <?php if ( $dl_tag_text ): ?>
+                                                <span class="sgd-sched-tag"><?php echo esc_html( $dl_tag_text ); ?></span>
+                                            <?php else: ?>
+                                                <span class="sgd-sched-set-link">+ Atur</span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
 
                                     <!-- CHECKLIST / SUBTASKS WIDGET ON CARD -->
                                     <?php
@@ -775,15 +908,15 @@ $kanban_columns = [
 
                                         <!-- Checklist Items List -->
                                         <div class="sgd-card-chk-items" id="chk-items-<?php echo esc_attr( $task->id ); ?>">
-                                            <?php foreach ( $chk_items as $item ): 
+                                            <?php foreach ( $chk_items as $c_idx => $item ): 
                                                 $is_c = ! empty( $item['completed'] );
-                                                $c_id = esc_attr( $item['id'] ?? uniqid('chk_') );
+                                                $c_id = esc_attr( $item['id'] ?? '' );
                                             ?>
-                                                <label class="sgd-card-chk-item <?php echo $is_c ? 'completed' : ''; ?>" id="chk-item-row-<?php echo $c_id; ?>">
+                                                <label class="sgd-card-chk-item <?php echo $is_c ? 'completed' : ''; ?>" id="chk-item-row-<?php echo $c_id !== '' ? $c_id : $c_idx; ?>">
                                                     <input type="checkbox" class="sgd-card-chk-box" data-task-id="<?php echo esc_attr( $task->id ); ?>" data-item-id="<?php echo $c_id; ?>" <?php checked( $is_c ); ?> <?php echo $can_manage_team ? '' : 'disabled title="Hanya Manager Tim atau Administrator yang berhak memverifikasi checklist"'; ?>>
                                                     <span class="sgd-card-chk-text"><?php echo esc_html( $item['text'] ?? '' ); ?></span>
                                                     <?php if ( $can_manage_team ): ?>
-                                                        <button type="button" class="sgd-card-chk-del-btn" data-task-id="<?php echo esc_attr( $task->id ); ?>" data-item-id="<?php echo $c_id; ?>" title="Hapus item">&times;</button>
+                                                        <button type="button" class="sgd-card-chk-del-btn" data-task-id="<?php echo esc_attr( $task->id ); ?>" data-item-id="<?php echo $c_id; ?>" data-item-index="<?php echo (int) $c_idx; ?>" title="Hapus item checklist">✕</button>
                                                     <?php endif; ?>
                                                 </label>
                                             <?php endforeach; ?>
@@ -800,7 +933,6 @@ $kanban_columns = [
 
                                     <div class="sgd-card-footer">
                                         <div class="sgd-card-footer-left">
-                                            <?php if ( $deadline_badge ) echo $deadline_badge; ?>
                                             <?php if ( $task->comment_count > 0 ): ?>
                                                 <span class="sgd-card-indicator" title="<?php echo $task->comment_count; ?> Komentar">
                                                     💬 <?php echo $task->comment_count; ?>
@@ -835,8 +967,12 @@ $kanban_columns = [
 
                                     <!-- Quick Move Column Selector -->
                                     <div class="sgd-card-move-bar" onclick="event.stopPropagation();">
-                                        <span style="font-size:9px; color:#8fa0bd;">Pindah:</span>
-                                        <?php foreach ( [ 'To do list', 'Dikerjakan', 'Selesai', 'Batal' ] as $target_c ): 
+                                        <span style="font-size:9px; color:var(--sgd-text-muted, #8fa0bd);">Pindah:</span>
+                                        <?php
+                                        $quick_move_cols = $can_manage_team
+                                            ? [ 'To do list', 'Dikerjakan', 'Submitted', 'Blocked', 'Selesai' ]
+                                            : [ 'To do list', 'Dikerjakan', 'Submitted', 'Blocked' ];
+                                        foreach ( $quick_move_cols as $target_c ):
                                             if ( $target_c !== $task->column_name ):
                                         ?>
                                             <button type="button" class="sgd-quick-move-pill" data-task-id="<?php echo esc_attr( $task->id ); ?>" data-target-column="<?php echo esc_attr( $target_c ); ?>" title="Pindahkan ke <?php echo esc_attr( $target_c ); ?>">
@@ -1129,6 +1265,148 @@ $kanban_columns = [
                             </label>
                         </div>
 
+                        <!-- WORKFLOW GOVERNANCE PANEL: Submitted -> Verified / Needs Revision + Blocked (Reason & Owner) + Open Part/Vendor Dependency -->
+                        <div class="sgd-wf-control-card" id="modal-wf-governance-panel">
+                            <div class="sgd-wf-section-title">
+                                <span>🔄 Status Verifikasi & Hambatan Operasional</span>
+                                <span class="sgd-pill sgd-pill-charcoal" id="modal-wf-status-pill">Dalam Proses</span>
+                            </div>
+
+                            <!-- Dynamic Live Banner (Populated by JS when opening card) -->
+                            <div id="modal-wf-live-summary" style="font-size:12.5px; color:var(--sgd-text-muted); margin-bottom:10px;">
+                                Unggah foto bukti kerja di bagian Lampiran, lalu kirim ke status <strong>Submitted</strong> untuk diverifikasi supervisor.
+                            </div>
+
+                            <!-- A. TECHNICIAN SUBMIT WORK ACTION -->
+                            <div id="modal-wf-submit-box" style="padding-top:8px; border-top:1px solid var(--sgd-border); margin-top:8px;">
+                                <label class="sgd-form-label" for="modal-wf-submit-notes" style="margin-bottom:4px;">📤 Kirim Pekerjaan untuk Verifikasi (Submitted ≠ Selesai):</label>
+                                <textarea id="modal-wf-submit-notes" rows="2" class="sgd-form-textarea" placeholder="Ringkasan hasil pekerjaan & bukti foto yang sudah diunggah..." style="font-size:12px;"></textarea>
+                                <div class="sgd-wf-actions-row">
+                                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-amber" id="modal-btn-submit-work">
+                                        📤 Submit Pekerjaan (Menunggu Verifikasi)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- B. SUPERVISOR / COORDINATOR VERIFICATION CONTROLS (DECOUPLED FROM PART/VENDOR DEPENDENCY) -->
+                            <?php if ( $can_manage_team ): ?>
+                                <div id="modal-wf-supervisor-box" style="padding-top:10px; border-top:1px solid var(--sgd-border); margin-top:10px;">
+                                    <label class="sgd-form-label" for="modal-wf-verify-notes" style="margin-bottom:4px;">🛡️ Verifikasi Supervisor / Catatan Revisi:</label>
+                                    <textarea id="modal-wf-verify-notes" rows="2" class="sgd-form-textarea" placeholder="Catatan verifikasi hasil kerja teknisi, atau alasan revisi jika dikembalikan (Needs Revision)..." style="font-size:12px;"></textarea>
+
+                                    <div style="margin-top:8px; padding:8px 10px; background:var(--sgd-amber-tint); border:1px solid var(--sgd-amber-border); border-radius:8px;">
+                                        <label style="display:flex; align-items:flex-start; gap:8px; font-size:12px; color:#7A4607; cursor:pointer; font-weight:600;">
+                                            <input type="checkbox" id="modal-wf-keep-dep-open" value="1" style="margin-top:2px;">
+                                            <span>
+                                                🔩 Dependensi Part / Vendor masih terbuka — verifikasi kerja teknisi <strong>TANPA</strong> menutup tiket ke Selesai
+                                            </span>
+                                        </label>
+                                        <div id="modal-wf-dep-inline-fields" style="display:none; margin-top:8px; grid-template-columns:1fr 1fr; gap:8px;">
+                                            <select id="modal-wf-dep-type" class="sgd-form-select" style="font-size:11.5px; padding:5px 8px;">
+                                                <option value="part">🔩 Menunggu Spare Part</option>
+                                                <option value="vendor">🏢 Menunggu Vendor</option>
+                                                <option value="other">⏳ Dependensi Lainnya</option>
+                                            </select>
+                                            <select id="modal-wf-dep-owner" class="sgd-form-select" style="font-size:11.5px; padding:5px 8px;">
+                                                <?php foreach ( $users as $u ): ?>
+                                                    <option value="<?php echo (int) $u->ID; ?>">PIC: <?php echo esc_html( $u->display_name ); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <input type="text" id="modal-wf-dep-note" class="sgd-form-input" placeholder="Rincian PO / Part / Vendor yang masih ditunggu..." style="grid-column:1 / -1; font-size:11.5px; padding:6px 8px;">
+                                        </div>
+                                    </div>
+
+                                    <div class="sgd-wf-actions-row">
+                                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="modal-btn-verify-only" title="Tandai pekerjaan teknisi terverifikasi tanpa menutup dependensi part/vendor">
+                                            ✓ Verifikasi Kerja Teknisi Saja
+                                        </button>
+                                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="modal-btn-verify-close" title="Verifikasi checklist & tutup tugas ke Selesai (hanya jika tidak ada dependensi terbuka)">
+                                            ✅ Verifikasi & Selesaikan (Done)
+                                        </button>
+                                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-amber-soft" id="modal-btn-request-revision">
+                                            ↩️ Minta Revisi (Needs Revision)
+                                        </button>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <!-- C. BLOCKER & OPEN PART/VENDOR DEPENDENCY CONTROLS (SEPARATE REASON + OWNER) -->
+                            <details id="modal-wf-blocker-details" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--sgd-border);">
+                                <summary style="font-size:12px; font-weight:700; color:var(--sgd-amber); cursor:pointer;">
+                                    🚧 Kelola Status Blocked (Alasan, PIC/Owner & Dependensi Part/Vendor)
+                                </summary>
+                                <div style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+                                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                                        <div>
+                                            <label class="sgd-form-label" for="modal-blocker-category" style="font-size:11px;">Kategori Hambatan:</label>
+                                            <select name="blocker_category" id="modal-blocker-category" class="sgd-form-select" style="font-size:11.5px; padding:5px 8px;">
+                                                <option value="part">🔩 Menunggu Spare Part</option>
+                                                <option value="vendor">🏢 Menunggu Vendor</option>
+                                                <option value="approval">📝 Menunggu Persetujuan</option>
+                                                <option value="access">🔑 Akses Lokasi / Area</option>
+                                                <option value="other">⏳ Hambatan Lainnya</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="sgd-form-label" for="modal-blocker-owner" style="font-size:11px;">👤 PIC / Owner Yang Harus Bertindak *:</label>
+                                            <select name="blocker_owner_id" id="modal-blocker-owner" class="sgd-form-select" style="font-size:11.5px; padding:5px 8px;">
+                                                <?php foreach ( $users as $u ): ?>
+                                                    <option value="<?php echo (int) $u->ID; ?>"><?php echo esc_html( $u->display_name ); ?> (<?php echo esc_html( sgd_get_user_job_class( $u->ID ) ); ?>)</option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="sgd-form-label" for="modal-blocker-reason" style="font-size:11px;">Alasan Blokir (Blocker Reason) *:</label>
+                                        <textarea name="blocker_reason" id="modal-blocker-reason" rows="2" class="sgd-form-textarea" placeholder="Jelaskan hambatan spesifik (misal: Menunggu PO spare part dari vendor PT X)..." style="font-size:12px;"></textarea>
+                                    </div>
+                                    <div class="sgd-wf-actions-row">
+                                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-amber" id="modal-btn-set-blocked">
+                                            🚧 Tandai Terblokir (Blocked)
+                                        </button>
+                                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="modal-btn-resolve-blocker" style="display:none;">
+                                            🔓 Buka Blokir / Tutup Dependensi
+                                        </button>
+                                        <?php if ( $can_manage_team ): ?>
+                                            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="modal-btn-resolve-and-close" style="display:none;">
+                                                ✅ Tutup Dependensi & Selesaikan (Done)
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+
+                        <!-- CHECKLIST / SUBTASKS IN MODAL (PROMINENT POSITION RIGHT UNDER WORKFLOW) -->
+                        <div class="sgd-task-section sgd-task-checklist-section" id="modal-checklist-section">
+                            <div class="sgd-section-title-line">
+                                <h4 class="sgd-section-title">☑️ Checklist Verifikasi Manager (Subtasks)</h4>
+                                <span class="sgd-comment-count" id="modal-chk-counter">0/0 selesai</span>
+                            </div>
+
+                            <div class="sgd-card-chk-progress-wrap" id="modal-chk-progress-wrap" style="margin-bottom:12px;">
+                                <div class="sgd-card-chk-progress-bar" id="modal-chk-progress-bar" style="width:0%;"></div>
+                            </div>
+
+                            <div class="sgd-modal-checklist-list" id="modal-checklist-items">
+                                <p class="sgd-comments-empty" style="padding:10px 0;">Belum ada item checklist verifikasi.</p>
+                            </div>
+
+                            <?php if ( $can_manage_team ): ?>
+                                <div class="sgd-modal-add-chk-row" style="display:flex; gap:8px; margin-top:10px;">
+                                    <input type="text" id="modal-new-chk-input" class="sgd-form-input" placeholder="Ketik checklist verifikasi baru..." style="flex:1; font-size:12px;">
+                                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="modal-btn-add-chk">
+                                        + Tambah Item
+                                    </button>
+                                </div>
+                            <?php else: ?>
+                                <div style="margin-top:8px; font-size:11.5px; color:var(--sgd-text-muted); background:var(--sgd-surface-alt); border:1px solid var(--sgd-border); border-radius:6px; padding:6px 10px;">
+                                    🔒 Hanya <strong>Pimpinan / Koordinator</strong> yang dapat menambah atau mencentang checklist verifikasi. Ganti peran di bar atas untuk mengedit checklist.
+                                </div>
+                            <?php endif; ?>
+                            <input type="hidden" name="checklist" id="modal-task-checklist-hidden" value="[]">
+                        </div>
+
                         <!-- BIG WYSIWYG EDITOR FOR DESCRIPTION -->
                         <div class="sgd-form-group">
                             <label class="sgd-form-label">
@@ -1195,32 +1473,6 @@ $kanban_columns = [
                             </div>
                         </div>
 
-                        <!-- CHECKLIST / SUBTASKS IN MODAL -->
-                        <div class="sgd-task-section sgd-task-checklist-section">
-                            <div class="sgd-section-title-line">
-                                <h4 class="sgd-section-title">☑️ Checklist Verifikasi Manager (Subtasks)</h4>
-                                <span class="sgd-comment-count" id="modal-chk-counter">0/0 selesai</span>
-                            </div>
-
-                            <div class="sgd-card-chk-progress-wrap" id="modal-chk-progress-wrap" style="margin-bottom:12px;">
-                                <div class="sgd-card-chk-progress-bar" id="modal-chk-progress-bar" style="width:0%;"></div>
-                            </div>
-
-                            <div class="sgd-modal-checklist-list" id="modal-checklist-items">
-                                <p class="sgd-comments-empty" style="padding:10px 0;">Belum ada item checklist verifikasi.</p>
-                            </div>
-
-                            <?php if ( $can_manage_team ): ?>
-                                <div class="sgd-modal-add-chk-row" style="display:flex; gap:8px; margin-top:10px;">
-                                    <input type="text" id="modal-new-chk-input" class="sgd-form-input" placeholder="Ketik checklist verifikasi baru..." style="flex:1; font-size:12px;">
-                                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="modal-btn-add-chk">
-                                        + Tambah Item
-                                    </button>
-                                </div>
-                            <?php endif; ?>
-                            <input type="hidden" name="checklist" id="modal-task-checklist-hidden" value="[]">
-                        </div>
-
                         <!-- CHAT & COMMENTS DISCUSSION SECTION -->
                         <div class="sgd-task-section sgd-task-comments-section">
                             <div class="sgd-section-title-line">
@@ -1257,6 +1509,30 @@ $kanban_columns = [
                             </button>
                         </div>
 
+                        <!-- Scheduled Work Date & Deadline Pickers (PROMINENT TOP POSITION) -->
+                        <div class="sgd-sidebar-widget" id="modal-dates-widget">
+                            <div style="margin-bottom:10px;">
+                                <label class="sgd-form-label" for="modal-task-scheduled-date">📅 Tanggal Dikerjakan (Jadwal Kerja):</label>
+                                <input type="date" name="scheduled_date" id="modal-task-scheduled-date" class="sgd-form-input">
+                                <div class="sgd-deadline-presets">
+                                    <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(0);">Hari Ini</button>
+                                    <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(1);">Besok</button>
+                                    <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(3);">+3 Hari</button>
+                                    <button type="button" class="sgd-preset-pill" onclick="document.getElementById('modal-task-scheduled-date').value='';">Hapus</button>
+                                </div>
+                            </div>
+                            <div style="padding-top:10px; border-top:1px solid var(--sgd-border);">
+                                <label class="sgd-form-label" for="modal-task-deadline">⏰ Tenggat Waktu (Deadline):</label>
+                                <input type="datetime-local" name="deadline" id="modal-task-deadline" class="sgd-form-input">
+                                <div class="sgd-deadline-presets">
+                                    <button type="button" class="sgd-preset-pill" onclick="sgdSetDeadlinePreset(1);">Besok</button>
+                                    <button type="button" class="sgd-preset-pill" onclick="sgdSetDeadlinePreset(3);">+3 Hari</button>
+                                    <button type="button" class="sgd-preset-pill" onclick="sgdSetDeadlinePreset(7);">+1 Minggu</button>
+                                    <button type="button" class="sgd-preset-pill" onclick="document.getElementById('modal-task-deadline').value='';">Hapus</button>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- COVER IMAGE WIDGET -->
                         <div class="sgd-sidebar-widget" id="modal-cover-widget">
                             <label class="sgd-form-label" style="font-size:12px; color:#ffd700; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
@@ -1281,19 +1557,21 @@ $kanban_columns = [
                             <label class="sgd-form-label" for="modal-task-column">Status / Kolom Tugas:</label>
                             <select name="column_name" id="modal-task-column" class="sgd-form-select">
                                 <option value="To do list">📝 To do list</option>
-                                <option value="Dikerjakan">⏳ Dikerjakan</option>
+                                <option value="Dikerjakan">🔧 Dikerjakan</option>
+                                <option value="Submitted">📤 Submitted (Menunggu Verifikasi)</option>
+                                <option value="Blocked">🚧 Blocked (Terblokir)</option>
                                 <?php if ( $can_manage_team ): ?>
-                                    <option value="Selesai">✅ Selesai</option>
+                                    <option value="Selesai">✅ Selesai (Done)</option>
                                 <?php else: ?>
-                                    <option value="Selesai" disabled>🔒 Selesai (Butuh Persetujuan Manager)</option>
+                                    <option value="Selesai" disabled>🔒 Selesai (Butuh Verifikasi Supervisor)</option>
                                 <?php endif; ?>
                                 <option value="Batal">🚫 Batal</option>
                             </select>
 
                             <?php if ( $can_manage_team ): ?>
                                 <div id="modal-manager-approval-box" style="margin-top:10px;">
-                                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold" id="modal-btn-approve-done" style="width:100%; justify-content:center; font-weight:bold; font-size:11px;" title="Verifikasi checklist dan langsung selesaikan quest ini">
-                                        👑 Setujui & Selesaikan Quest
+                                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="modal-btn-approve-done" style="width:100%; justify-content:center; font-weight:bold; font-size:11px;" title="Verifikasi checklist dan selesaikan tugas (jika tidak ada dependensi terbuka)">
+                                        ✅ Verifikasi & Selesaikan
                                     </button>
                                 </div>
                             <?php endif; ?>
@@ -1463,18 +1741,6 @@ $kanban_columns = [
                                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="modal-btn-cancel-add-label" style="font-size:10px; padding:4px 8px;">Batal</button>
                                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="modal-btn-confirm-add-label" style="font-size:10px; padding:4px 10px;">+ Tambah ke Tugas</button>
                                 </div>
-                            </div>
-                        </div>
-
-                        <!-- Deadline Picker -->
-                        <div class="sgd-sidebar-widget">
-                            <label class="sgd-form-label" for="modal-task-deadline">Tenggat Waktu (Deadline):</label>
-                            <input type="datetime-local" name="deadline" id="modal-task-deadline" class="sgd-form-input">
-                            <div class="sgd-deadline-presets">
-                                <button type="button" class="sgd-preset-pill" onclick="sgdSetDeadlinePreset(1);">Besok</button>
-                                <button type="button" class="sgd-preset-pill" onclick="sgdSetDeadlinePreset(3);">+3 Hari</button>
-                                <button type="button" class="sgd-preset-pill" onclick="sgdSetDeadlinePreset(7);">+1 Minggu</button>
-                                <button type="button" class="sgd-preset-pill" onclick="document.getElementById('modal-task-deadline').value='';">Hapus</button>
                             </div>
                         </div>
 

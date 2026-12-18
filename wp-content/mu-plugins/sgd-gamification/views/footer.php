@@ -254,11 +254,11 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
     <?php endforeach; ?>
 <?php endif; ?>
 
-<!-- PHOTO PROOF UPLOAD MODAL FOR "FINISH JOB" -->
+<!-- PHOTO PROOF UPLOAD MODAL FOR "SUBMIT WORK" -->
 <div class="sgd-modal-backdrop" id="sgd-finish-modal">
     <div class="sgd-modal-box">
         <div class="sgd-modal-header">
-            <h3 class="sgd-modal-title">📸 Submit Proof of Honor & Finish Job</h3>
+            <h3 class="sgd-modal-title">📤 Kirim Bukti Kerja (Submitted)</h3>
             <button type="button" class="sgd-modal-close">&times;</button>
         </div>
 
@@ -267,38 +267,41 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
             <input type="hidden" name="task_id" id="sgd-modal-task-id" value="0">
 
             <div class="sgd-modal-body">
-                <div style="background:#141724; border:1px solid var(--wow-gold-border); border-radius:6px; padding:12px; margin-bottom:16px;">
-                    <div style="font-family:var(--font-pixel); font-size:8px; color:#c69b3a;">COMPLETING QUEST:</div>
-                    <div id="sgd-modal-task-title" style="font-family:var(--font-title); font-size:15px; color:#fff; font-weight:bold; margin-top:2px;">
-                        Quest Title Here
+                <div class="sgd-submit-summary-card">
+                    <div style="font-size:11px; font-weight:700; letter-spacing:0.6px; text-transform:uppercase; color:var(--sgd-amber);">PEKERJAAN YANG DISUBMIT:</div>
+                    <div id="sgd-modal-task-title" style="font-size:16px; font-weight:700; margin-top:3px;">
+                        Judul Pekerjaan
                     </div>
-                    <div style="font-size:12px; color:#00e5ff; font-family:var(--font-pixel); font-size:9px; margin-top:4px;">
-                        Bounty: <span id="sgd-modal-reward-display">+200 💎</span>
+                    <div style="font-size:12px; color:var(--sgd-gold); font-weight:600; margin-top:4px;">
+                        Apresiasi setelah terverifikasi: <span id="sgd-modal-reward-display">+200 XP</span>
+                    </div>
+                    <div style="font-size:11px; color:var(--sgd-text-muted); margin-top:4px;">
+                        ℹ️ Pengiriman bukti foto mengubah status menjadi <strong>Submitted</strong> (menunggu verifikasi supervisor — belum dihitung selesai).
                     </div>
                 </div>
 
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label">Attach Photo / Screenshot Proof of Completed Work *</label>
+                    <label class="sgd-form-label">Lampirkan Foto Bukti Pengerjaan *</label>
                     <div class="sgd-upload-dropzone" id="sgd-upload-dropzone">
-                        <div style="font-size:32px;">📷</div>
-                        <div style="font-family:var(--font-pixel); font-size:9px; color:var(--wow-gold-light); margin-top:6px;">
-                            CLICK TO BROWSE OR DRAG & DROP PHOTO PROOF
+                        <div style="font-size:28px;">📷</div>
+                        <div style="font-size:12px; font-weight:700; color:var(--sgd-forest); margin-top:6px;">
+                            KLIK UNTUK UNGGAH ATAU SERET FOTO BUKTI KERJA
                         </div>
-                        <div style="font-size:11px; color:#888; margin-top:4px;">Supports PNG, JPG, JPEG, WebP, GIF</div>
+                        <div style="font-size:11px; color:var(--sgd-text-muted); margin-top:4px;">Mendukung PNG, JPG, JPEG, WebP</div>
                         <input type="file" name="proof_photo" id="sgd-proof-photo-input" accept="image/*" required>
                         <img id="sgd-proof-preview-img" class="sgd-preview-image" alt="Proof Preview">
                     </div>
                 </div>
 
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label">Completion Remarks / Notes (Optional)</label>
-                    <textarea name="proof_notes" rows="2" class="sgd-form-textarea" placeholder="e.g. Completed PR review and merged staging commit #a3f12..."></textarea>
+                    <label class="sgd-form-label">Catatan Pengerjaan / Kondisi Lapangan (Opsional)</label>
+                    <textarea name="proof_notes" rows="2" class="sgd-form-textarea" placeholder="Contoh: Panel selesai dicek, tekanan normal, atau catatan kendala spare part..."></textarea>
                 </div>
 
-                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
-                    <button type="button" class="sgd-btn sgd-btn-blue sgd-modal-cancel">Cancel</button>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+                    <button type="button" class="sgd-btn sgd-btn-blue sgd-modal-cancel">Batal</button>
                     <button type="submit" class="sgd-btn sgd-btn-green">
-                        🏆 Submit Proof & Claim Diamonds
+                        📤 Kirim untuk Verifikasi (Submit)
                     </button>
                 </div>
             </div>
@@ -306,13 +309,13 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
     </div>
 </div>
 
-<footer style="margin-top:60px; border-top:2px solid var(--wow-gold-dark); background:#08090e; padding:25px 0; text-align:center;">
+<footer class="sgd-footer">
     <div class="sgd-container">
-        <div style="font-family:var(--font-pixel); font-size:8px; color:#c69b3a; letter-spacing:1px; margin-bottom:6px;">
-            ⚔️ SGD GUILD GAMIFICATION ENGINE ⚔️
+        <div class="sgd-footer-brand">
+            🌿 SINAR GRAHA MANDIRI (SGD) — PORTAL OPERASIONAL & KINERJA
         </div>
-        <div style="font-size:12px; color:#6b7588;">
-            Crafted with 16-Bit Nostalgia & World of Warcraft UI Style • Daily Quests (+200 💎) • Urgent Bounties (+1,000 💎) • Goblin Cash Shop
+        <div class="sgd-footer-sub">
+            Hari Ini • Papan Kanban & Verifikasi Kerja • Pelacakan Blokir & Dependensi Part/Vendor • Apresiasi Tim
         </div>
     </div>
 </footer>

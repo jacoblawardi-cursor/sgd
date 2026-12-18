@@ -299,20 +299,23 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // ==========================================
-    // THEME SWITCHER CONTROLLER (WoW, Genshin & Hearthstone)
+    // THEME SWITCHER CONTROLLER (SGD Identity default, Genshin & Hearthstone optional)
     // ==========================================
     const ThemeManager = {
-        currentTheme: 'wow',
+        currentTheme: 'sgd',
 
         init: function() {
             const cookieMatch = document.cookie.match(/(^|; )sgd_theme=([^;]+)/);
-            const cookieTheme = cookieMatch ? decodeURIComponent(cookieMatch[2]) : null;
+            let cookieTheme = cookieMatch ? decodeURIComponent(cookieMatch[2]) : null;
             let savedTheme = null;
             try {
                 savedTheme = localStorage.getItem('sgd_active_theme');
             } catch(e) {}
 
-            let domTheme = 'wow';
+            if (cookieTheme === 'wow') cookieTheme = 'sgd';
+            if (savedTheme === 'wow') savedTheme = 'sgd';
+
+            let domTheme = 'sgd';
             if (document.body.classList.contains('sgd-theme-hearthstone')) domTheme = 'hearthstone';
             else if (document.body.classList.contains('sgd-theme-genshin')) domTheme = 'genshin';
 
@@ -331,15 +334,16 @@ document.addEventListener('DOMContentLoaded', function() {
         },
 
         setTheme: function(theme, userTriggered = false) {
-            if (!['wow', 'genshin', 'hearthstone'].includes(theme)) {
-                theme = 'wow';
+            if (theme === 'wow') theme = 'sgd';
+            if (!['sgd', 'genshin', 'hearthstone'].includes(theme)) {
+                theme = 'sgd';
             }
             this.currentTheme = theme;
 
             // Apply classes & attributes
             document.documentElement.setAttribute('data-sgd-theme', theme);
             if (document.body) {
-                document.body.classList.remove('sgd-theme-wow', 'sgd-theme-genshin', 'sgd-theme-hearthstone');
+                document.body.classList.remove('sgd-theme-wow', 'sgd-theme-sgd', 'sgd-theme-genshin', 'sgd-theme-hearthstone');
                 document.body.classList.add('sgd-theme-' + theme);
             }
 
@@ -350,15 +354,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Update document title dynamically
             const titleThemeMap = {
-                'wow': '16-Bit Gamification Portal & Goblin Treasury',
-                'genshin': 'Teyvat Adventurers\' Guild & Primogem Treasury',
-                'hearthstone': 'Hearthstone Tavern & Mana Treasury'
+                'sgd': 'SGD — Portal Operasional & Kinerja (Sinar Graha Mandiri)',
+                'genshin': 'SGD — Teyvat Theme',
+                'hearthstone': 'SGD — Hearthstone Tavern Theme'
             };
-            for (const key in titleThemeMap) {
-                if (document.title.includes(titleThemeMap[key])) {
-                    document.title = document.title.replace(titleThemeMap[key], titleThemeMap[theme]);
-                    break;
-                }
+            if (titleThemeMap[theme]) {
+                document.title = titleThemeMap[theme];
             }
 
             // Persist preference in localStorage and Cookie
@@ -375,6 +376,61 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     ThemeManager.init();
+
+    // ==========================================
+    // MOBILE HUD DRAWER TOGGLE & ACTIVE TAB SCROLL
+    // ==========================================
+    const topHud = document.getElementById('sgd-top-hud');
+    const mobileHudToggle = document.getElementById('sgd-mobile-hud-toggle');
+    if (topHud && mobileHudToggle) {
+        const toggleIcon = mobileHudToggle.querySelector('.sgd-mobile-toggle-icon');
+
+        function setMobileHudOpen(open) {
+            topHud.classList.toggle('is-mobile-open', open);
+            mobileHudToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (toggleIcon) {
+                toggleIcon.textContent = open ? '✕' : '☰';
+            }
+        }
+
+        mobileHudToggle.addEventListener('click', function(e) {
+            e.stopPropagation();
+            AudioEngine.playClick();
+            setMobileHudOpen(!topHud.classList.contains('is-mobile-open'));
+        });
+
+        document.addEventListener('click', function(e) {
+            if (topHud.classList.contains('is-mobile-open') && !topHud.contains(e.target)) {
+                setMobileHudOpen(false);
+            }
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && topHud.classList.contains('is-mobile-open')) {
+                setMobileHudOpen(false);
+            }
+        });
+
+        window.addEventListener('resize', function() {
+            if (window.innerWidth > 900 && topHud.classList.contains('is-mobile-open')) {
+                setMobileHudOpen(false);
+            }
+        });
+    }
+
+    // Center active nav tab on mobile horizontal tab rail
+    const navTabs = document.querySelector('.sgd-nav-tabs');
+    if (navTabs) {
+        const activeTab = navTabs.querySelector('.sgd-tab-btn.active');
+        function centerActiveNavTab() {
+            if (activeTab && navTabs.scrollWidth > navTabs.clientWidth) {
+                const targetLeft = activeTab.offsetLeft - (navTabs.clientWidth / 2) + (activeTab.offsetWidth / 2);
+                navTabs.scrollLeft = Math.max(0, targetLeft);
+            }
+        }
+        centerActiveNavTab();
+        window.addEventListener('resize', centerActiveNavTab);
+    }
 
     // Attach click sound to buttons
     document.querySelectorAll('.sgd-btn, .sgd-tab-btn, .sgd-portal-card').forEach(btn => {
@@ -1588,7 +1644,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 wysiwygHidden.value = task.description || '';
             }
 
-            // Deadline
+            // Deadline & Scheduled Work Date
             const dlInput = document.getElementById('modal-task-deadline');
             if (dlInput) {
                 if (task.deadline && task.deadline !== '0000-00-00 00:00:00') {
@@ -1596,6 +1652,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     dlInput.value = task.deadline.replace(' ', 'T').substring(0, 16);
                 } else {
                     dlInput.value = '';
+                }
+            }
+            const schedInput = document.getElementById('modal-task-scheduled-date');
+            if (schedInput) {
+                if (task.scheduled_date && task.scheduled_date !== '0000-00-00') {
+                    schedInput.value = String(task.scheduled_date).substring(0, 10);
+                } else {
+                    schedInput.value = '';
                 }
             }
 
@@ -1669,6 +1733,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Comments
             renderComments(task.comments || []);
+
+            // Workflow Governance Panel (Submitted / Verified / Needs Revision / Blocked + Part/Vendor Dependency)
+            if (typeof renderModalWorkflowGovernance === 'function') {
+                renderModalWorkflowGovernance(task);
+            }
         }
 
         function updateRewardFieldsVisibility(type) {
@@ -1883,6 +1952,21 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
+        // Global function to quick-edit task dates (scheduled work date & deadline) from Kanban card strip
+        window.sgdQuickEditTaskDates = function(taskId) {
+            openTaskDetail(taskId);
+            setTimeout(() => {
+                const schedEl = document.getElementById('modal-task-scheduled-date');
+                if (schedEl) {
+                    const widget = schedEl.closest('.sgd-sidebar-widget') || schedEl;
+                    widget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    widget.classList.add('sgd-widget-highlight');
+                    setTimeout(() => widget.classList.remove('sgd-widget-highlight'), 1800);
+                    schedEl.focus();
+                }
+            }, 220);
+        };
+
         // Global function to quick-edit task members from Kanban card chips
         window.sgdQuickEditTaskMembers = function(taskId) {
             openTaskDetail(taskId);
@@ -2074,15 +2158,19 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             let html = '';
-            currentModalChecklist.forEach(item => {
+            const canManage = !!(window.SGD_QUESTS_CONFIG && window.SGD_QUESTS_CONFIG.canManageTeam);
+            currentModalChecklist.forEach((item, idx) => {
                 const isC = !!item.completed;
                 const itemId = escapeHtml(item.id || '');
                 const text = escapeHtml(item.text || '');
+                const delBtnHtml = canManage
+                    ? `<button type="button" class="sgd-card-chk-del-btn" data-task-id="${currentModalTaskId}" data-item-id="${itemId}" data-item-index="${idx}" title="Hapus item checklist">✕</button>`
+                    : '';
                 html += `
-                    <div class="sgd-modal-chk-item ${isC ? 'completed' : ''}" id="modal-chk-row-${itemId}">
-                        <input type="checkbox" class="sgd-card-chk-box" data-task-id="${currentModalTaskId}" data-item-id="${itemId}" ${isC ? 'checked' : ''} style="cursor:pointer; width:15px; height:15px;">
+                    <div class="sgd-modal-chk-item ${isC ? 'completed' : ''}" id="modal-chk-row-${itemId || idx}">
+                        <input type="checkbox" class="sgd-card-chk-box" data-task-id="${currentModalTaskId}" data-item-id="${itemId}" ${isC ? 'checked' : ''} ${canManage ? '' : 'disabled'} style="cursor:pointer; width:15px; height:15px;">
                         <span class="sgd-card-chk-text ${isC ? 'completed' : ''}">${text}</span>
-                        <button type="button" class="sgd-card-chk-del-btn" data-task-id="${currentModalTaskId}" data-item-id="${itemId}" title="Hapus item">&times;</button>
+                        ${delBtnHtml}
                     </div>
                 `;
             });
@@ -2180,11 +2268,14 @@ document.addEventListener('DOMContentLoaded', function() {
             .catch(() => {});
         }
 
-        function deleteChecklistItem(taskId, itemId) {
+        function deleteChecklistItem(taskId, itemId, itemIndex) {
             const formData = new FormData();
             formData.append('sgd_action', 'sgd_delete_quest_checklist_item');
             formData.append('task_id', taskId);
-            formData.append('item_id', itemId);
+            formData.append('item_id', itemId || '');
+            if (itemIndex !== undefined && itemIndex !== null && itemIndex !== '') {
+                formData.append('item_index', itemIndex);
+            }
 
             fetch(window.location.href, {
                 method: 'POST',
@@ -2195,18 +2286,24 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(res => {
                 if (res.success && res.data) {
                     sfxClick();
-                    const rowCard = document.getElementById(`chk-item-row-${itemId}`);
-                    if (rowCard) rowCard.remove();
-                    const rowModal = document.getElementById(`modal-chk-row-${itemId}`);
-                    if (rowModal) rowModal.remove();
+                    if (itemId) {
+                        const rowCard = document.getElementById(`chk-item-row-${itemId}`);
+                        if (rowCard) rowCard.remove();
+                        const rowModal = document.getElementById(`modal-chk-row-${itemId}`);
+                        if (rowModal) rowModal.remove();
+                    }
                     updateChecklistDOM(taskId, res.data);
                     const modalTaskId = document.getElementById('modal-task-id');
                     if (modalTaskId && String(modalTaskId.value) === String(taskId)) {
                         renderModalChecklist(res.data.checklist, taskId);
                     }
+                } else {
+                    alert((res.data && res.data.message) ? res.data.message : 'Gagal menghapus item checklist.');
                 }
             })
-            .catch(() => {});
+            .catch(() => {
+                alert('Terjadi kesalahan koneksi saat menghapus item checklist.');
+            });
         }
 
         function updateChecklistDOM(taskId, data) {
@@ -2309,8 +2406,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 e.stopPropagation();
                 const taskId = delBtn.getAttribute('data-task-id');
                 const itemId = delBtn.getAttribute('data-item-id');
+                const itemIndex = delBtn.getAttribute('data-item-index');
                 if (confirm('Hapus item checklist ini?')) {
-                    deleteChecklistItem(taskId, itemId);
+                    deleteChecklistItem(taskId, itemId, itemIndex);
                 }
                 return;
             }
@@ -2708,6 +2806,263 @@ document.addEventListener('DOMContentLoaded', function() {
                     btnApproveDone.disabled = false;
                     btnApproveDone.textContent = origText;
                 });
+            });
+        }
+
+        // 11b. Workflow Governance Panel Renderer & Action Handlers
+        // (Submitted -> Verified / Needs Revision, Blocked w/ Reason+Owner, Decoupled Work Verification vs Open Part/Vendor Dependency)
+        function renderModalWorkflowGovernance(task) {
+            const panel = document.getElementById('modal-wf-governance-panel');
+            if (!panel || !task) return;
+
+            const pill = document.getElementById('modal-wf-status-pill');
+            const summary = document.getElementById('modal-wf-live-summary');
+            const submitNotesEl = document.getElementById('modal-wf-submit-notes');
+            const verifyNotesEl = document.getElementById('modal-wf-verify-notes');
+            const keepDepChk = document.getElementById('modal-wf-keep-dep-open');
+            const depFields = document.getElementById('modal-wf-dep-inline-fields');
+            const depTypeEl = document.getElementById('modal-wf-dep-type');
+            const depOwnerEl = document.getElementById('modal-wf-dep-owner');
+            const depNoteEl = document.getElementById('modal-wf-dep-note');
+
+            const blkDetails = document.getElementById('modal-wf-blocker-details');
+            const blkCatEl = document.getElementById('modal-blocker-category');
+            const blkOwnerEl = document.getElementById('modal-blocker-owner');
+            const blkReasonEl = document.getElementById('modal-blocker-reason');
+            const btnResolveBlk = document.getElementById('modal-btn-resolve-blocker');
+            const btnResolveClose = document.getElementById('modal-btn-resolve-and-close');
+            const btnVerifyClose = document.getElementById('modal-btn-verify-close');
+
+            const col = task.column_name || 'To do list';
+            const verStatus = task.verification_status || 'none';
+            const workVerified = (task.work_verified == 1 || task.work_verified === true);
+            const isBlocked = (col === 'Blocked' || task.is_blocked == 1 || task.is_blocked === true);
+            const hasOpenDep = (task.has_open_dependency == 1 || task.has_open_dependency === true) && (task.dependency_status === 'open');
+
+            panel.classList.remove('is-amber', 'is-forest');
+
+            let pillText = col;
+            let pillClass = 'sgd-pill sgd-pill-charcoal';
+            let summaryParts = [];
+
+            if (col === 'Selesai') {
+                pillText = '✅ Selesai (Verified & Closed)';
+                pillClass = 'sgd-pill sgd-pill-forest';
+                panel.classList.add('is-forest');
+                summaryParts.push(`✅ Pekerjaan terverifikasi${task.verified_by_name ? ' oleh <strong>' + escapeHtml(task.verified_by_name) + '</strong>' : ''} dan seluruh dependensi telah ditutup.`);
+            } else if (workVerified && (hasOpenDep || isBlocked)) {
+                pillText = '✓ Kerja Terverifikasi · Dependensi Terbuka';
+                pillClass = 'sgd-pill sgd-pill-forest';
+                panel.classList.add('is-amber');
+                summaryParts.push(`✅ <strong>Kerja teknisi sudah TERVERIFIKASI</strong>${task.verified_by_name ? ' oleh ' + escapeHtml(task.verified_by_name) : ''}, namun tiket tetap terbuka karena dependensi Part/Vendor belum selesai.`);
+            } else if (verStatus === 'needs_revision') {
+                pillText = '↩️ Needs Revision';
+                pillClass = 'sgd-pill sgd-pill-amber';
+                panel.classList.add('is-amber');
+                summaryParts.push(`↩️ <strong>Perlu Revisi</strong>${task.verified_by_name ? ' (' + escapeHtml(task.verified_by_name) + ')' : ''}: ${escapeHtml(task.verification_notes || 'Perbaiki dan submit ulang dengan foto bukti.')}`);
+            } else if (col === 'Submitted' || verStatus === 'submitted') {
+                pillText = '📤 Submitted (Belum Selesai)';
+                pillClass = 'sgd-pill sgd-pill-amber';
+                panel.classList.add('is-amber');
+                summaryParts.push(`📤 <strong>Submitted</strong>${task.submitted_by_name ? ' oleh ' + escapeHtml(task.submitted_by_name) : ''} — menunggu verifikasi supervisor sebelum dihitung selesai.`);
+                if (task.submission_notes) {
+                    summaryParts.push(`<em>Catatan teknisi: "${escapeHtml(task.submission_notes)}"</em>`);
+                }
+            } else if (isBlocked) {
+                pillText = '🚧 Blocked (Terblokir)';
+                pillClass = 'sgd-pill sgd-pill-amber';
+                panel.classList.add('is-amber');
+            } else {
+                summaryParts.push('Unggah foto bukti kerja di bagian Lampiran, lalu klik <strong>Submit Pekerjaan</strong> untuk mengirim ke verifikasi supervisor.');
+            }
+
+            if (isBlocked || hasOpenDep) {
+                summaryParts.push(`🚧 <strong>Alasan Blokir / Dependensi:</strong> ${escapeHtml(task.blocker_reason || task.dependency_note || 'Menunggu tindak lanjut')} · <strong>👤 PIC:</strong> ${escapeHtml(task.blocker_owner_name || task.dependency_owner_name || 'Koordinator')}`);
+            }
+
+            if (pill) {
+                pill.className = pillClass;
+                pill.textContent = pillText;
+            }
+            if (summary) {
+                summary.innerHTML = summaryParts.join('<br>');
+            }
+
+            if (submitNotesEl) submitNotesEl.value = task.submission_notes || '';
+            if (verifyNotesEl) verifyNotesEl.value = task.verification_notes || '';
+
+            if (keepDepChk) {
+                keepDepChk.checked = hasOpenDep;
+                if (depFields) depFields.style.display = hasOpenDep ? 'grid' : 'none';
+            }
+            if (depTypeEl && task.dependency_type) depTypeEl.value = task.dependency_type;
+            if (depOwnerEl && task.dependency_owner_id) depOwnerEl.value = String(task.dependency_owner_id);
+            if (depNoteEl) depNoteEl.value = task.dependency_note || '';
+
+            if (blkCatEl && task.blocker_category) blkCatEl.value = task.blocker_category;
+            if (blkOwnerEl && task.blocker_owner_id) blkOwnerEl.value = String(task.blocker_owner_id);
+            if (blkReasonEl) blkReasonEl.value = task.blocker_reason || '';
+            if (blkDetails) blkDetails.open = (isBlocked || hasOpenDep);
+
+            if (btnResolveBlk) btnResolveBlk.style.display = (isBlocked || hasOpenDep) ? 'inline-flex' : 'none';
+            if (btnResolveClose) btnResolveClose.style.display = ((isBlocked || hasOpenDep) && workVerified) ? 'inline-flex' : 'none';
+            if (btnVerifyClose) {
+                btnVerifyClose.disabled = hasOpenDep;
+                btnVerifyClose.title = hasOpenDep
+                    ? 'Dependensi Part/Vendor masih terbuka — gunakan "Verifikasi Kerja Teknisi Saja" terlebih dahulu'
+                    : 'Verifikasi checklist & tutup tugas ke Selesai (Done)';
+            }
+        }
+
+        const keepDepToggle = document.getElementById('modal-wf-keep-dep-open');
+        if (keepDepToggle) {
+            keepDepToggle.addEventListener('change', function() {
+                const depFields = document.getElementById('modal-wf-dep-inline-fields');
+                if (depFields) depFields.style.display = this.checked ? 'grid' : 'none';
+                const btnVerifyClose = document.getElementById('modal-btn-verify-close');
+                if (btnVerifyClose) btnVerifyClose.disabled = this.checked;
+            });
+        }
+
+        function postWorkflowAction(actionName, extraFields, btnEl) {
+            const taskId = document.getElementById('modal-task-id')?.value;
+            if (!taskId) return;
+
+            const origText = btnEl ? btnEl.textContent : '';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.textContent = '⏳ Memproses...';
+            }
+
+            const formData = new FormData();
+            formData.append('sgd_action', actionName);
+            formData.append('is_ajax', '1');
+            formData.append('task_id', taskId);
+            Object.keys(extraFields || {}).forEach(k => {
+                if (extraFields[k] !== undefined && extraFields[k] !== null) {
+                    formData.append(k, extraFields[k]);
+                }
+            });
+
+            fetch(window.location.href, {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data && data.success) {
+                    sfxSuccess();
+                    alert(data.data?.message || 'Status tugas berhasil diperbarui.');
+                    window.location.reload();
+                } else {
+                    alert(data?.data?.message || 'Gagal memperbarui status tugas.');
+                    if (btnEl) {
+                        btnEl.disabled = false;
+                        btnEl.textContent = origText;
+                    }
+                }
+            })
+            .catch(() => {
+                alert('Terjadi kesalahan koneksi.');
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.textContent = origText;
+                }
+            });
+        }
+
+        const btnSubmitWork = document.getElementById('modal-btn-submit-work');
+        if (btnSubmitWork) {
+            btnSubmitWork.addEventListener('click', function() {
+                const notes = document.getElementById('modal-wf-submit-notes')?.value.trim() || '';
+                postWorkflowAction('sgd_submit_quest_task', { submission_notes: notes }, this);
+            });
+        }
+
+        const btnVerifyOnly = document.getElementById('modal-btn-verify-only');
+        if (btnVerifyOnly) {
+            btnVerifyOnly.addEventListener('click', function() {
+                const notes = document.getElementById('modal-wf-verify-notes')?.value.trim() || '';
+                const keepDep = document.getElementById('modal-wf-keep-dep-open')?.checked ? '1' : '1';
+                const depType = document.getElementById('modal-wf-dep-type')?.value || 'part';
+                const depOwner = document.getElementById('modal-wf-dep-owner')?.value || '';
+                const depNote = document.getElementById('modal-wf-dep-note')?.value.trim() || '';
+                postWorkflowAction('sgd_verify_quest_work', {
+                    verify_mode: 'verify_only',
+                    keep_dependency_open: keepDep,
+                    auto_check_checklist: '1',
+                    verification_notes: notes,
+                    dependency_type: depType,
+                    dependency_owner_id: depOwner,
+                    dependency_note: depNote
+                }, this);
+            });
+        }
+
+        const btnVerifyClose = document.getElementById('modal-btn-verify-close');
+        if (btnVerifyClose) {
+            btnVerifyClose.addEventListener('click', function() {
+                const keepDep = document.getElementById('modal-wf-keep-dep-open')?.checked;
+                if (keepDep) {
+                    alert('Dependensi Part/Vendor masih dicentang terbuka. Gunakan tombol "Verifikasi Kerja Teknisi Saja" untuk memverifikasi tanpa menutup tiket.');
+                    return;
+                }
+                const notes = document.getElementById('modal-wf-verify-notes')?.value.trim() || '';
+                postWorkflowAction('sgd_verify_quest_work', {
+                    verify_mode: 'verify_and_close',
+                    auto_check_checklist: '1',
+                    verification_notes: notes
+                }, this);
+            });
+        }
+
+        const btnReqRevision = document.getElementById('modal-btn-request-revision');
+        if (btnReqRevision) {
+            btnReqRevision.addEventListener('click', function() {
+                const notesEl = document.getElementById('modal-wf-verify-notes');
+                const notes = notesEl ? notesEl.value.trim() : '';
+                if (!notes) {
+                    alert('Mohon tulis catatan revisi terlebih dahulu agar teknisi mengetahui apa yang perlu diperbaiki.');
+                    if (notesEl) notesEl.focus();
+                    return;
+                }
+                postWorkflowAction('sgd_request_quest_revision', { revision_notes: notes }, this);
+            });
+        }
+
+        const btnSetBlocked = document.getElementById('modal-btn-set-blocked');
+        if (btnSetBlocked) {
+            btnSetBlocked.addEventListener('click', function() {
+                const reasonEl = document.getElementById('modal-blocker-reason');
+                const reason = reasonEl ? reasonEl.value.trim() : '';
+                if (!reason) {
+                    alert('Alasan blokir (Blocker Reason) wajib diisi.');
+                    if (reasonEl) reasonEl.focus();
+                    return;
+                }
+                const ownerId = document.getElementById('modal-blocker-owner')?.value || '';
+                const category = document.getElementById('modal-blocker-category')?.value || 'other';
+                postWorkflowAction('sgd_set_quest_blocked', {
+                    blocker_reason: reason,
+                    blocker_owner_id: ownerId,
+                    blocker_category: category,
+                    has_open_dependency: (category === 'part' || category === 'vendor') ? '1' : '0',
+                    dependency_note: reason
+                }, this);
+            });
+        }
+
+        const btnResolveBlocker = document.getElementById('modal-btn-resolve-blocker');
+        if (btnResolveBlocker) {
+            btnResolveBlocker.addEventListener('click', function() {
+                postWorkflowAction('sgd_resolve_quest_blocker', { close_if_verified: '0' }, this);
+            });
+        }
+
+        const btnResolveAndClose = document.getElementById('modal-btn-resolve-and-close');
+        if (btnResolveAndClose) {
+            btnResolveAndClose.addEventListener('click', function() {
+                postWorkflowAction('sgd_resolve_quest_blocker', { close_if_verified: '1' }, this);
             });
         }
 
@@ -3179,6 +3534,18 @@ document.addEventListener('DOMContentLoaded', function() {
         const m = String(target.getMonth() + 1).padStart(2, '0');
         const d = String(target.getDate()).padStart(2, '0');
         input.value = `${y}-${m}-${d}T17:00`;
+    };
+
+    // Helper for quick scheduled work date presets (0 = today, 1 = tomorrow, etc.)
+    window.sgdSetScheduledDatePreset = function(daysToAdd, inputId) {
+        const input = document.getElementById(inputId || 'modal-task-scheduled-date');
+        if (!input) return;
+        const target = new Date();
+        target.setDate(target.getDate() + daysToAdd);
+        const y = target.getFullYear();
+        const m = String(target.getMonth() + 1).padStart(2, '0');
+        const d = String(target.getDate()).padStart(2, '0');
+        input.value = `${y}-${m}-${d}`;
     };
 
     // Helper for quest level rank presets (S / A / B / C / D / E / F)

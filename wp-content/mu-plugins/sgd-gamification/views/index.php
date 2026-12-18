@@ -43,6 +43,7 @@ switch ( $page ) {
         require_once __DIR__ . '/login.php';
         break;
     case 'home':
+    case 'hari-ini':
     default:
         require_once __DIR__ . '/home.php';
         break;
