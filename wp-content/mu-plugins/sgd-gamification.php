@@ -5064,11 +5064,11 @@ function sgd_handle_form_actions() {
 
             $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
             if ( $redirect_to === 'home' ) {
-                $home_args = [];
+                $home_args = [ 'sgd_page' => 'home' ];
                 if ( $scheduled_date && $scheduled_date !== current_time( 'Y-m-d' ) ) {
                     $home_args['sgd_date'] = $scheduled_date;
                 }
-                wp_safe_redirect( ! empty( $home_args ) ? add_query_arg( $home_args, home_url( '/' ) ) : sgd_get_portal_url() );
+                wp_safe_redirect( add_query_arg( $home_args, home_url( '/' ) ) );
                 exit;
             }
             wp_safe_redirect( add_query_arg( [
@@ -6058,7 +6058,7 @@ function sgd_handle_form_actions() {
             }
             sgd_set_flash( 'success', $msg );
             if ( $redirect_to === 'home' ) {
-                wp_safe_redirect( sgd_get_portal_url() );
+                wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
             } else {
@@ -6176,7 +6176,7 @@ function sgd_handle_form_actions() {
             }
             sgd_set_flash( 'celebration', $msg );
             if ( $redirect_to === 'home' ) {
-                wp_safe_redirect( sgd_get_portal_url() );
+                wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
             } else {
@@ -6243,7 +6243,7 @@ function sgd_handle_form_actions() {
             }
             sgd_set_flash( 'success', $msg );
             if ( $redirect_to === 'home' ) {
-                wp_safe_redirect( sgd_get_portal_url() );
+                wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
             } else {
@@ -6310,7 +6310,7 @@ function sgd_handle_form_actions() {
             }
             sgd_set_flash( 'success', $msg );
             if ( $redirect_to === 'home' ) {
-                wp_safe_redirect( sgd_get_portal_url() );
+                wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
             } else {
@@ -6368,7 +6368,7 @@ function sgd_handle_form_actions() {
             }
             sgd_set_flash( 'celebration', $msg );
             if ( $redirect_to === 'home' ) {
-                wp_safe_redirect( sgd_get_portal_url() );
+                wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
             } else {
@@ -6435,7 +6435,7 @@ function sgd_handle_form_actions() {
                 sgd_set_flash( 'celebration', "✅ Tugas '{$task->title}' telah diverifikasi selesai (+{$total_xp_awarded} XP)." );
             }
             $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
-            wp_safe_redirect( sgd_get_portal_url( $redirect_to === 'home' ? '' : $redirect_to ) );
+            wp_safe_redirect( sgd_get_portal_url( $redirect_to ) );
             exit;
         }
 
@@ -6457,7 +6457,7 @@ function sgd_handle_form_actions() {
 
             sgd_set_flash( 'success', '↩️ Tugas harian dikembalikan ke status Needs Revision dengan catatan supervisor.' );
             $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
-            wp_safe_redirect( sgd_get_portal_url( $redirect_to === 'home' ? '' : $redirect_to ) );
+            wp_safe_redirect( sgd_get_portal_url( $redirect_to ) );
             exit;
         }
 }
@@ -7333,7 +7333,10 @@ function sgd_get_daily_reports_by_date( $date ) {
 // URL helper
 function sgd_get_portal_url( $page = '' ) {
     $base = home_url( '/' );
-    if ( $page && $page !== 'home' ) {
+    if ( $page === '' && is_user_logged_in() ) {
+        return add_query_arg( 'sgd_page', 'daily', $base );
+    }
+    if ( $page ) {
         return add_query_arg( 'sgd_page', $page, $base );
     }
     return $base;
@@ -7359,6 +7362,17 @@ function sgd_render_portal_override() {
         } else {
             wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan' ] );
         }
+    }
+
+    // Logged-in users visiting the bare homepage default to ?sgd_page=daily
+    $req_method = strtoupper( $_SERVER['REQUEST_METHOD'] ?? 'GET' );
+    if ( is_user_logged_in() && ! isset( $_GET['sgd_page'] ) && in_array( $req_method, [ 'GET', 'HEAD' ], true ) ) {
+        $default_url = sgd_get_portal_url( 'daily' );
+        if ( ! empty( $_GET['sgd_date'] ) ) {
+            $default_url = add_query_arg( 'sgd_date', sanitize_text_field( $_GET['sgd_date'] ), $default_url );
+        }
+        wp_safe_redirect( $default_url );
+        exit;
     }
 
     $view_file = SGD_PLUGIN_DIR . '/views/index.php';

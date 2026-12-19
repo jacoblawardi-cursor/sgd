@@ -6,7 +6,8 @@ $is_logged_in = is_user_logged_in();
 $user_id = $current_user->ID;
 $user_diamonds = sgd_get_diamonds( $user_id );
 $is_admin = current_user_can( 'administrator' );
-$active_tab = sanitize_text_field( $_GET['sgd_page'] ?? 'home' );
+$default_tab = $is_logged_in ? 'daily' : 'home';
+$active_tab = sanitize_text_field( $_GET['sgd_page'] ?? $default_tab );
 if ( $active_tab === 'hari-ini' ) $active_tab = 'home';
 $active_theme = function_exists( 'sgd_get_current_theme' ) ? sgd_get_current_theme() : 'sgd';
 if ( $active_theme === 'wow' ) $active_theme = 'sgd';
@@ -357,7 +358,7 @@ $mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + c
 
     <!-- Main Navigation Bar (Work First, Rewards & Rankings After) -->
     <nav class="sgd-nav-tabs">
-        <a href="<?php echo esc_url( sgd_get_portal_url() ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
             🌿 HARI INI
         </a>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>">

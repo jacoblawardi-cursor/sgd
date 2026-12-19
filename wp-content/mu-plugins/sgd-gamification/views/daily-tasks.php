@@ -48,6 +48,7 @@ $raw_work_tasks = $wpdb->get_results(
 );
 
 $assigned_work_tasks = [];
+$submitted_work_tasks = [];
 $upcoming_work_tasks = [];
 foreach ( (array) $raw_work_tasks as $wt ) {
     if ( function_exists( 'sgd_hydrate_task_workflow_meta' ) ) {
@@ -86,8 +87,24 @@ foreach ( (array) $raw_work_tasks as $wt ) {
         continue;
     }
 
+    if ( $wt->column_name === 'Submitted' && empty( $wt->work_verified ) ) {
+        $submitted_work_tasks[] = $wt;
+        continue;
+    }
+
     $assigned_work_tasks[] = $wt;
 }
+
+$active_daily_tasks    = [];
+$submitted_daily_tasks = [];
+foreach ( (array) $daily_tasks as $dt_row ) {
+    if ( ( $dt_row->status ?? '' ) === 'submitted' ) {
+        $submitted_daily_tasks[] = $dt_row;
+    } else {
+        $active_daily_tasks[] = $dt_row;
+    }
+}
+$total_submitted_count = count( $submitted_work_tasks ) + count( $submitted_daily_tasks );
 ?>
 
 <!-- ADMIN QUICK CREATOR FOR CUSTOM EMPLOYEE DAILY TASK -->
@@ -511,17 +528,17 @@ $page_streak = sgd_get_user_streak( $current_user_id );
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:20px 0 10px 0;">
     <h2 style="font-size:16px; font-weight:800; color:var(--sgd-charcoal); margin:0; display:flex; align-items:center; gap:8px;">
         <span>📜 Tugas Rutin Harian</span>
-        <span class="sgd-pill sgd-pill-charcoal"><?php echo count( $daily_tasks ); ?> Item</span>
+        <span class="sgd-pill sgd-pill-charcoal"><?php echo count( $active_daily_tasks ); ?> Item</span>
     </h2>
 </div>
 
 <div class="sgd-task-grid">
-    <?php if ( empty( $daily_tasks ) ): ?>
+    <?php if ( empty( $active_daily_tasks ) ): ?>
         <div style="background:#141724; border:2px dashed #444; padding:35px; text-align:center; border-radius:8px;">
             <p style="color:#888; font-size:16px;">All daily tasks have been vanquished! Rest at the inn or check back tomorrow.</p>
         </div>
     <?php else: ?>
-        <?php foreach ( $daily_tasks as $task ): 
+        <?php foreach ( $active_daily_tasks as $task ): 
             $is_completed = ( $task->status === 'completed' );
             $is_submitted = ( $task->status === 'submitted' );
             $is_needs_revision = ( $task->status === 'needs_revision' );
@@ -750,3 +767,108 @@ $page_streak = sgd_get_user_streak( $current_user_id );
         <?php endforeach; ?>
     <?php endif; ?>
 </div>
+
+<?php if ( $total_submitted_count > 0 ): ?>
+<!-- MUTED COLLAPSIBLE DRAWER FOR SUBMITTED CARDS -->
+<details class="sgd-submitted-drawer" style="margin-top:22px;">
+    <summary class="sgd-submitted-drawer-summary">
+        <span class="sgd-submitted-drawer-label">
+            <span>📤 Sudah Disubmit (Menunggu Verifikasi Supervisor)</span>
+            <span class="sgd-pill sgd-pill-muted"><?php echo (int) $total_submitted_count; ?> Item</span>
+        </span>
+        <span class="sgd-submitted-drawer-caret" aria-hidden="true">Lihat ▾</span>
+    </summary>
+    <div class="sgd-submitted-drawer-body">
+        <?php foreach ( $submitted_work_tasks as $swt ):
+            $swt_url = add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $swt->team_id, 'open_task' => $swt->id ], home_url( '/' ) );
+        ?>
+            <div class="sgd-work-item is-muted-submitted">
+                <div class="sgd-work-item-top">
+                    <a href="<?php echo esc_url( $swt_url ); ?>" class="sgd-work-item-title">
+                        <?php echo esc_html( $swt->title ); ?>
+                    </a>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                        <span class="sgd-pill sgd-pill-muted">🏢 <?php echo esc_html( $swt->team_name ?: 'Kanban' ); ?></span>
+                        <span class="sgd-pill sgd-pill-muted">📤 Submitted</span>
+                    </div>
+                </div>
+                <div class="sgd-work-item-meta">
+                    <span>Bukti: <strong><?php echo (int) $swt->att_count; ?> file</strong></span>
+                    <?php if ( ! empty( $swt->assignee_names ) ): ?>
+                        <span>• 👤 <?php echo esc_html( implode( ', ', $swt->assignee_names ) ); ?></span>
+                    <?php endif; ?>
+                </div>
+                <?php if ( ! empty( $swt->submission_notes ) ): ?>
+                    <div style="font-size:12px; color:var(--sgd-text-muted); font-style:italic;">
+                        "<?php echo esc_html( $swt->submission_notes ); ?>"
+                    </div>
+                <?php endif; ?>
+                <?php if ( $can_verify_daily ): ?>
+                    <div class="sgd-work-item-actions">
+                        <form method="post" style="display:inline;">
+                            <input type="hidden" name="sgd_action" value="sgd_verify_quest_work">
+                            <input type="hidden" name="task_id" value="<?php echo (int) $swt->id; ?>">
+                            <input type="hidden" name="verify_mode" value="verify_and_close">
+                            <input type="hidden" name="auto_check_checklist" value="1">
+                            <input type="hidden" name="redirect_to" value="daily">
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi & Selesaikan</button>
+                        </form>
+                        <form method="post" style="display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <input type="hidden" name="sgd_action" value="sgd_request_quest_revision">
+                            <input type="hidden" name="task_id" value="<?php echo (int) $swt->id; ?>">
+                            <input type="hidden" name="redirect_to" value="daily">
+                            <input type="text" name="revision_notes" class="sgd-form-input" placeholder="Catatan revisi..." style="padding:5px 8px; font-size:11px; width:160px;" required>
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-amber-soft">↩️ Minta Revisi</button>
+                        </form>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+
+        <?php foreach ( $submitted_daily_tasks as $sdt ):
+            $sdt_user = get_user_by( 'id', $sdt->completed_by );
+        ?>
+            <div class="sgd-work-item is-muted-submitted">
+                <div class="sgd-work-item-top">
+                    <span class="sgd-work-item-title"><?php echo esc_html( $sdt->title ); ?></span>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                        <span class="sgd-pill sgd-pill-muted">📜 Tugas Harian</span>
+                        <span class="sgd-pill sgd-pill-muted">📤 Submitted</span>
+                    </div>
+                </div>
+                <div class="sgd-work-item-meta">
+                    <span>Dikirim oleh <strong><?php echo $sdt_user ? esc_html( $sdt_user->display_name ) : 'Teknisi'; ?></strong></span>
+                    <?php if ( ! empty( $sdt->completed_time ) ): ?>
+                        <span>• <?php echo esc_html( $sdt->completed_time ); ?></span>
+                    <?php endif; ?>
+                    <?php if ( ! empty( $sdt->proof_image_url ) ): ?>
+                        <span>• <a href="<?php echo esc_url( $sdt->proof_image_url ); ?>" target="_blank" style="color:var(--sgd-text-muted);">Lihat Foto Bukti ↗</a></span>
+                    <?php endif; ?>
+                </div>
+                <?php if ( ! empty( $sdt->proof_notes ) ): ?>
+                    <div style="font-size:12px; color:var(--sgd-text-muted); font-style:italic;">
+                        "<?php echo esc_html( $sdt->proof_notes ); ?>"
+                    </div>
+                <?php endif; ?>
+                <?php if ( $can_verify_daily ): ?>
+                    <div class="sgd-work-item-actions">
+                        <form method="post" style="display:inline;">
+                            <input type="hidden" name="sgd_action" value="sgd_verify_daily_task">
+                            <input type="hidden" name="task_id" value="<?php echo (int) $sdt->id; ?>">
+                            <input type="hidden" name="redirect_to" value="daily">
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi & Selesaikan</button>
+                        </form>
+                        <form method="post" style="display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <input type="hidden" name="sgd_action" value="sgd_revise_daily_task">
+                            <input type="hidden" name="task_id" value="<?php echo (int) $sdt->id; ?>">
+                            <input type="hidden" name="redirect_to" value="daily">
+                            <input type="text" name="revision_notes" class="sgd-form-input" placeholder="Catatan revisi..." style="padding:5px 8px; font-size:11px; width:170px;" required>
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-amber-soft">↩️ Minta Revisi</button>
+                        </form>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+    </div>
+</details>
+<?php endif; ?>

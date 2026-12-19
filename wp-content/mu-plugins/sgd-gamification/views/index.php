@@ -3,7 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 require_once __DIR__ . '/header.php';
 
-$page = sanitize_text_field( $_GET['sgd_page'] ?? 'home' );
+$default_page = is_user_logged_in() ? 'daily' : 'home';
+$page = sanitize_text_field( $_GET['sgd_page'] ?? $default_page );
 
 switch ( $page ) {
     case 'character':

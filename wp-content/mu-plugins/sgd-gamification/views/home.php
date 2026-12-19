@@ -201,9 +201,10 @@ if ( $lens === 'technician' ) {
         [
             'label' => 'Submitted (Menunggu)',
             'value' => count( $my_submitted_jobs ),
-            'hint'  => 'Menunggu verifikasi supervisor',
-            'tone'  => count( $my_submitted_jobs ) > 0 ? 'tone-amber' : 'tone-charcoal',
-            'url'   => sgd_get_portal_url( 'quests' ),
+            'hint'  => count( $my_submitted_jobs ) > 0 ? 'Klik untuk lihat arsip submit' : 'Belum ada yang disubmit',
+            'tone'  => 'tone-muted',
+            'url'   => count( $my_submitted_jobs ) > 0 ? '#sgd-submitted-drawer' : sgd_get_portal_url( 'quests' ),
+            'opens_submitted' => count( $my_submitted_jobs ) > 0,
         ],
         [
             'label' => 'Terblokir',
@@ -294,7 +295,7 @@ if ( $lens === 'technician' ) {
                     <?php echo $is_logged_in ? esc_html( $current_user->display_name ) : 'Tamu SGD'; ?>
                 </span>
                 <?php if ( ! $is_viewing_today ): ?>
-                    <a href="<?php echo esc_url( sgd_get_portal_url() ); ?>" class="sgd-pill sgd-pill-amber" style="text-decoration:none;">
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-pill sgd-pill-amber" style="text-decoration:none;">
                         ↩️ Kembali ke Hari Ini
                     </a>
                 <?php endif; ?>
@@ -306,9 +307,9 @@ if ( $lens === 'technician' ) {
         <div class="sgd-today-header-actions">
             <!-- Date Navigator so users can view tasks scheduled for any date -->
             <div class="sgd-date-switcher-pill" style="display:inline-flex; align-items:center; gap:4px; background:var(--sgd-ivory); border:1.5px solid var(--sgd-border-strong); border-radius:8px; padding:3px 6px;">
-                <a href="<?php echo esc_url( add_query_arg( 'sgd_date', $prev_date, home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari sebelumnya">◀</a>
-                <input type="date" id="sgd-hari-ini-date-picker" value="<?php echo esc_attr( $view_date ); ?>" onchange="if(this.value) window.location.href='<?php echo esc_js( home_url( '/' ) ); ?>?sgd_date=' + encodeURIComponent(this.value);" style="border:none; background:transparent; font-family:var(--sgd-font-sans); font-size:12px; font-weight:700; color:var(--sgd-charcoal); cursor:pointer; padding:2px 4px;" title="Pilih tanggal untuk melihat tugas terjadwal pada tanggal tersebut">
-                <a href="<?php echo esc_url( add_query_arg( 'sgd_date', $next_date, home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari berikutnya">▶</a>
+                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $prev_date ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari sebelumnya">◀</a>
+                <input type="date" id="sgd-hari-ini-date-picker" value="<?php echo esc_attr( $view_date ); ?>" onchange="if(this.value) window.location.href='<?php echo esc_js( add_query_arg( 'sgd_page', 'home', home_url( '/' ) ) ); ?>&sgd_date=' + encodeURIComponent(this.value);" style="border:none; background:transparent; font-family:var(--sgd-font-sans); font-size:12px; font-weight:700; color:var(--sgd-charcoal); cursor:pointer; padding:2px 4px;" title="Pilih tanggal untuk melihat tugas terjadwal pada tanggal tersebut">
+                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $next_date ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari berikutnya">▶</a>
             </div>
 
             <button type="button" class="sgd-btn sgd-btn-green" id="sgd-btn-open-quick-task" onclick="document.getElementById('sgd-modal-quick-create-task').classList.add('open');">
@@ -323,7 +324,7 @@ if ( $lens === 'technician' ) {
     <!-- 2. FOUR OPERATIONAL METRIC TILES (NO GOLD — WORK STATUS FIRST) -->
     <section class="sgd-today-metrics">
         <?php foreach ( $strip_metrics as $sm ): ?>
-            <a href="<?php echo esc_url( $sm['url'] ); ?>" class="sgd-metric-tile <?php echo esc_attr( $sm['tone'] ); ?>">
+            <a href="<?php echo esc_url( $sm['url'] ); ?>" class="sgd-metric-tile <?php echo esc_attr( $sm['tone'] ); ?>"<?php if ( ! empty( $sm['opens_submitted'] ) ): ?> onclick="var d=document.getElementById('sgd-submitted-drawer'); if(d){ d.open=true; }"<?php endif; ?>>
                 <span class="sgd-metric-label"><?php echo esc_html( $sm['label'] ); ?></span>
                 <span class="sgd-metric-value"><?php echo (int) $sm['value']; ?></span>
                 <span class="sgd-metric-hint"><?php echo esc_html( $sm['hint'] ); ?></span>
@@ -331,28 +332,51 @@ if ( $lens === 'technician' ) {
         <?php endforeach; ?>
     </section>
 
-    <!-- 3. PRIMARY UNIFIED 2-COLUMN WORKSPACE (ADAPTIVE CONTENT IN ONE LAYOUT) -->
-    <section class="sgd-today-work-grid">
+    <!-- 3. PRIMARY UNIFIED WORKSPACE (ADAPTIVE CONTENT IN ONE LAYOUT) -->
+    <?php $is_tech_single_focus = ( $lens === 'technician' && empty( $my_blocked_jobs ) ); ?>
+    <section class="sgd-today-work-grid <?php echo $is_tech_single_focus ? 'is-single-focus' : ''; ?>">
 
-        <?php if ( $lens === 'technician' ): ?>
-            <!-- ================= TECHNICIAN VIEW: LEFT = NEXT JOB & WHAT TO SUBMIT ================= -->
-            <div class="sgd-work-panel">
+        <?php if ( $lens === 'technician' ):
+            $primary_action_count = count( $my_revision_jobs ) + count( $my_next_jobs ) + count( $my_open_daily_tasks );
+            $first_action_marked  = false;
+        ?>
+            <!-- ================= TECHNICIAN VIEW: LEFT = NEXT JOB & WHAT TO SUBMIT (PRIMARY FOCUS) ================= -->
+            <div class="sgd-work-panel panel-primary-focus">
                 <div class="sgd-work-panel-header">
-                    <h2 class="sgd-work-panel-title">🔧 Tugas Berikutnya & Yang Harus Disubmit</h2>
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" style="font-size:12px; font-weight:700; color:var(--sgd-forest); text-decoration:none;">
+                    <div class="sgd-primary-focus-heading">
+                        <div class="sgd-primary-focus-eyebrow">
+                            <span class="sgd-primary-focus-tag">⭐ FOKUS UTAMA HARI INI</span>
+                            <?php if ( $primary_action_count > 0 ): ?>
+                                <span class="sgd-primary-focus-count"><?php echo (int) $primary_action_count; ?> Perlu Dikerjakan</span>
+                            <?php else: ?>
+                                <span class="sgd-primary-focus-count is-clear">✅ Semua Beres</span>
+                            <?php endif; ?>
+                        </div>
+                        <h2 class="sgd-work-panel-title">🔧 Tugas Berikutnya & Yang Harus Disubmit</h2>
+                        <p class="sgd-primary-focus-sub">Kerjakan tugas prioritas di bawah ini, unggah bukti foto hasil kerja, lalu submit untuk verifikasi.</p>
+                    </div>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-primary-focus-link">
                         Semua di Kanban ➔
                     </a>
                 </div>
                 <div class="sgd-work-panel-body">
 
                     <?php if ( ! empty( $my_revision_jobs ) ): ?>
-                        <?php foreach ( $my_revision_jobs as $rj ): ?>
-                            <div class="sgd-work-item is-amber">
+                        <?php foreach ( $my_revision_jobs as $rj ):
+                            $is_first_card = ! $first_action_marked;
+                            $first_action_marked = true;
+                        ?>
+                            <div class="sgd-work-item is-amber <?php echo $is_first_card ? 'is-next-up' : ''; ?>">
                                 <div class="sgd-work-item-top">
                                     <a href="<?php echo esc_url( $task_url( $rj ) ); ?>" class="sgd-work-item-title">
                                         <?php echo esc_html( $rj->title ); ?>
                                     </a>
-                                    <span class="sgd-pill sgd-pill-amber">↩️ Needs Revision</span>
+                                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                        <?php if ( $is_first_card ): ?>
+                                            <span class="sgd-pill sgd-pill-next-up">⚡ PRIORITAS #1</span>
+                                        <?php endif; ?>
+                                        <span class="sgd-pill sgd-pill-amber">↩️ Needs Revision</span>
+                                    </div>
                                 </div>
                                 <div class="sgd-work-item-callout callout-amber">
                                     <strong>Catatan Supervisor (<?php echo esc_html( $rj->verified_by_name ?: 'Supervisor' ); ?>):</strong>
@@ -364,7 +388,7 @@ if ( $lens === 'technician' ) {
                                     <span>• Lampiran: <strong><?php echo $rj->att_count; ?> file</strong></span>
                                 </div>
                                 <div class="sgd-work-item-actions">
-                                    <a href="<?php echo esc_url( $task_url( $rj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-amber">
+                                    <a href="<?php echo esc_url( $task_url( $rj ) ); ?>" class="sgd-btn sgd-btn-amber sgd-btn-primary-cta">
                                         📤 Perbaiki & Submit Ulang
                                     </a>
                                 </div>
@@ -373,13 +397,19 @@ if ( $lens === 'technician' ) {
                     <?php endif; ?>
 
                     <?php if ( ! empty( $my_next_jobs ) ): ?>
-                        <?php foreach ( array_slice( $my_next_jobs, 0, 5 ) as $nj ): ?>
-                            <div class="sgd-work-item <?php echo $nj->is_overdue ? 'is-critical' : 'is-forest'; ?>">
+                        <?php foreach ( array_slice( $my_next_jobs, 0, 5 ) as $nj ):
+                            $is_first_card = ! $first_action_marked;
+                            $first_action_marked = true;
+                        ?>
+                            <div class="sgd-work-item <?php echo $nj->is_overdue ? 'is-critical' : 'is-forest'; ?> <?php echo $is_first_card ? 'is-next-up' : ''; ?>">
                                 <div class="sgd-work-item-top">
                                     <a href="<?php echo esc_url( $task_url( $nj ) ); ?>" class="sgd-work-item-title">
                                         <?php echo esc_html( $nj->title ); ?>
                                     </a>
                                     <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                        <?php if ( $is_first_card ): ?>
+                                            <span class="sgd-pill sgd-pill-next-up">⚡ KERJAKAN BERIKUTNYA</span>
+                                        <?php endif; ?>
                                         <?php if ( ! empty( $nj->is_scheduled_for_view_date ) ): ?>
                                             <span class="sgd-pill sgd-pill-forest">📅 Jadwal <?php echo esc_html( date( 'd M', strtotime( $nj->scheduled_date ) ) ); ?></span>
                                         <?php endif; ?>
@@ -398,7 +428,7 @@ if ( $lens === 'technician' ) {
                                     <span>• Bukti: <strong><?php echo $nj->att_count; ?> file</strong></span>
                                 </div>
                                 <div class="sgd-work-item-actions">
-                                    <a href="<?php echo esc_url( $task_url( $nj ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                                    <a href="<?php echo esc_url( $task_url( $nj ) ); ?>" class="sgd-btn sgd-btn-green sgd-btn-primary-cta">
                                         📤 Buka & Submit Bukti Kerja
                                     </a>
                                 </div>
@@ -412,20 +442,28 @@ if ( $lens === 'technician' ) {
 
                     <!-- Daily Tasks / Laporan Harian due for submission -->
                     <?php if ( ! empty( $my_open_daily_tasks ) ): ?>
-                        <div style="margin-top:6px; padding-top:10px; border-top:1px solid var(--sgd-border);">
-                            <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.4px; color:var(--sgd-text-muted); margin-bottom:8px;">
-                                📜 Tugas Harian Yang Perlu Disubmit
+                        <div class="sgd-primary-daily-sublist">
+                            <div class="sgd-primary-daily-sublist-hdr">
+                                <span>📜 Tugas Harian Yang Perlu Disubmit</span>
+                                <span class="sgd-pill sgd-pill-forest"><?php echo count( $my_open_daily_tasks ); ?> Tugas</span>
                             </div>
                             <?php foreach ( array_slice( $my_open_daily_tasks, 0, 3 ) as $dt ):
                                 $dt_rev = ( $dt->status === 'needs_revision' );
                                 $dt_xp = ! empty( $dt->reward_xp ) ? (int) $dt->reward_xp : 200;
+                                $is_first_card = ! $first_action_marked;
+                                $first_action_marked = true;
                             ?>
-                                <div class="sgd-work-item <?php echo $dt_rev ? 'is-amber' : ''; ?>" style="margin-bottom:8px;">
+                                <div class="sgd-work-item <?php echo $dt_rev ? 'is-amber' : 'is-forest'; ?> <?php echo $is_first_card ? 'is-next-up' : ''; ?>" style="margin-bottom:8px;">
                                     <div class="sgd-work-item-top">
                                         <span class="sgd-work-item-title"><?php echo esc_html( $dt->title ); ?></span>
-                                        <span class="sgd-pill <?php echo $dt_rev ? 'sgd-pill-amber' : 'sgd-pill-charcoal'; ?>">
-                                            <?php echo $dt_rev ? '↩️ Perlu Revisi' : 'Tugas Harian'; ?>
-                                        </span>
+                                        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                            <?php if ( $is_first_card ): ?>
+                                                <span class="sgd-pill sgd-pill-next-up">⚡ KERJAKAN BERIKUTNYA</span>
+                                            <?php endif; ?>
+                                            <span class="sgd-pill <?php echo $dt_rev ? 'sgd-pill-amber' : 'sgd-pill-charcoal'; ?>">
+                                                <?php echo $dt_rev ? '↩️ Perlu Revisi' : 'Tugas Harian'; ?>
+                                            </span>
+                                        </div>
                                     </div>
                                     <?php if ( $dt_rev && ! empty( $dt->verification_notes ) ): ?>
                                         <div class="sgd-work-item-callout callout-amber">
@@ -434,7 +472,7 @@ if ( $lens === 'technician' ) {
                                     <?php endif; ?>
                                     <div class="sgd-work-item-actions">
                                         <button type="button"
-                                                class="sgd-btn sgd-btn-sm sgd-btn-green sgd-btn-finish-trigger"
+                                                class="sgd-btn sgd-btn-green sgd-btn-primary-cta sgd-btn-finish-trigger"
                                                 data-task-id="<?php echo (int) $dt->id; ?>"
                                                 data-task-title="<?php echo esc_attr( $dt->title ); ?>"
                                                 data-task-reward="+<?php echo $dt_xp; ?> XP">
@@ -452,38 +490,14 @@ if ( $lens === 'technician' ) {
                 </div>
             </div>
 
-            <!-- ================= TECHNICIAN VIEW: RIGHT = SUBMITTED (NOT DONE) & BLOCKED ================= -->
-            <div class="sgd-work-panel panel-amber">
-                <div class="sgd-work-panel-header">
-                    <h2 class="sgd-work-panel-title">⏳ Submitted (Menunggu Verifikasi) & Terblokir</h2>
-                    <span class="sgd-pill sgd-pill-amber"><?php echo count( $my_submitted_jobs ) + count( $my_blocked_jobs ); ?> Item</span>
-                </div>
-                <div class="sgd-work-panel-body">
-
-                    <?php if ( empty( $my_submitted_jobs ) && empty( $my_blocked_jobs ) ): ?>
-                        <div class="sgd-empty-state">
-                            Tidak ada pekerjaan yang sedang menunggu verifikasi atau terblokir saat ini.
-                        </div>
-                    <?php else: ?>
-                        <?php foreach ( $my_submitted_jobs as $sj ): ?>
-                            <div class="sgd-work-item is-amber">
-                                <div class="sgd-work-item-top">
-                                    <a href="<?php echo esc_url( $task_url( $sj ) ); ?>" class="sgd-work-item-title">
-                                        <?php echo esc_html( $sj->title ); ?>
-                                    </a>
-                                    <span class="sgd-pill sgd-pill-amber">📤 Submitted · Belum Selesai</span>
-                                </div>
-                                <div class="sgd-work-item-meta">
-                                    <span>Menunggu verifikasi supervisor • Bukti: <strong><?php echo $sj->att_count; ?> file</strong></span>
-                                </div>
-                                <?php if ( ! empty( $sj->submission_notes ) ): ?>
-                                    <div style="font-size:12px; color:var(--sgd-text-muted); font-style:italic;">
-                                        "<?php echo esc_html( $sj->submission_notes ); ?>"
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-
+            <?php if ( ! empty( $my_blocked_jobs ) ): ?>
+                <!-- ================= TECHNICIAN VIEW: RIGHT = BLOCKED ONLY ================= -->
+                <div class="sgd-work-panel panel-amber">
+                    <div class="sgd-work-panel-header">
+                        <h2 class="sgd-work-panel-title">🚧 Pekerjaan Terblokir</h2>
+                        <span class="sgd-pill sgd-pill-amber"><?php echo count( $my_blocked_jobs ); ?> Item</span>
+                    </div>
+                    <div class="sgd-work-panel-body">
                         <?php foreach ( $my_blocked_jobs as $bj ): ?>
                             <div class="sgd-work-item is-amber">
                                 <div class="sgd-work-item-top">
@@ -503,10 +517,45 @@ if ( $lens === 'technician' ) {
                                 </div>
                             </div>
                         <?php endforeach; ?>
-                    <?php endif; ?>
-
+                    </div>
                 </div>
-            </div>
+            <?php endif; ?>
+
+            <?php if ( ! empty( $my_submitted_jobs ) ): ?>
+                <!-- MUTED COLLAPSIBLE DRAWER FOR SUBMITTED CARDS (TUCKED OUT OF THE WAY) -->
+                <details id="sgd-submitted-drawer" class="sgd-submitted-drawer">
+                    <summary class="sgd-submitted-drawer-summary">
+                        <span class="sgd-submitted-drawer-label">
+                            <span>📤 Sudah Disubmit (Menunggu Verifikasi Supervisor)</span>
+                            <span class="sgd-pill sgd-pill-muted"><?php echo count( $my_submitted_jobs ); ?> Item</span>
+                        </span>
+                        <span class="sgd-submitted-drawer-caret" aria-hidden="true">Lihat ▾</span>
+                    </summary>
+                    <div class="sgd-submitted-drawer-body">
+                        <?php foreach ( $my_submitted_jobs as $sj ): ?>
+                            <div class="sgd-work-item is-muted-submitted">
+                                <div class="sgd-work-item-top">
+                                    <a href="<?php echo esc_url( $task_url( $sj ) ); ?>" class="sgd-work-item-title">
+                                        <?php echo esc_html( $sj->title ); ?>
+                                    </a>
+                                    <span class="sgd-pill sgd-pill-muted">📤 Submitted · Menunggu Verifikasi</span>
+                                </div>
+                                <div class="sgd-work-item-meta">
+                                    <span>Bukti: <strong><?php echo $sj->att_count; ?> file</strong></span>
+                                    <?php if ( ! empty( $sj->team_name ) ): ?>
+                                        <span>• Tim: <strong><?php echo esc_html( $sj->team_name ); ?></strong></span>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if ( ! empty( $sj->submission_notes ) ): ?>
+                                    <div style="font-size:12px; color:var(--sgd-text-muted); font-style:italic;">
+                                        "<?php echo esc_html( $sj->submission_notes ); ?>"
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </details>
+            <?php endif; ?>
 
         <?php elseif ( $lens === 'coordinator' ): ?>
             <!-- ================= COORDINATOR VIEW: LEFT = BLOCKED JOBS & WHO NEEDS TO ACT ================= -->
@@ -898,7 +947,7 @@ if ( $lens === 'technician' ) {
                             <a href="<?php echo esc_url( $task_url( $up ) ); ?>" class="sgd-work-item-title">
                                 <?php echo esc_html( $up->title ); ?>
                             </a>
-                            <a href="<?php echo esc_url( add_query_arg( 'sgd_date', $up->scheduled_date, home_url( '/' ) ) ); ?>" class="sgd-pill sgd-pill-forest" style="text-decoration:none;" title="Pratinjau tampilan tanggal ini">
+                            <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $up->scheduled_date ], home_url( '/' ) ) ); ?>" class="sgd-pill sgd-pill-forest" style="text-decoration:none;" title="Pratinjau tampilan tanggal ini">
                                 📅 <?php echo esc_html( date( 'd M Y', strtotime( $up->scheduled_date ) ) ); ?> ➔
                             </a>
                         </div>
