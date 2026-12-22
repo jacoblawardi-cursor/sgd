@@ -86,7 +86,7 @@ $is_logged_in = is_user_logged_in();
                     <input type="hidden" name="sgd_action" value="sgd_switch_user">
                     <input type="hidden" name="target_user" value="direktur">
                     <button type="submit" class="sgd-btn sgd-btn-gold" style="width:100%; justify-content:space-between;">
-                        <span>👑 Direktur — Buat Proyek &amp; Tugas (Budi Santoso)</span>
+                        <span>👑 Direktur — Buat Proyek &amp; Tugas (Reza Sunggiardi)</span>
                         <span style="font-size:8px; opacity:0.9;">[direktur / Direktur123!]</span>
                     </button>
                 </form>

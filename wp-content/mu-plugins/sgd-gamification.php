@@ -880,7 +880,7 @@ function sgd_seed_default_data() {
             'user_pass'    => 'Direktur123!',
             'user_email'   => 'direktur@example.com',
             'role'         => 'direktur',
-            'display_name' => 'Budi Santoso (Direktur)',
+            'display_name' => 'Reza Sunggiardi (Direktur)',
             'job_class'    => 'Direktur',
             'rpg_class'    => 'paladin',
             'avatar'       => '👑',
@@ -936,6 +936,13 @@ function sgd_seed_default_data() {
         }
         if ( $uid_core > 0 ) {
             $u_obj_c = get_user_by( 'id', $uid_core );
+            if ( $u_obj_c && $acct['user_login'] === 'direktur' && $u_obj_c->display_name === 'Budi Santoso (Direktur)' ) {
+                wp_update_user( [
+                    'ID'           => $uid_core,
+                    'display_name' => $acct['display_name'],
+                    'user_nicename'=> sanitize_title( 'reza-sunggiardi' ),
+                ] );
+            }
             if ( $u_obj_c && ! in_array( $acct['role'], (array) $u_obj_c->roles, true ) && ! in_array( 'administrator', (array) $u_obj_c->roles, true ) ) {
                 $u_obj_c->set_role( $acct['role'] );
             }

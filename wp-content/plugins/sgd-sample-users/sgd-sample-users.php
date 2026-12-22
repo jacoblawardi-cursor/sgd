@@ -114,7 +114,7 @@ function sgd_create_sample_users() {
             'user_pass'    => 'Direktur123!',
             'user_email'   => 'direktur@example.com',
             'role'         => 'direktur',
-            'display_name' => 'Budi Santoso (Direktur)',
+            'display_name' => 'Reza Sunggiardi (Direktur)',
             'job_class'    => 'Direktur',
             'rpg_class'    => 'paladin',
             'avatar'       => '👑',
