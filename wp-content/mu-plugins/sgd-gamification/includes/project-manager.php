@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Only Direktur (and Administrator) can create/edit/delete projects.
+ * Only Direktur (and Administrator) can create/edit/delete projects and assign managers.
  */
 function sgd_user_can_manage_projects( $user_id = 0 ) {
     if ( ! $user_id ) {
@@ -28,6 +28,56 @@ function sgd_user_can_manage_projects( $user_id = 0 ) {
         return sgd_user_can_create_project( $user_id );
     }
     return user_can( $user_id, 'administrator' ) || user_can( $user_id, 'direktur' );
+}
+
+/**
+ * Return true if $user_id is the assigned Manager of the given project (or team).
+ */
+function sgd_user_is_assigned_project_manager( $project_or_team, $user_id = 0 ) {
+    if ( ! $user_id ) {
+        $user_id = get_current_user_id();
+    }
+    if ( ! $user_id || ! $project_or_team ) {
+        return false;
+    }
+    $mgr_id = is_object( $project_or_team )
+        ? (int) ( $project_or_team->manager_id ?? 0 )
+        : (int) ( $project_or_team['manager_id'] ?? 0 );
+    return $mgr_id > 0 && $mgr_id === (int) $user_id;
+}
+
+/**
+ * Return true if $user_id can manage a specific project's team members, tasks, Kanban board, and approvals:
+ * - Direktur / Administrator (all projects)
+ * - Assigned Manager of THAT specific project
+ */
+function sgd_user_can_manage_project_team( $project, $user_id = 0 ) {
+    if ( ! $user_id ) {
+        $user_id = get_current_user_id();
+    }
+    if ( ! $user_id || ! $project ) {
+        return false;
+    }
+    if ( sgd_user_can_manage_projects( $user_id ) ) {
+        return true;
+    }
+    return sgd_user_is_assigned_project_manager( $project, $user_id );
+}
+
+/**
+ * Get all WordPress users matching a canonical role tier ('direktur', 'manager', 'teknisi').
+ * Supports multiple Directors, multiple Managers, and multiple Technicians.
+ */
+function sgd_get_users_by_role_tier( $tier = 'manager' ) {
+    $all = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
+    $out = [];
+    foreach ( $all as $u ) {
+        $u_tier = function_exists( 'sgd_get_user_role_tier' ) ? sgd_get_user_role_tier( $u->ID ) : 'teknisi';
+        if ( $u_tier === $tier ) {
+            $out[] = $u;
+        }
+    }
+    return $out;
 }
 
 /**
@@ -254,6 +304,7 @@ function sgd_install_projects_database() {
     $sql_projects = "CREATE TABLE IF NOT EXISTS $table_projects (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         team_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        manager_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
         name VARCHAR(255) NOT NULL,
         address TEXT NOT NULL,
         description TEXT DEFAULT NULL,
@@ -265,12 +316,19 @@ function sgd_install_projects_database() {
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY  (id),
-        KEY team_idx (team_id)
+        KEY team_idx (team_id),
+        KEY manager_idx (manager_id)
     ) $charset_collate;";
     dbDelta( $sql_projects );
 
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_projects'" ) != $table_projects ) {
         $wpdb->query( $sql_projects );
+    }
+
+    // Ensure manager_id column exists for existing installations
+    $has_mgr_col = $wpdb->get_results( "SHOW COLUMNS FROM `$table_projects` LIKE 'manager_id'" );
+    if ( empty( $has_mgr_col ) ) {
+        $wpdb->query( "ALTER TABLE `$table_projects` ADD COLUMN `manager_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER `team_id`" );
     }
 
     // One-time realistic seed if projects table is empty
@@ -280,6 +338,37 @@ function sgd_install_projects_database() {
             sgd_seed_initial_projects();
         }
         update_option( 'sgd_projects_seeded_v1', 1 );
+    }
+
+    // One-time backfill: assign sample 'manager' user to existing projects lacking a manager_id and sync with sgd_quest_teams
+    if ( ! get_option( 'sgd_projects_manager_backfill_v1' ) ) {
+        $table_teams = $wpdb->prefix . 'sgd_quest_teams';
+        $mgr_u = get_user_by( 'login', 'manager' );
+        $default_mgr_id = $mgr_u ? (int) $mgr_u->ID : 0;
+        $projs = $wpdb->get_results( "SELECT id, team_id, manager_id FROM `$table_projects`" );
+        foreach ( (array) $projs as $pr ) {
+            $resolved_mgr = (int) ( $pr->manager_id ?? 0 );
+            if ( $resolved_mgr <= 0 && $default_mgr_id > 0 ) {
+                $resolved_mgr = $default_mgr_id;
+            } elseif ( $resolved_mgr <= 0 && ! empty( $pr->team_id ) ) {
+                $resolved_mgr = (int) $wpdb->get_var( $wpdb->prepare( "SELECT manager_id FROM `$table_teams` WHERE id = %d", (int) $pr->team_id ) );
+            }
+            if ( $resolved_mgr > 0 ) {
+                $wpdb->update( $table_projects, [ 'manager_id' => $resolved_mgr ], [ 'id' => (int) $pr->id ] );
+                if ( ! empty( $pr->team_id ) ) {
+                    $cur_mstr = (string) $wpdb->get_var( $wpdb->prepare( "SELECT member_ids FROM `$table_teams` WHERE id = %d", (int) $pr->team_id ) );
+                    $m_arr = array_filter( array_map( 'intval', explode( ',', $cur_mstr ) ) );
+                    if ( ! in_array( $resolved_mgr, $m_arr, true ) ) {
+                        $m_arr[] = $resolved_mgr;
+                    }
+                    $wpdb->update( $table_teams, [
+                        'manager_id' => $resolved_mgr,
+                        'member_ids' => implode( ',', array_unique( $m_arr ) ),
+                    ], [ 'id' => (int) $pr->team_id ] );
+                }
+            }
+        }
+        update_option( 'sgd_projects_manager_backfill_v1', 1 );
     }
 }
 
@@ -586,6 +675,7 @@ function sgd_compute_project_boss_stats( $team_id, $include_tasks = false ) {
  * Hydrate a project DB row with live boss HP, building stage, and metadata.
  */
 function sgd_hydrate_project( $project, $include_tasks = false ) {
+    global $wpdb;
     if ( ! $project ) {
         return null;
     }
@@ -600,7 +690,45 @@ function sgd_hydrate_project( $project, $include_tasks = false ) {
         'key' => 'iron_golem', 'name' => 'Golem Konstruksi', 'title' => 'Titan Baja', 'accent' => '#f59e0b',
     ];
     $creator = get_user_by( 'id', (int) $project->created_by );
-    $project->creator_name = $creator ? $creator->display_name : 'Pimpinan';
+    $project->creator_name = $creator ? $creator->display_name : 'Direktur';
+
+    // Load linked Kanban team metadata (assigned manager & project team members)
+    $team_row = ! empty( $project->team_id )
+        ? $wpdb->get_row( $wpdb->prepare( "SELECT manager_id, member_ids FROM `{$wpdb->prefix}sgd_quest_teams` WHERE id = %d", (int) $project->team_id ) )
+        : null;
+
+    $mgr_id = (int) ( $project->manager_id ?? 0 );
+    if ( $mgr_id <= 0 && $team_row && ! empty( $team_row->manager_id ) ) {
+        $mgr_id = (int) $team_row->manager_id;
+    }
+    $project->manager_id = $mgr_id;
+    $mgr_u = $mgr_id > 0 ? get_user_by( 'id', $mgr_id ) : null;
+    $project->manager_name   = $mgr_u ? $mgr_u->display_name : 'Belum Ditugaskan';
+    $project->manager_avatar = $mgr_u && function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $mgr_id ) : '💼';
+
+    $raw_team_mids = $team_row ? explode( ',', (string) ( $team_row->member_ids ?? '' ) ) : [];
+    $team_mids = array_values( array_unique( array_filter( array_map( 'intval', $raw_team_mids ) ) ) );
+    if ( $mgr_id > 0 && ! in_array( $mgr_id, $team_mids, true ) ) {
+        array_unshift( $team_mids, $mgr_id );
+    }
+    $project->team_member_ids = $team_mids;
+    $project->team_members    = [];
+    foreach ( $team_mids as $tmid ) {
+        $mu = get_user_by( 'id', $tmid );
+        if ( ! $mu ) {
+            continue;
+        }
+        $project->team_members[] = [
+            'id'           => $tmid,
+            'display_name' => $mu->display_name,
+            'user_login'   => $mu->user_login,
+            'avatar'       => function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $tmid ) : '⚔️',
+            'job_class'    => function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $tmid ) : 'Teknisi',
+            'role_tier'    => function_exists( 'sgd_get_user_role_tier' ) ? sgd_get_user_role_tier( $tmid ) : 'teknisi',
+            'is_manager'   => ( $mgr_id > 0 && $tmid === $mgr_id ),
+        ];
+    }
+
     return $project;
 }
 

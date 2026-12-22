@@ -13,7 +13,9 @@ $projects        = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( tru
 $boss_options    = function_exists( 'sgd_get_project_boss_options' ) ? sgd_get_project_boss_options() : [];
 $quest_ranks     = function_exists( 'sgd_get_quest_ranks' ) ? sgd_get_quest_ranks() : [];
 $hp_map          = function_exists( 'sgd_get_task_boss_hp_map' ) ? sgd_get_task_boss_hp_map() : [ 'F' => 100, 'E' => 200, 'D' => 350, 'C' => 550, 'B' => 800, 'A' => 1200, 'S' => 2000 ];
-$all_users       = get_users();
+$all_users       = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
+$manager_users   = function_exists( 'sgd_get_users_by_role_tier' ) ? sgd_get_users_by_role_tier( 'manager' ) : [];
+$director_users  = function_exists( 'sgd_get_users_by_role_tier' ) ? sgd_get_users_by_role_tier( 'direktur' ) : [];
 
 // Resolve selected project
 $requested_pid   = (int) ( $_GET['project_id'] ?? 0 );
@@ -81,6 +83,10 @@ foreach ( array_keys( $boss_options ) as $bk ) {
 
 $map_projects_json = [];
 foreach ( $projects as $p ) {
+    $p_can_manage = function_exists( 'sgd_user_can_manage_project_team' )
+        ? sgd_user_can_manage_project_team( $p, $current_user_id )
+        : $can_manage_proj;
+
     $p_tasks_payload = [];
     foreach ( (array) ( $p->tasks ?? [] ) as $tk ) {
         $tk_rank = function_exists( 'sgd_normalize_quest_rank' ) ? sgd_normalize_quest_rank( $tk->quest_level ?? 'F' ) : 'F';
@@ -102,15 +108,27 @@ foreach ( $projects as $p ) {
             'is_done'    => $is_done,
             'is_sub'     => $is_sub,
             'is_hit'     => $is_hit,
-            'can_attack' => ! $is_hit && ( $is_asgn || $can_create_task ),
+            'can_attack' => ! $is_hit && ( $is_asgn || $p_can_manage ),
+            'can_approve'=> $is_sub && $p_can_manage,
+            'can_delete' => $p_can_manage,
             'members'    => $m_names,
             'reward_xp'  => (int) ( $tk->reward_xp ?: 200 ),
         ];
     }
 
+    $p_team_names = [];
+    foreach ( (array) ( $p->team_members ?? [] ) as $tm_p ) {
+        $p_team_names[] = $tm_p['display_name'] . ( ! empty( $tm_p['is_manager'] ) ? ' (Manager)' : '' );
+    }
+
     $map_projects_json[] = [
         'id'              => (int) $p->id,
         'team_id'         => (int) $p->team_id,
+        'manager_id'      => (int) ( $p->manager_id ?? 0 ),
+        'manager_name'    => (string) ( $p->manager_name ?? 'Belum Ditugaskan' ),
+        'is_my_managed'   => ( (int) ( $p->manager_id ?? 0 ) === $current_user_id ),
+        'can_manage_this' => $p_can_manage,
+        'team_names'      => $p_team_names,
         'name'            => (string) $p->name,
         'address'         => (string) $p->address,
         'description'     => (string) ( $p->description ?? '' ),
@@ -365,6 +383,12 @@ $city_refs = [
         $sp = $selected_proj;
         $sp_stage = (int) $sp->building_stage;
         $sp_tasks = (array) ( $sp->tasks ?? [] );
+        $sp_can_manage = function_exists( 'sgd_user_can_manage_project_team' )
+            ? sgd_user_can_manage_project_team( $sp, $current_user_id )
+            : $can_manage_proj;
+        $sp_is_assigned_mgr = ( (int) ( $sp->manager_id ?? 0 ) === $current_user_id );
+        $sp_team_members    = (array) ( $sp->team_members ?? [] );
+        $sp_team_member_ids = (array) ( $sp->team_member_ids ?? [] );
     ?>
         <section class="sgd-pm-detail-grid" id="sgd-pm-detail-section">
 
@@ -405,6 +429,81 @@ $city_refs = [
                 <?php if ( ! empty( $sp->description ) ): ?>
                     <p class="sgd-pm-project-desc"><?php echo esc_html( $sp->description ); ?></p>
                 <?php endif; ?>
+
+                <!-- ASSIGNED MANAGER & TEAM MEMBER MANAGEMENT PANEL -->
+                <div class="sgd-pm-team-panel">
+                    <div class="sgd-pm-team-mgr-row">
+                        <div class="sgd-pm-team-mgr-info">
+                            <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $sp->manager_avatar ?? '💼', 28 ) : '💼'; ?></span>
+                            <div>
+                                <div class="sgd-pm-team-mgr-kicker">💼 MANAGER PROYEK</div>
+                                <strong class="sgd-pm-team-mgr-name">
+                                    <?php echo esc_html( $sp->manager_name ?? 'Belum Ditugaskan' ); ?>
+                                    <?php if ( $sp_is_assigned_mgr ): ?>
+                                        <span class="sgd-pill sgd-pill-forest" style="margin-left:4px;">Anda</span>
+                                    <?php endif; ?>
+                                </strong>
+                            </div>
+                        </div>
+                        <?php if ( $can_manage_proj ): ?>
+                            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue sgd-pm-open-project-modal" data-project-id="<?php echo (int) $sp->id; ?>" data-modal-tab="edit" title="Ubah Manager Proyek (Khusus Direktur)">
+                                👑 Ganti Manager
+                            </button>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="sgd-pm-team-members-head">
+                        <span>👥 Anggota Tim Proyek (<?php echo count( $sp_team_members ); ?>)</span>
+                        <?php if ( ! $sp_can_manage && $role_tier === 'manager' ): ?>
+                            <span style="font-size:10.5px; color:#b45309; font-weight:700;">🔒 Dikelola Manager Lain</span>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="sgd-pm-team-chips">
+                        <?php foreach ( $sp_team_members as $tm ): ?>
+                            <span class="sgd-pm-team-chip <?php echo ! empty( $tm['is_manager'] ) ? 'is-mgr' : ''; ?>">
+                                <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $tm['avatar'], 20 ) : $tm['avatar']; ?></span>
+                                <span><?php echo esc_html( $tm['display_name'] ); ?></span>
+                                <?php if ( ! empty( $tm['is_manager'] ) ): ?>
+                                    <small class="sgd-pm-chip-role">MGR</small>
+                                <?php elseif ( $sp_can_manage ): ?>
+                                    <form method="post" style="display:inline;" onsubmit="return confirm('Hapus <?php echo esc_js( $tm['display_name'] ); ?> dari tim proyek ini?');">
+                                        <input type="hidden" name="sgd_action" value="sgd_remove_project_member">
+                                        <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                        <input type="hidden" name="member_id" value="<?php echo (int) $tm['id']; ?>">
+                                        <input type="hidden" name="redirect_to" value="project-manager">
+                                        <button type="submit" class="sgd-pm-chip-remove" title="Hapus anggota dari proyek">✕</button>
+                                    </form>
+                                <?php endif; ?>
+                            </span>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <?php if ( $sp_can_manage ):
+                        $available_to_add = array_filter( $all_users, function( $u ) use ( $sp_team_member_ids ) {
+                            return ! in_array( (int) $u->ID, $sp_team_member_ids, true );
+                        } );
+                    ?>
+                        <?php if ( ! empty( $available_to_add ) ): ?>
+                            <form method="post" class="sgd-pm-add-member-form">
+                                <input type="hidden" name="sgd_action" value="sgd_add_project_member">
+                                <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                <input type="hidden" name="redirect_to" value="project-manager">
+                                <select name="member_id" class="sgd-form-select" required style="flex:1; font-size:11.5px; padding:5px 8px;">
+                                    <option value="">+ Pilih anggota untuk ditambahkan ke proyek...</option>
+                                    <?php foreach ( $available_to_add as $au ):
+                                        $au_tier = function_exists( 'sgd_get_user_role_tier' ) ? ucfirst( sgd_get_user_role_tier( $au->ID ) ) : 'Teknisi';
+                                    ?>
+                                        <option value="<?php echo (int) $au->ID; ?>">
+                                            <?php echo esc_html( $au->display_name . ' [' . $au_tier . ']' ); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">+ Tambah</button>
+                            </form>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
 
                 <!-- 16-BIT CHRONO TRIGGER BOSS STAGE + RTS BUILDING SIDE-BY-SIDE -->
                 <div class="sgd-pm-arena-showcase" style="--boss-accent: <?php echo esc_attr( $sp->boss_meta['accent'] ?? '#f59e0b' ); ?>;">
@@ -497,10 +596,14 @@ $city_refs = [
                             Setiap tugas baru menambah HP Boss sesuai Rank. Saat teknisi menyelesaikan tugas, seluruh anggota tugas akan mengepung Boss &amp; pelaksana menebas Boss!
                         </p>
                     </div>
-                    <?php if ( $can_create_task ): ?>
+                    <?php if ( $sp_can_manage ): ?>
                         <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="sgd-pm-toggle-add-task">
                             ➕ Tambah Tugas (+HP Boss)
                         </button>
+                    <?php elseif ( $role_tier === 'manager' ): ?>
+                        <span class="sgd-pill sgd-pill-amber" title="Anda bukan Manager yang ditugaskan untuk proyek ini">
+                            🔒 Dikelola Manager: <?php echo esc_html( $sp->manager_name ?? 'Lainnya' ); ?>
+                        </span>
                     <?php endif; ?>
                 </div>
 
@@ -516,8 +619,8 @@ $city_refs = [
                     <?php endforeach; ?>
                 </div>
 
-                <!-- INLINE ADD TASK FORM (MANAGER & DIREKTUR) -->
-                <?php if ( $can_create_task ): ?>
+                <!-- INLINE ADD TASK FORM (ASSIGNED MANAGER OF THIS PROJECT & DIREKTUR) -->
+                <?php if ( $sp_can_manage ): ?>
                     <div class="sgd-pm-add-task-panel" id="sgd-pm-add-task-panel" style="<?php echo empty( $sp_tasks ) ? '' : 'display:none;'; ?>">
                         <form method="post" class="sgd-pm-add-task-form">
                             <input type="hidden" name="sgd_action" value="sgd_create_quest_task">
@@ -546,19 +649,27 @@ $city_refs = [
                             </div>
 
                             <div class="sgd-form-group" style="margin-bottom:10px;">
-                                <label class="sgd-form-label">👥 Anggota Tugas (Semua avatar anggota akan mengepung Boss saat tugas selesai!)</label>
+                                <label class="sgd-form-label">👥 Anggota Tugas dari Tim Proyek Ini (Semua avatar anggota akan mengepung Boss!)</label>
                                 <div class="sgd-pm-member-picker">
-                                    <?php foreach ( $all_users as $u ):
-                                        $u_job = function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $u->ID ) : 'Teknisi';
-                                        $u_av  = function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $u->ID ) : '⚔️';
-                                        $default_checked = in_array( $u->user_login, [ 'teknisi', 'employee' ], true );
+                                    <?php
+                                    $picker_pool = ! empty( $sp_team_members ) ? $sp_team_members : array_map( function( $u ) {
+                                        return [
+                                            'id'           => (int) $u->ID,
+                                            'display_name' => $u->display_name,
+                                            'user_login'   => $u->user_login,
+                                            'avatar'       => function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $u->ID ) : '⚔️',
+                                            'job_class'    => function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $u->ID ) : 'Teknisi',
+                                        ];
+                                    }, $all_users );
+                                    foreach ( $picker_pool as $u_p ):
+                                        $default_checked = in_array( $u_p['user_login'] ?? '', [ 'teknisi', 'employee' ], true );
                                     ?>
                                         <label class="sgd-pm-member-chip-opt <?php echo $default_checked ? 'is-checked' : ''; ?>">
-                                            <input type="checkbox" name="assigned_user_ids[]" value="<?php echo (int) $u->ID; ?>" <?php checked( $default_checked ); ?>>
-                                            <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $u_av, 24 ) : $u_av; ?></span>
+                                            <input type="checkbox" name="assigned_user_ids[]" value="<?php echo (int) $u_p['id']; ?>" <?php checked( $default_checked ); ?>>
+                                            <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $u_p['avatar'], 24 ) : $u_p['avatar']; ?></span>
                                             <span>
-                                                <strong><?php echo esc_html( $u->display_name ); ?></strong>
-                                                <small><?php echo esc_html( $u_job ); ?></small>
+                                                <strong><?php echo esc_html( $u_p['display_name'] ); ?></strong>
+                                                <small><?php echo esc_html( $u_p['job_class'] ); ?></small>
                                             </span>
                                         </label>
                                     <?php endforeach; ?>
@@ -608,7 +719,7 @@ $city_refs = [
                             $is_sub      = ( $tk->column_name === 'Submitted' );
                             $is_hit      = ( $is_done || $is_sub );
                             $is_assigned = in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true );
-                            $can_attack  = ! $is_hit && ( $is_assigned || $can_create_task );
+                            $can_attack  = ! $is_hit && ( $is_assigned || $sp_can_manage );
                         ?>
                             <div class="sgd-pm-task-item <?php echo $is_hit ? 'is-completed' : 'is-active'; ?> <?php echo $is_assigned && ! $is_hit ? 'is-mine' : ''; ?>">
                                 <div class="sgd-pm-task-top">
@@ -667,14 +778,22 @@ $city_refs = [
                                                     data-boss-name="<?php echo esc_attr( $sp->name ); ?>">
                                                 ⚔️ Selesaikan &amp; Tebas Boss (-<?php echo number_format( $tk_hp ); ?> HP)
                                             </button>
-                                        <?php elseif ( $is_sub && $can_create_task ): ?>
+                                        <?php elseif ( $is_sub && $sp_can_manage ): ?>
                                             <form method="post" style="display:inline;">
                                                 <input type="hidden" name="sgd_action" value="sgd_verify_quest_work">
                                                 <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
                                                 <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
                                                 <input type="hidden" name="verify_mode" value="verify_and_close">
                                                 <input type="hidden" name="redirect_to" value="project-manager">
-                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi Selesai</button>
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Setujui (Approve)</button>
+                                            </form>
+                                            <form method="post" style="display:inline;" onsubmit="var n=prompt('Catatan revisi untuk teknisi:','Mohon perbaiki dan lengkapi bukti pekerjaan.'); if(!n){return false;} this.querySelector('[name=revision_notes]').value=n;">
+                                                <input type="hidden" name="sgd_action" value="sgd_request_quest_revision">
+                                                <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
+                                                <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                                <input type="hidden" name="revision_notes" value="">
+                                                <input type="hidden" name="redirect_to" value="project-manager">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue" title="Kembalikan untuk revisi">↩️ Revisi</button>
                                             </form>
                                         <?php endif; ?>
 
@@ -687,6 +806,16 @@ $city_refs = [
                                                 🎬 Preview Slash
                                             </button>
                                         </form>
+
+                                        <?php if ( $sp_can_manage ): ?>
+                                            <form method="post" style="display:inline;" onsubmit="return confirm('Hapus tugas \'<?php echo esc_js( $tk->title ); ?>\' dari proyek ini?');">
+                                                <input type="hidden" name="sgd_action" value="sgd_delete_quest_task">
+                                                <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
+                                                <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                                <input type="hidden" name="redirect_to" value="project-manager">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red" title="Hapus tugas proyek">🗑️</button>
+                                            </form>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                             </div>
@@ -741,6 +870,12 @@ $city_refs = [
                             </div>
                             <div class="sgd-pm-roster-name"><?php echo esc_html( $p->name ); ?></div>
                             <div class="sgd-pm-roster-addr"><?php echo esc_html( wp_trim_words( $p->address, 8 ) ); ?></div>
+                            <div class="sgd-pm-roster-mgr">
+                                💼 Manager: <strong><?php echo esc_html( $p->manager_name ?? 'Belum Ditugaskan' ); ?></strong>
+                                <?php if ( (int) ( $p->manager_id ?? 0 ) === $current_user_id ): ?>
+                                    <span class="sgd-pm-mine-mgr-tag">★ Proyek Anda</span>
+                                <?php endif; ?>
+                            </div>
                             <div class="sgd-pm-mini-hp-track">
                                 <div class="sgd-pm-mini-hp-fill" style="width:<?php echo (int) $p->hp_percent; ?>%;"></div>
                             </div>
@@ -786,6 +921,21 @@ $city_refs = [
                     <div class="sgd-form-group">
                         <label class="sgd-form-label">Nama Proyek *</label>
                         <input type="text" name="project_name" class="sgd-form-input" placeholder="Contoh: Gedung Perkantoran Sinar Graha Semarang" required maxlength="255">
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">💼 Tugaskan Manager Proyek (Khusus Direktur) *</label>
+                        <select name="manager_id" class="sgd-form-select">
+                            <option value="0">— Belum Ditugaskan —</option>
+                            <?php foreach ( $manager_users as $mu ): ?>
+                                <option value="<?php echo (int) $mu->ID; ?>" <?php selected( $mu->user_login, 'manager' ); ?>>
+                                    💼 <?php echo esc_html( $mu->display_name . ' (@' . $mu->user_login . ')' ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <small style="color:var(--sgd-text-muted); font-size:11px; display:block; margin-top:4px;">
+                            ℹ️ Manager yang ditugaskan berhak menambah/menghapus anggota tim, mengakses papan Kanban proyek, menambah/menghapus tugas, dan menyetujui (approve) tugas proyek ini.
+                        </small>
                     </div>
 
                     <div class="sgd-form-group">
@@ -881,6 +1031,7 @@ $city_refs = [
                 <div class="sgd-pm-dmodal-info">
                     <div class="sgd-pm-dmodal-addr" id="sgd-pm-dmodal-address">Alamat proyek</div>
                     <div class="sgd-pm-dmodal-coords" id="sgd-pm-dmodal-coords"></div>
+                    <div class="sgd-pm-dmodal-mgr-line" id="sgd-pm-dmodal-mgr-line"></div>
                     <p class="sgd-pm-dmodal-desc" id="sgd-pm-dmodal-desc"></p>
 
                     <div class="sgd-pm-dmodal-hp-wrap">
@@ -929,6 +1080,18 @@ $city_refs = [
                     <div class="sgd-form-group">
                         <label class="sgd-form-label">Nama Proyek *</label>
                         <input type="text" name="project_name" id="sgd-pm-edit-name" class="sgd-form-input" required maxlength="255">
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">💼 Manager Proyek Ditugaskan (Khusus Direktur)</label>
+                        <select name="manager_id" id="sgd-pm-edit-manager" class="sgd-form-select">
+                            <option value="0">— Belum Ditugaskan —</option>
+                            <?php foreach ( $manager_users as $mu ): ?>
+                                <option value="<?php echo (int) $mu->ID; ?>">
+                                    💼 <?php echo esc_html( $mu->display_name . ' (@' . $mu->user_login . ')' ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
 
                     <div class="sgd-form-group">

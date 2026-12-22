@@ -3699,6 +3699,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const stageLblEl = document.getElementById('sgd-pm-dmodal-stage-lbl');
             const addrEl = document.getElementById('sgd-pm-dmodal-address');
             const coordsEl = document.getElementById('sgd-pm-dmodal-coords');
+            const mgrLineEl = document.getElementById('sgd-pm-dmodal-mgr-line');
             const descEl = document.getElementById('sgd-pm-dmodal-desc');
             const hpTextEl = document.getElementById('sgd-pm-dmodal-hp-text');
             const hpFillEl = document.getElementById('sgd-pm-dmodal-hp-fill');
@@ -3712,7 +3713,11 @@ document.addEventListener('DOMContentLoaded', function() {
             if (bossNameEl) bossNameEl.textContent = p.boss_name || 'Boss Proyek';
             if (stageLblEl) stageLblEl.textContent = p.stage_short + ' (' + p.progress + '%)';
             if (addrEl) addrEl.textContent = '🗺️ ' + p.address;
-            if (coordsEl) coordsEl.textContent = 'Koordinat: ' + Number(p.lat).toFixed(4) + ', ' + Number(p.lng).toFixed(4) + ' • Dibuat oleh ' + (p.creator_name || 'Pimpinan');
+            if (coordsEl) coordsEl.textContent = 'Koordinat: ' + Number(p.lat).toFixed(4) + ', ' + Number(p.lng).toFixed(4) + ' • Dibuat oleh ' + (p.creator_name || 'Direktur');
+            if (mgrLineEl) {
+                const teamStr = (p.team_names && p.team_names.length) ? (' • 👥 ' + p.team_names.length + ' Anggota') : '';
+                mgrLineEl.innerHTML = '💼 Manager Proyek: <strong>' + escapeHtml(p.manager_name || 'Belum Ditugaskan') + '</strong>' + (p.is_my_managed ? ' <span class="sgd-pm-mine-mgr-tag">★ Proyek Anda</span>' : '') + escapeHtml(teamStr);
+            }
             if (descEl) {
                 descEl.textContent = p.description || 'Belum ada deskripsi proyek.';
                 descEl.style.opacity = p.description ? '1' : '0.7';
@@ -3742,6 +3747,16 @@ document.addEventListener('DOMContentLoaded', function() {
                         const atkBtn = tk.can_attack
                             ? '<button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold sgd-pm-dmodal-atk-btn" data-task-id="' + tk.id + '" data-project-id="' + p.id + '" data-boss-name="' + escapeHtml(p.name) + '" data-task-title="' + escapeHtml(tk.title) + '" data-boss-dmg="' + tk.boss_hp + '">⚔️ Tebas Boss</button>'
                             : '';
+                        const approveForm = tk.can_approve
+                            ? '<form method="post" style="display:inline;">' +
+                                '<input type="hidden" name="sgd_action" value="sgd_verify_quest_work">' +
+                                '<input type="hidden" name="task_id" value="' + tk.id + '">' +
+                                '<input type="hidden" name="project_id" value="' + p.id + '">' +
+                                '<input type="hidden" name="verify_mode" value="verify_and_close">' +
+                                '<input type="hidden" name="redirect_to" value="project-manager">' +
+                                '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Setujui</button>' +
+                              '</form>'
+                            : '';
                         const previewForm =
                             '<form method="post" style="display:inline;">' +
                                 '<input type="hidden" name="sgd_action" value="sgd_preview_boss_raid">' +
@@ -3749,6 +3764,15 @@ document.addEventListener('DOMContentLoaded', function() {
                                 '<input type="hidden" name="project_id" value="' + p.id + '">' +
                                 '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue">🎬 Preview</button>' +
                             '</form>';
+                        const deleteForm = tk.can_delete
+                            ? '<form method="post" style="display:inline;" onsubmit="return confirm(\'Hapus tugas ini dari proyek?\');">' +
+                                '<input type="hidden" name="sgd_action" value="sgd_delete_quest_task">' +
+                                '<input type="hidden" name="task_id" value="' + tk.id + '">' +
+                                '<input type="hidden" name="project_id" value="' + p.id + '">' +
+                                '<input type="hidden" name="redirect_to" value="project-manager">' +
+                                '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red" title="Hapus tugas">🗑️</button>' +
+                              '</form>'
+                            : '';
                         return '<div class="sgd-pm-dmodal-task-row ' + (tk.is_hit ? 'is-hit' : '') + '">' +
                             '<div class="sgd-pm-dmodal-task-main">' +
                                 '<div class="sgd-pm-dmodal-task-meta">' +
@@ -3759,7 +3783,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 '<div class="sgd-pm-dmodal-task-title">' + escapeHtml(tk.title) + '</div>' +
                                 '<div class="sgd-pm-dmodal-task-members">' + membersTxt + '</div>' +
                             '</div>' +
-                            '<div class="sgd-pm-dmodal-task-btns">' + atkBtn + previewForm + '</div>' +
+                            '<div class="sgd-pm-dmodal-task-btns">' + atkBtn + approveForm + previewForm + deleteForm + '</div>' +
                         '</div>';
                     }).join('');
 
@@ -3780,6 +3804,7 @@ document.addEventListener('DOMContentLoaded', function() {
             // Populate Edit Tab fields for THIS project
             const editId = document.getElementById('sgd-pm-edit-id');
             const editName = document.getElementById('sgd-pm-edit-name');
+            const editMgr = document.getElementById('sgd-pm-edit-manager');
             const editAddr = document.getElementById('sgd-pm-edit-address');
             const editLat = document.getElementById('sgd-pm-edit-lat');
             const editLng = document.getElementById('sgd-pm-edit-lng');
@@ -3789,6 +3814,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (editId) editId.value = String(p.id);
             if (editName) editName.value = p.name || '';
+            if (editMgr) editMgr.value = String(p.manager_id || 0);
             if (editAddr) {
                 editAddr.value = p.address || '';
                 editAddr.setAttribute('data-orig-address', p.address || '');

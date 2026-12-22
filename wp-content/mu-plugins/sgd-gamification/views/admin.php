@@ -398,12 +398,14 @@ foreach ( $emp_unlocked_raw as $eu ) {
                                 <form method="post" style="display:inline-flex; gap:6px; align-items:center;">
                                     <input type="hidden" name="sgd_action" value="sgd_admin_change_job_class">
                                     <input type="hidden" name="target_user_id" value="<?php echo $u->ID; ?>">
-                                    <select name="new_job_class_select" class="sgd-form-select" style="font-size:11px; padding:4px 6px; width:130px;">
+                                    <select name="new_job_class_select" class="sgd-form-select" style="font-size:11px; padding:4px 6px; width:140px;">
+                                        <option value="Teknisi" <?php selected( $u_class, 'Teknisi' ); ?>>🔧 Teknisi</option>
+                                        <option value="Manager" <?php selected( $u_class, 'Manager' ); ?>>💼 Manager</option>
+                                        <option value="Direktur" <?php selected( $u_class, 'Direktur' ); ?>>👑 Direktur</option>
                                         <option value="Staff" <?php selected( $u_class, 'Staff' ); ?>>Staff</option>
                                         <option value="Senior Staff" <?php selected( $u_class, 'Senior Staff' ); ?>>Senior Staff</option>
                                         <option value="Team Lead" <?php selected( $u_class, 'Team Lead' ); ?>>Team Lead</option>
                                         <option value="Assistant Manager" <?php selected( $u_class, 'Assistant Manager' ); ?>>Assistant Manager</option>
-                                        <option value="Manager" <?php selected( $u_class, 'Manager' ); ?>>Manager</option>
                                         <option value="Director" <?php selected( $u_class, 'Director' ); ?>>Director</option>
                                     </select>
                                     <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="font-size:8px; padding:4px 8px;">Update</button>

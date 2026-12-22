@@ -16135,3 +16135,140 @@ body.sgd-theme-sgd .sgd-preset-pill:hover {
   background: rgba(250, 204, 21, 0.2);
   color: #fde047;
 }
+
+/* PROJECT ASSIGNED MANAGER & TEAM MEMBER MANAGEMENT PANEL */
+.sgd-pm-team-panel {
+  background: var(--sgd-ivory, #f8f7f2);
+  border: 1.5px solid var(--sgd-border-strong, rgba(31, 78, 61, 0.22));
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.sgd-pm-team-mgr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.4);
+}
+
+.sgd-pm-team-mgr-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sgd-pm-team-mgr-kicker {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--sgd-text-muted, #64748b);
+}
+
+.sgd-pm-team-mgr-name {
+  font-size: 13px;
+  color: var(--sgd-charcoal, #1e293b);
+}
+
+.sgd-pm-team-members-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--sgd-charcoal, #334155);
+  margin-bottom: 7px;
+}
+
+.sgd-pm-team-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sgd-pm-team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 999px;
+  background: var(--sgd-surface, #ffffff);
+  border: 1px solid var(--sgd-border-strong, #cbd5e1);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sgd-charcoal, #1e293b);
+}
+
+.sgd-pm-team-chip.is-mgr {
+  border-color: #d97706;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.sgd-pm-chip-role {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #d97706;
+  color: #ffffff;
+}
+
+.sgd-pm-chip-remove {
+  appearance: none;
+  border: none;
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-left: 2px;
+}
+
+.sgd-pm-chip-remove:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.sgd-pm-add-member-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.sgd-pm-roster-mgr {
+  font-size: 11px;
+  color: var(--sgd-charcoal, #334155);
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sgd-pm-mine-mgr-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.16);
+  color: #15803d;
+  border: 1px solid rgba(22, 163, 74, 0.35);
+}
+
+.sgd-pm-dmodal-mgr-line {
+  font-size: 12px;
+  color: #fde68a;
+  margin-top: 5px;
+}

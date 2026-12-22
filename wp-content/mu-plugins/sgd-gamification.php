@@ -2726,20 +2726,37 @@ function sgd_user_can_manage_quest( $team = null, $user_id = 0 ) {
     if ( ! $user_id ) {
         return false;
     }
-    if ( user_can( $user_id, 'administrator' ) ) {
+    // Direktur and Administrator have full access across all projects & boards
+    if ( user_can( $user_id, 'administrator' ) || ( function_exists( 'sgd_user_can_create_project' ) && sgd_user_can_create_project( $user_id ) ) ) {
         return true;
     }
-    if ( function_exists( 'sgd_user_can_create_task' ) && sgd_user_can_create_task( $user_id ) ) {
-        return true;
-    }
+
+    // Project/Team-scoped check: a Manager can ONLY manage/add/remove/approve tasks on projects/teams assigned to THEM
     if ( $team ) {
-        $mgr_id = is_object( $team ) ? (int) $team->manager_id : (int) ( $team['manager_id'] ?? 0 );
-        if ( $mgr_id === (int) $user_id ) {
-            return true;
+        $team_id = is_object( $team ) ? (int) ( $team->id ?? 0 ) : (int) ( $team['id'] ?? 0 );
+        $mgr_id  = is_object( $team ) ? (int) ( $team->manager_id ?? 0 ) : (int) ( $team['manager_id'] ?? 0 );
+        $t_type  = is_object( $team ) ? (string) ( $team->type ?? '' ) : (string) ( $team['type'] ?? '' );
+
+        // Also check linked wp_sgd_projects.manager_id if this team is a Project
+        if ( $team_id > 0 && function_exists( 'sgd_get_project_by_team_id' ) ) {
+            $linked_proj = sgd_get_project_by_team_id( $team_id, false );
+            if ( $linked_proj ) {
+                $proj_mgr_id = (int) ( $linked_proj->manager_id ?? 0 );
+                return $proj_mgr_id > 0 && $proj_mgr_id === (int) $user_id;
+            }
+        }
+
+        if ( $mgr_id > 0 ) {
+            return $mgr_id === (int) $user_id;
+        }
+        // Unassigned project team requires Director assignment first
+        if ( $t_type === 'proyek' ) {
+            return false;
         }
     }
-    $job_class = strtolower( trim( (string) get_user_meta( $user_id, 'sgd_job_class', true ) ) );
-    if ( in_array( $job_class, [ 'direktur', 'manager', 'koordinator', 'coordinator', 'supervisor', 'assistant manager', 'team lead', 'senior manager', 'director', 'administrator' ], true ) ) {
+
+    // Generic (non-project-specific) check for general non-project boards
+    if ( function_exists( 'sgd_user_can_create_task' ) && sgd_user_can_create_task( $user_id ) ) {
         return true;
     }
     return false;
@@ -4361,11 +4378,22 @@ function sgd_handle_form_actions() {
             if ( $target_user_id && ! empty( $new_class ) ) {
                 $old_class = sgd_get_user_job_class( $target_user_id );
                 sgd_set_user_job_class( $target_user_id, $new_class );
+                // Keep WordPress user role in sync so multiple Directors, Managers, and Technicians work natively
+                $target_user = get_userdata( $target_user_id );
+                if ( $target_user && ! in_array( 'administrator', (array) $target_user->roles, true ) ) {
+                    $lc = strtolower( trim( $new_class ) );
+                    if ( in_array( $lc, [ 'direktur', 'director', 'pimpinan' ], true ) && get_role( 'direktur' ) ) {
+                        $target_user->set_role( 'direktur' );
+                    } elseif ( in_array( $lc, [ 'manager', 'koordinator', 'coordinator', 'supervisor', 'team lead', 'assistant manager', 'senior manager' ], true ) && get_role( 'manager' ) ) {
+                        $target_user->set_role( 'manager' );
+                    } elseif ( in_array( $lc, [ 'teknisi', 'staff', 'senior staff' ], true ) && get_role( 'teknisi' ) ) {
+                        $target_user->set_role( 'teknisi' );
+                    }
+                }
                 update_user_meta( $target_user_id, 'sgd_promotion_status', 'promoted' );
                 update_user_meta( $target_user_id, 'sgd_promoted_at', current_time( 'mysql' ) );
                 update_user_meta( $target_user_id, 'sgd_pending_promotion_notice', $new_class );
 
-                $target_user = get_userdata( $target_user_id );
                 $target_name = $target_user ? $target_user->display_name : 'Employee';
                 sgd_set_flash( 'celebration', "👑 PROMOTION COMPLETE! {$target_name} is now promoted from {$old_class} to {$new_class}! 🎖️" );
             }
@@ -5117,19 +5145,19 @@ function sgd_handle_form_actions() {
                 exit;
             }
 
-            // Only Manager, Direktur, and Administrator can create new tasks
-            $can_create = function_exists( 'sgd_user_can_create_task' )
-                ? sgd_user_can_create_task( $current_user_id )
-                : ( current_user_can( 'administrator' ) || sgd_user_can_manage_quest( $team, $current_user_id ) );
+            // Project-scoped check: Only the assigned Manager of this project/team OR Direktur/Administrator can create new tasks
+            $can_create = sgd_user_can_manage_quest( $team, $current_user_id );
 
             if ( ! $can_create ) {
                 if ( ! empty( $_POST['is_ajax'] ) ) {
-                    wp_send_json_error( [ 'message' => '⛔ Hanya Manager atau Direktur yang dapat membuat tugas baru.' ] );
+                    wp_send_json_error( [ 'message' => '⛔ Hanya Manager yang ditugaskan pada proyek ini atau Direktur yang dapat membuat tugas baru.' ] );
                 }
-                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Manager atau Direktur yang dapat membuat tugas baru.' );
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Manager yang ditugaskan pada proyek ini atau Direktur yang dapat membuat tugas baru.' );
                 $redirect_err = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
                 if ( $redirect_err === 'project-manager' ) {
-                    wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                    $err_args = [ 'sgd_page' => 'project-manager' ];
+                    if ( ! empty( $_POST['project_id'] ) ) $err_args['project_id'] = (int) $_POST['project_id'];
+                    wp_safe_redirect( add_query_arg( $err_args, home_url( '/' ) ) );
                 } else {
                     wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $team_id ], home_url( '/' ) ) );
                 }
@@ -5720,8 +5748,15 @@ function sgd_handle_form_actions() {
 
             $team = sgd_get_quest_team( $task->team_id );
             if ( ! sgd_user_can_manage_quest( $team, $current_user_id ) ) {
-                sgd_set_flash( 'error', '⛔ Hanya Manager Tim atau Administrator yang dapat menghapus tugas.' );
-                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id ], home_url( '/' ) ) );
+                sgd_set_flash( 'error', '⛔ Hanya Manager yang ditugaskan pada proyek ini atau Direktur yang dapat menghapus tugas.' );
+                $redirect_err = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+                if ( $redirect_err === 'project-manager' ) {
+                    $err_args = [ 'sgd_page' => 'project-manager' ];
+                    if ( ! empty( $_POST['project_id'] ) ) $err_args['project_id'] = (int) $_POST['project_id'];
+                    wp_safe_redirect( add_query_arg( $err_args, home_url( '/' ) ) );
+                } else {
+                    wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id ], home_url( '/' ) ) );
+                }
                 exit;
             }
 
@@ -5738,7 +5773,14 @@ function sgd_handle_form_actions() {
             }
 
             sgd_set_flash( 'celebration', "🗑️ Tugas '{$task->title}' berhasil dihapus." );
-            wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id ], home_url( '/' ) ) );
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+            if ( $redirect_to === 'project-manager' ) {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                if ( ! empty( $_POST['project_id'] ) ) $pm_args['project_id'] = (int) $_POST['project_id'];
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            } else {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id ], home_url( '/' ) ) );
+            }
             exit;
         }
 
@@ -6527,7 +6569,13 @@ function sgd_handle_form_actions() {
                 ] );
             }
             sgd_set_flash( 'success', $msg );
-            if ( $redirect_to === 'home' ) {
+            if ( $redirect_to === 'project-manager' ) {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                $proj_r = function_exists( 'sgd_get_project_by_team_id' ) ? sgd_get_project_by_team_id( (int) $task->team_id, false ) : null;
+                $req_pid = (int) ( $_POST['project_id'] ?? ( $proj_r ? $proj_r->id : 0 ) );
+                if ( $req_pid > 0 ) $pm_args['project_id'] = $req_pid;
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            } elseif ( $redirect_to === 'home' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
@@ -6594,7 +6642,13 @@ function sgd_handle_form_actions() {
                 ] );
             }
             sgd_set_flash( 'success', $msg );
-            if ( $redirect_to === 'home' ) {
+            if ( $redirect_to === 'project-manager' ) {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                $proj_r = function_exists( 'sgd_get_project_by_team_id' ) ? sgd_get_project_by_team_id( (int) $task->team_id, false ) : null;
+                $req_pid = (int) ( $_POST['project_id'] ?? ( $proj_r ? $proj_r->id : 0 ) );
+                if ( $req_pid > 0 ) $pm_args['project_id'] = $req_pid;
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            } elseif ( $redirect_to === 'home' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
@@ -6777,16 +6831,22 @@ function sgd_handle_form_actions() {
             $manual_lng = isset( $_POST['project_lng'] ) && $_POST['project_lng'] !== '' ? (float) $_POST['project_lng'] : null;
             $geo = sgd_geocode_project_address( $proj_addr, $manual_lat, $manual_lng );
 
-            // Create linked Kanban team (type='proyek') with all active users as accessible members
-            $all_u_ids = get_users( [ 'fields' => 'ID' ] );
-            $member_ids_str = implode( ',', array_unique( array_filter( array_map( 'intval', (array) $all_u_ids ) ) ) );
+            // Assigned Manager chosen by Director (0 = unassigned, or any Manager user ID)
+            $assigned_manager_id = (int) ( $_POST['manager_id'] ?? 0 );
+            if ( $assigned_manager_id > 0 && ! get_user_by( 'id', $assigned_manager_id ) ) {
+                $assigned_manager_id = 0;
+            }
+
+            // Initial team members: Director creator + Assigned Manager (Manager can add/remove team members anytime!)
+            $init_members = array_unique( array_filter( [ $current_user_id, $assigned_manager_id ] ) );
+            $member_ids_str = implode( ',', $init_members );
             $now = current_time( 'mysql' );
 
             $wpdb->insert( $wpdb->prefix . 'sgd_quest_teams', [
                 'name'        => $proj_name,
                 'type'        => 'proyek',
                 'description' => $proj_desc ?: "Lokasi: {$proj_addr}",
-                'manager_id'  => $current_user_id,
+                'manager_id'  => $assigned_manager_id,
                 'member_ids'  => $member_ids_str,
                 'created_by'  => $current_user_id,
                 'created_at'  => $now,
@@ -6796,6 +6856,7 @@ function sgd_handle_form_actions() {
 
             $wpdb->insert( $wpdb->prefix . 'sgd_projects', [
                 'team_id'      => $new_team_id,
+                'manager_id'   => $assigned_manager_id,
                 'name'         => $proj_name,
                 'address'      => $proj_addr,
                 'description'  => $proj_desc,
@@ -6809,12 +6870,20 @@ function sgd_handle_form_actions() {
             ] );
             $new_project_id = (int) $wpdb->insert_id;
 
-            sgd_set_flash( 'celebration', "🏗️ Proyek baru '{$proj_name}' berhasil dibuat di {$geo['region_label']}! Perancah konstruksi & Boss 16-Bit telah muncul di Peta Proyek." );
+            $mgr_note = '';
+            if ( $assigned_manager_id > 0 ) {
+                $mgr_obj = get_user_by( 'id', $assigned_manager_id );
+                if ( $mgr_obj ) {
+                    $mgr_note = " • Manager ditugaskan: {$mgr_obj->display_name}";
+                }
+            }
+
+            sgd_set_flash( 'celebration', "🏗️ Proyek baru '{$proj_name}' berhasil dibuat di {$geo['region_label']}{$mgr_note}!" );
             wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'project-manager', 'project_id' => $new_project_id ], home_url( '/' ) ) );
             exit;
         }
 
-        // 31. Update Project (Direktur & Administrator only)
+        // 31. Update Project & Assign Manager (Direktur & Administrator only)
         if ( $action === 'sgd_update_project' ) {
             if ( ! function_exists( 'sgd_user_can_manage_projects' ) || ! sgd_user_can_manage_projects( $current_user_id ) ) {
                 sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Direktur (atau Administrator) yang dapat mengubah proyek.' );
@@ -6838,6 +6907,11 @@ function sgd_handle_form_actions() {
                 $boss_style = $project->boss_style;
             }
 
+            $assigned_manager_id = isset( $_POST['manager_id'] ) ? (int) $_POST['manager_id'] : (int) ( $project->manager_id ?? 0 );
+            if ( $assigned_manager_id > 0 && ! get_user_by( 'id', $assigned_manager_id ) ) {
+                $assigned_manager_id = (int) ( $project->manager_id ?? 0 );
+            }
+
             $manual_lat = isset( $_POST['project_lat'] ) && $_POST['project_lat'] !== '' ? (float) $_POST['project_lat'] : null;
             $manual_lng = isset( $_POST['project_lng'] ) && $_POST['project_lng'] !== '' ? (float) $_POST['project_lng'] : null;
             if ( $manual_lat === null && $manual_lng === null && $proj_addr === $project->address ) {
@@ -6850,6 +6924,7 @@ function sgd_handle_form_actions() {
             $wpdb->update(
                 $wpdb->prefix . 'sgd_projects',
                 [
+                    'manager_id'   => $assigned_manager_id,
                     'name'         => $proj_name,
                     'address'      => $proj_addr,
                     'description'  => $proj_desc,
@@ -6862,18 +6937,25 @@ function sgd_handle_form_actions() {
                 [ 'id' => $project_id ]
             );
             if ( ! empty( $project->team_id ) ) {
+                $cur_mstr = (string) $wpdb->get_var( $wpdb->prepare( "SELECT member_ids FROM `{$wpdb->prefix}sgd_quest_teams` WHERE id = %d", (int) $project->team_id ) );
+                $m_arr = array_filter( array_map( 'intval', explode( ',', $cur_mstr ) ) );
+                if ( $assigned_manager_id > 0 && ! in_array( $assigned_manager_id, $m_arr, true ) ) {
+                    $m_arr[] = $assigned_manager_id;
+                }
                 $wpdb->update(
                     $wpdb->prefix . 'sgd_quest_teams',
                     [
                         'name'        => $proj_name,
                         'description' => $proj_desc ?: "Lokasi: {$proj_addr}",
+                        'manager_id'  => $assigned_manager_id,
+                        'member_ids'  => implode( ',', array_unique( $m_arr ) ),
                         'updated_at'  => $now,
                     ],
                     [ 'id' => (int) $project->team_id ]
                 );
             }
 
-            sgd_set_flash( 'celebration', "✅ Proyek '{$proj_name}' berhasil diperbarui!" );
+            sgd_set_flash( 'celebration', "✅ Proyek '{$proj_name}' & penugasan Manager berhasil diperbarui!" );
             wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'project-manager', 'project_id' => $project_id ], home_url( '/' ) ) );
             exit;
         }
@@ -6940,7 +7022,8 @@ function sgd_handle_form_actions() {
                 }
             }
 
-            $is_sup = sgd_is_supervisor_or_above( $current_user_id );
+            $team_for_finish = sgd_get_quest_team( (int) $task->team_id );
+            $is_sup = sgd_user_can_manage_quest( $team_for_finish, $current_user_id );
             $now = current_time( 'mysql' );
             if ( $is_sup ) {
                 $wpdb->update(
@@ -7013,6 +7096,102 @@ function sgd_handle_form_actions() {
                 $pm_args['project_id'] = $project_id;
             }
             wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            exit;
+        }
+
+        // 35. Add Team Member to Project (Assigned Manager of this Project OR Direktur/Admin)
+        if ( $action === 'sgd_add_project_member' ) {
+            $project_id  = (int) ( $_POST['project_id'] ?? 0 );
+            $team_id     = (int) ( $_POST['team_id'] ?? 0 );
+            $member_id   = (int) ( $_POST['member_id'] ?? 0 );
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'project-manager' );
+
+            $project = $project_id > 0 && function_exists( 'sgd_get_project' )
+                ? sgd_get_project( $project_id )
+                : ( $team_id > 0 && function_exists( 'sgd_get_project_by_team_id' ) ? sgd_get_project_by_team_id( $team_id ) : null );
+            $target_team_id = $project ? (int) $project->team_id : $team_id;
+            $team = $target_team_id > 0 ? sgd_get_quest_team( $target_team_id ) : null;
+
+            $allowed = $project
+                ? sgd_user_can_manage_project_team( $project, $current_user_id )
+                : ( $team && sgd_user_can_manage_quest( $team, $current_user_id ) );
+
+            if ( ! $allowed ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Manager yang ditugaskan pada proyek ini (atau Direktur) yang dapat menambah anggota tim.' );
+            } elseif ( $team && $member_id > 0 && get_user_by( 'id', $member_id ) ) {
+                $cur_ids = array_filter( array_map( 'intval', explode( ',', (string) ( $team->member_ids ?? '' ) ) ) );
+                if ( ! in_array( $member_id, $cur_ids, true ) ) {
+                    $cur_ids[] = $member_id;
+                    $wpdb->update(
+                        $wpdb->prefix . 'sgd_quest_teams',
+                        [
+                            'member_ids' => implode( ',', array_unique( $cur_ids ) ),
+                            'updated_at' => current_time( 'mysql' ),
+                        ],
+                        [ 'id' => (int) $team->id ]
+                    );
+                }
+                $u_added = get_user_by( 'id', $member_id );
+                sgd_set_flash( 'celebration', '👥 ' . ( $u_added ? $u_added->display_name : 'Anggota' ) . ' berhasil ditambahkan ke tim proyek!' );
+            }
+
+            if ( $redirect_to === 'quests' && $target_team_id > 0 ) {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $target_team_id ], home_url( '/' ) ) );
+            } else {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                if ( $project ) $pm_args['project_id'] = (int) $project->id;
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            }
+            exit;
+        }
+
+        // 36. Remove Team Member from Project (Assigned Manager of this Project OR Direktur/Admin)
+        if ( $action === 'sgd_remove_project_member' ) {
+            $project_id  = (int) ( $_POST['project_id'] ?? 0 );
+            $team_id     = (int) ( $_POST['team_id'] ?? 0 );
+            $member_id   = (int) ( $_POST['member_id'] ?? 0 );
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'project-manager' );
+
+            $project = $project_id > 0 && function_exists( 'sgd_get_project' )
+                ? sgd_get_project( $project_id )
+                : ( $team_id > 0 && function_exists( 'sgd_get_project_by_team_id' ) ? sgd_get_project_by_team_id( $team_id ) : null );
+            $target_team_id = $project ? (int) $project->team_id : $team_id;
+            $team = $target_team_id > 0 ? sgd_get_quest_team( $target_team_id ) : null;
+
+            $allowed = $project
+                ? sgd_user_can_manage_project_team( $project, $current_user_id )
+                : ( $team && sgd_user_can_manage_quest( $team, $current_user_id ) );
+
+            $assigned_mgr_id = $project ? (int) $project->manager_id : ( $team ? (int) $team->manager_id : 0 );
+
+            if ( ! $allowed ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Manager yang ditugaskan pada proyek ini (atau Direktur) yang dapat menghapus anggota tim.' );
+            } elseif ( $assigned_mgr_id > 0 && $member_id === $assigned_mgr_id ) {
+                sgd_set_flash( 'error', '⚠️ Manager proyek yang ditugaskan tidak dapat dihapus dari tim (hanya Direktur yang dapat mengganti Manager proyek).' );
+            } elseif ( $team && $member_id > 0 ) {
+                $cur_ids = array_filter( array_map( 'intval', explode( ',', (string) ( $team->member_ids ?? '' ) ) ) );
+                $next_ids = array_values( array_filter( $cur_ids, function( $id ) use ( $member_id ) {
+                    return (int) $id !== (int) $member_id;
+                } ) );
+                $wpdb->update(
+                    $wpdb->prefix . 'sgd_quest_teams',
+                    [
+                        'member_ids' => implode( ',', $next_ids ),
+                        'updated_at' => current_time( 'mysql' ),
+                    ],
+                    [ 'id' => (int) $team->id ]
+                );
+                $u_rem = get_user_by( 'id', $member_id );
+                sgd_set_flash( 'success', '👤 ' . ( $u_rem ? $u_rem->display_name : 'Anggota' ) . ' telah dihapus dari tim proyek.' );
+            }
+
+            if ( $redirect_to === 'quests' && $target_team_id > 0 ) {
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $target_team_id ], home_url( '/' ) ) );
+            } else {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                if ( $project ) $pm_args['project_id'] = (int) $project->id;
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            }
             exit;
         }
 }

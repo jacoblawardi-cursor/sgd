@@ -339,11 +339,89 @@ $kanban_columns = [
                     </select>
                 </div>
 
-                <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-btn-edit-current-team" data-team-id="<?php echo esc_attr( $current_team->id ); ?>" data-team-name="<?php echo esc_attr( $current_team->name ); ?>" data-team-type="<?php echo esc_attr( $current_team->type ); ?>" data-team-desc="<?php echo esc_attr( $current_team->description ); ?>" data-team-mgr="<?php echo esc_attr( $current_team->manager_id ); ?>" data-team-members="<?php echo esc_attr( $current_team->member_ids ); ?>">
-                    ⚙️ Pengaturan Tim
-                </button>
+                <?php if ( $can_manage_team ): ?>
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" onclick="document.getElementById('sgd-kanban-members-modal').classList.add('open');" title="Tambah atau hapus anggota tim untuk proyek ini">
+                        👥 Kelola Anggota
+                    </button>
+                <?php endif; ?>
+                <?php if ( function_exists( 'sgd_user_can_create_project' ) ? sgd_user_can_create_project( $current_user_id ) : current_user_can( 'administrator' ) ): ?>
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-btn-edit-current-team" data-team-id="<?php echo esc_attr( $current_team->id ); ?>" data-team-name="<?php echo esc_attr( $current_team->name ); ?>" data-team-type="<?php echo esc_attr( $current_team->type ); ?>" data-team-desc="<?php echo esc_attr( $current_team->description ); ?>" data-team-mgr="<?php echo esc_attr( $current_team->manager_id ); ?>" data-team-members="<?php echo esc_attr( $current_team->member_ids ); ?>">
+                        ⚙️ Pengaturan Tim
+                    </button>
+                <?php endif; ?>
             </div>
         </div>
+
+        <?php if ( ! $can_manage_team && function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $current_user_id ) === 'manager' ): ?>
+            <div class="sgd-flash-banner sgd-flash-error" style="margin-bottom:14px;">
+                🔒 Proyek/Tim ini dikelola oleh Manager: <strong><?php echo esc_html( $current_team->manager_name ?: 'Belum Ditugaskan' ); ?></strong>. Anda hanya dapat mengelola anggota, tugas, dan persetujuan pada proyek yang ditugaskan kepada Anda.
+            </div>
+        <?php endif; ?>
+
+        <?php if ( $can_manage_team ):
+            $km_cur_ids = array_values( array_unique( array_filter( array_map( 'intval', explode( ',', (string) ( $current_team->member_ids ?? '' ) ) ) ) ) );
+            $km_all_users = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
+            $km_addable = array_filter( $km_all_users, function( $u ) use ( $km_cur_ids ) {
+                return ! in_array( (int) $u->ID, $km_cur_ids, true );
+            } );
+        ?>
+            <!-- MODAL: KELOLA ANGGOTA TIM PROYEK (ASSIGNED MANAGER & DIREKTUR) -->
+            <div class="sgd-modal-backdrop" id="sgd-kanban-members-modal" onclick="if(event.target===this)this.classList.remove('open');">
+                <div class="sgd-modal-box" style="max-width:520px;">
+                    <div class="sgd-modal-header">
+                        <h3 class="sgd-modal-title">👥 Kelola Anggota Tim — <?php echo esc_html( $current_team->name ); ?></h3>
+                        <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-kanban-members-modal').classList.remove('open');">&times;</button>
+                    </div>
+                    <div class="sgd-modal-body">
+                        <div style="font-size:12px; color:#cbd5e1; margin-bottom:12px;">
+                            💼 Manager Ditugaskan: <strong style="color:#fde047;"><?php echo esc_html( $current_team->manager_name ?: 'Belum Ditugaskan' ); ?></strong>
+                        </div>
+                        <div class="sgd-pm-team-chips" style="margin-bottom:14px;">
+                            <?php foreach ( (array) ( $current_team->members ?? [] ) as $km ):
+                                $km_is_mgr = ( (int) $km['id'] === (int) $current_team->manager_id );
+                            ?>
+                                <span class="sgd-pm-team-chip <?php echo $km_is_mgr ? 'is-mgr' : ''; ?>">
+                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $km['avatar'], 20 ) : $km['avatar']; ?></span>
+                                    <span><?php echo esc_html( $km['display_name'] ); ?></span>
+                                    <?php if ( $km_is_mgr ): ?>
+                                        <small class="sgd-pm-chip-role">MGR</small>
+                                    <?php else: ?>
+                                        <form method="post" style="display:inline;" onsubmit="return confirm('Hapus <?php echo esc_js( $km['display_name'] ); ?> dari tim proyek ini?');">
+                                            <input type="hidden" name="sgd_action" value="sgd_remove_project_member">
+                                            <input type="hidden" name="team_id" value="<?php echo (int) $current_team->id; ?>">
+                                            <input type="hidden" name="member_id" value="<?php echo (int) $km['id']; ?>">
+                                            <input type="hidden" name="redirect_to" value="quests">
+                                            <button type="submit" class="sgd-pm-chip-remove" title="Hapus dari tim">✕</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </span>
+                            <?php endforeach; ?>
+                        </div>
+
+                        <?php if ( ! empty( $km_addable ) ): ?>
+                            <form method="post" class="sgd-pm-add-member-form">
+                                <input type="hidden" name="sgd_action" value="sgd_add_project_member">
+                                <input type="hidden" name="team_id" value="<?php echo (int) $current_team->id; ?>">
+                                <input type="hidden" name="redirect_to" value="quests">
+                                <select name="member_id" class="sgd-form-select" required style="flex:1;">
+                                    <option value="">+ Pilih anggota untuk ditambahkan...</option>
+                                    <?php foreach ( $km_addable as $ka ):
+                                        $ka_tier = function_exists( 'sgd_get_user_role_tier' ) ? ucfirst( sgd_get_user_role_tier( $ka->ID ) ) : 'Teknisi';
+                                    ?>
+                                        <option value="<?php echo (int) $ka->ID; ?>">
+                                            <?php echo esc_html( $ka->display_name . ' [' . $ka_tier . ']' ); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">+ Tambah</button>
+                            </form>
+                        <?php else: ?>
+                            <div style="font-size:12px; color:#94a3b8;">✅ Semua pengguna sudah tergabung di tim proyek ini.</div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <?php
         $team_members_pool = $current_team ? ( $current_team->members ?? [] ) : [];
@@ -453,8 +531,8 @@ $kanban_columns = [
                         </div>
                     </div>
 
-                    <!-- Add New Tugas Trigger Button (Manager & Direktur only) -->
-                    <?php if ( function_exists( 'sgd_user_can_create_task' ) ? sgd_user_can_create_task( $current_user_id ) : $can_manage_team ): ?>
+                    <!-- Add New Tugas Trigger Button (Assigned Manager of this Project/Team & Direktur only) -->
+                    <?php if ( $can_manage_team ): ?>
                     <div class="sgd-add-tugas-wrapper">
                         <button type="button" class="sgd-btn-add-tugas-toggle" data-column="<?php echo esc_attr( $col_key ); ?>" title="Tambah tugas baru ke kolom <?php echo esc_attr( $col_key ); ?>">
                             <span class="sgd-add-plus">+</span> Tambah tugas
