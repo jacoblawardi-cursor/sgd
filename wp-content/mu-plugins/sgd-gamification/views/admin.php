@@ -921,7 +921,7 @@ foreach ( $emp_unlocked_raw as $eu ) {
                     👥 Hero Roster & Quest Rank (S-F) Completion Metrics
                 </h3>
                 <p style="color:#8fa0bd; font-size:12px; margin-top:3px;">
-                    Pantau volume dan distribusi kontribusi tugas setiap hero di Sinar Graha Mandiri berdasarkan tier rank S, A, B, C, D, E, dan F.
+                    Pantau volume dan distribusi kontribusi tugas setiap hero di SGD (Sunggiardi Construction) berdasarkan tier rank S, A, B, C, D, E, dan F.
                 </p>
             </div>
             <div style="background:#111522; border:1px solid var(--wow-gold); padding:4px 12px; border-radius:4px; font-family:var(--font-pixel); font-size:9px; color:#ffd700;">

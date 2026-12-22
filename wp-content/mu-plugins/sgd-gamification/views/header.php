@@ -54,7 +54,7 @@ $flash = sgd_get_flash();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php
     $page_titles = [
-        'sgd'         => 'SGD — Portal Operasional & Kinerja (Sinar Graha Mandiri)',
+        'sgd'         => 'SGD (Sunggiardi Construction) — Portal Operasional & Kinerja',
         'hearthstone' => 'SGD — Hearthstone Tavern Theme',
         'genshin'     => 'SGD — Teyvat Theme',
     ];
