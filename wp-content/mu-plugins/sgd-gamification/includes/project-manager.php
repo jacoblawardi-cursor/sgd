@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Only Coordinator and Pimpinan (executive / coordinator operational lens) can create/edit/delete projects.
+ * Only Direktur (and Administrator) can create/edit/delete projects.
  */
 function sgd_user_can_manage_projects( $user_id = 0 ) {
     if ( ! $user_id ) {
@@ -24,10 +24,10 @@ function sgd_user_can_manage_projects( $user_id = 0 ) {
     if ( ! $user_id ) {
         return false;
     }
-    if ( function_exists( 'sgd_is_supervisor_or_above' ) ) {
-        return sgd_is_supervisor_or_above( $user_id );
+    if ( function_exists( 'sgd_user_can_create_project' ) ) {
+        return sgd_user_can_create_project( $user_id );
     }
-    return user_can( $user_id, 'administrator' );
+    return user_can( $user_id, 'administrator' ) || user_can( $user_id, 'direktur' );
 }
 
 /**

@@ -114,9 +114,11 @@ $kanban_columns = [
                     ◀ Semua Task Group
                 </a>
             <?php endif; ?>
-            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold" id="sgd-btn-open-create-team">
-                + Buat Tim Baru
-            </button>
+            <?php if ( function_exists( 'sgd_user_can_create_project' ) ? sgd_user_can_create_project( $current_user_id ) : current_user_can( 'administrator' ) ): ?>
+                <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold" id="sgd-btn-open-create-team">
+                    + Buat Tim Baru
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -451,7 +453,8 @@ $kanban_columns = [
                         </div>
                     </div>
 
-                    <!-- Add New Tugas Trigger Button -->
+                    <!-- Add New Tugas Trigger Button (Manager & Direktur only) -->
+                    <?php if ( function_exists( 'sgd_user_can_create_task' ) ? sgd_user_can_create_task( $current_user_id ) : $can_manage_team ): ?>
                     <div class="sgd-add-tugas-wrapper">
                         <button type="button" class="sgd-btn-add-tugas-toggle" data-column="<?php echo esc_attr( $col_key ); ?>" title="Tambah tugas baru ke kolom <?php echo esc_attr( $col_key ); ?>">
                             <span class="sgd-add-plus">+</span> Tambah tugas
@@ -583,6 +586,7 @@ $kanban_columns = [
                             </form>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <!-- Column Cards Dropzone List -->
                     <div class="sgd-column-cards-list" id="cards-list-<?php echo sanitize_title( $col_key ); ?>" data-column="<?php echo esc_attr( $col_key ); ?>">

@@ -3,9 +3,11 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 $current_user    = wp_get_current_user();
 $current_user_id = (int) $current_user->ID;
+$role_tier       = function_exists( 'sgd_get_user_role_tier' ) ? sgd_get_user_role_tier( $current_user_id ) : 'teknisi';
 $op_lens         = function_exists( 'sgd_get_user_operational_lens' ) ? sgd_get_user_operational_lens( $current_user_id ) : 'technician';
 $can_manage_proj = function_exists( 'sgd_user_can_manage_projects' ) ? sgd_user_can_manage_projects( $current_user_id ) : current_user_can( 'administrator' );
-$is_teknisi_view = ( $op_lens === 'technician' );
+$can_create_task = function_exists( 'sgd_user_can_create_task' ) ? sgd_user_can_create_task( $current_user_id ) : $can_manage_proj;
+$is_teknisi_view = ( $role_tier === 'teknisi' );
 
 $projects        = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( true ) : [];
 $boss_options    = function_exists( 'sgd_get_project_boss_options' ) ? sgd_get_project_boss_options() : [];
@@ -100,7 +102,7 @@ foreach ( $projects as $p ) {
             'is_done'    => $is_done,
             'is_sub'     => $is_sub,
             'is_hit'     => $is_hit,
-            'can_attack' => ! $is_hit && ( $is_asgn || $can_manage_proj ),
+            'can_attack' => ! $is_hit && ( $is_asgn || $can_create_task ),
             'members'    => $m_names,
             'reward_xp'  => (int) ( $tk->reward_xp ?: 200 ),
         ];
@@ -202,8 +204,10 @@ $city_refs = [
             <div class="sgd-pm-kicker">
                 <?php if ( $is_teknisi_view ): ?>
                     ⚔️ MODE TEKNISI • PROJECT BOSS RAID ARENA
+                <?php elseif ( $can_manage_proj ): ?>
+                    👑 MODE DIREKTUR • BUAT PROYEK, PETA &amp; BOSS COMMAND
                 <?php else: ?>
-                    🏗️ PROJECT MANAGER • KOORDINATOR & PIMPINAN COMMAND
+                    💼 MODE MANAGER • BUAT &amp; KELOLA TUGAS PROYEK
                 <?php endif; ?>
             </div>
             <h1 class="sgd-pm-title">
@@ -493,7 +497,7 @@ $city_refs = [
                             Setiap tugas baru menambah HP Boss sesuai Rank. Saat teknisi menyelesaikan tugas, seluruh anggota tugas akan mengepung Boss &amp; pelaksana menebas Boss!
                         </p>
                     </div>
-                    <?php if ( $can_manage_proj ): ?>
+                    <?php if ( $can_create_task ): ?>
                         <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="sgd-pm-toggle-add-task">
                             ➕ Tambah Tugas (+HP Boss)
                         </button>
@@ -512,8 +516,8 @@ $city_refs = [
                     <?php endforeach; ?>
                 </div>
 
-                <!-- INLINE ADD TASK FORM (COORDINATOR & PIMPINAN) -->
-                <?php if ( $can_manage_proj ): ?>
+                <!-- INLINE ADD TASK FORM (MANAGER & DIREKTUR) -->
+                <?php if ( $can_create_task ): ?>
                     <div class="sgd-pm-add-task-panel" id="sgd-pm-add-task-panel" style="<?php echo empty( $sp_tasks ) ? '' : 'display:none;'; ?>">
                         <form method="post" class="sgd-pm-add-task-form">
                             <input type="hidden" name="sgd_action" value="sgd_create_quest_task">
@@ -547,7 +551,7 @@ $city_refs = [
                                     <?php foreach ( $all_users as $u ):
                                         $u_job = function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $u->ID ) : 'Teknisi';
                                         $u_av  = function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $u->ID ) : '⚔️';
-                                        $default_checked = in_array( $u->user_login, [ 'employee', 'employee3' ], true );
+                                        $default_checked = in_array( $u->user_login, [ 'teknisi', 'employee' ], true );
                                     ?>
                                         <label class="sgd-pm-member-chip-opt <?php echo $default_checked ? 'is-checked' : ''; ?>">
                                             <input type="checkbox" name="assigned_user_ids[]" value="<?php echo (int) $u->ID; ?>" <?php checked( $default_checked ); ?>>
@@ -604,7 +608,7 @@ $city_refs = [
                             $is_sub      = ( $tk->column_name === 'Submitted' );
                             $is_hit      = ( $is_done || $is_sub );
                             $is_assigned = in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true );
-                            $can_attack  = ! $is_hit && ( $is_assigned || $can_manage_proj );
+                            $can_attack  = ! $is_hit && ( $is_assigned || $can_create_task );
                         ?>
                             <div class="sgd-pm-task-item <?php echo $is_hit ? 'is-completed' : 'is-active'; ?> <?php echo $is_assigned && ! $is_hit ? 'is-mine' : ''; ?>">
                                 <div class="sgd-pm-task-top">
@@ -663,7 +667,7 @@ $city_refs = [
                                                     data-boss-name="<?php echo esc_attr( $sp->name ); ?>">
                                                 ⚔️ Selesaikan &amp; Tebas Boss (-<?php echo number_format( $tk_hp ); ?> HP)
                                             </button>
-                                        <?php elseif ( $is_sub && $can_manage_proj ): ?>
+                                        <?php elseif ( $is_sub && $can_create_task ): ?>
                                             <form method="post" style="display:inline;">
                                                 <input type="hidden" name="sgd_action" value="sgd_verify_quest_work">
                                                 <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
@@ -914,8 +918,8 @@ $city_refs = [
             <?php if ( ! $can_manage_proj ): ?>
                 <div class="sgd-pm-empty-tasks" style="margin:12px 0;">
                     <div style="font-size:32px; margin-bottom:8px;">🔒</div>
-                    <strong>Mode Lihat Saja (Teknisi)</strong>
-                    <p>Hanya pengguna peran <strong>Koordinator</strong> atau <strong>Pimpinan</strong> yang dapat mengedit atau menghapus proyek. Anda dapat beralih peran di bar atas jika ingin menguji pengeditan proyek.</p>
+                    <strong>Akses Edit Proyek Khusus Direktur</strong>
+                    <p>Hanya pengguna peran <strong>Direktur</strong> (atau Admin) yang dapat membuat, mengedit, atau menghapus proyek. Peran <strong>Manager</strong> dapat menambahkan &amp; mengelola tugas proyek, sedangkan <strong>Teknisi</strong> mengeksekusi tugas &amp; menebas Boss.</p>
                 </div>
             <?php else: ?>
                 <form method="post" id="sgd-pm-dmodal-edit-form">

@@ -295,36 +295,27 @@ $mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + c
                     </a>
                 <?php endif; ?>
 
-                <div class="sgd-switch-pill" title="Ganti Peran Operasional (Demo)">
+                <div class="sgd-switch-pill" title="Ganti Peran Operasional (Sample Accounts)">
                     <span>PERAN:</span>
                     <form method="post" style="display:inline;">
                         <input type="hidden" name="sgd_action" value="sgd_switch_user">
+                        <input type="hidden" name="target_user" value="direktur">
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'direktur' ) ? 'active' : ''; ?>" title="Direktur — Buat Proyek & Kelola Tugas (direktur / Direktur123!)">👑 Direktur</button>
+                    </form>
+                    <form method="post" style="display:inline;">
+                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
+                        <input type="hidden" name="target_user" value="manager">
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'manager' ) ? 'active' : ''; ?>" title="Manager — Buat Tugas & Verifikasi (manager / Manager123!)">💼 Manager</button>
+                    </form>
+                    <form method="post" style="display:inline;">
+                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
+                        <input type="hidden" name="target_user" value="teknisi">
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'teknisi' ) ? 'active' : ''; ?>" title="Teknisi — Eksekusi Lapangan & Boss Raid (teknisi / Teknisi123!)">🔧 Teknisi</button>
+                    </form>
+                    <form method="post" style="display:inline;">
+                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
                         <input type="hidden" name="target_user" value="admin">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_admin ) ? 'active' : ''; ?>" title="Pimpinan / Admin (Exceptions & Decisions)">👑 Pimpinan</button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                        <input type="hidden" name="target_user" value="employee2">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'employee2' ) ? 'active' : ''; ?>" title="Koordinator / Supervisor (Blocked Jobs & Verification)">🧭 Koordinator</button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                        <input type="hidden" name="target_user" value="employee">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && ! $is_admin && $user_login === 'employee' ) ? 'active' : ''; ?>" title="Teknisi Lapangan (Next Job & Submit)">🔧 Teknisi</button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                        <input type="hidden" name="target_user" value="employee3">
-                        <button type="submit" class="sgd-switch-btn sgd-switch-lvl30 <?php echo ( $is_logged_in && $user_login === 'employee3' ) ? 'active' : ''; ?>" title="Teknisi Senior (Level 30)">
-                            🔧 Sr. Teknisi
-                        </button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                        <input type="hidden" name="sgd_action" value="sgd_switch_user">
-                        <input type="hidden" name="target_user" value="employee4">
-                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_logged_in && $user_login === 'employee4' ) ? 'active' : ''; ?>" title="Koordinator Proyek (Thrall)">
-                            🧭 Proyek
-                        </button>
+                        <button type="submit" class="sgd-switch-btn <?php echo ( $is_admin ) ? 'active' : ''; ?>" title="Admin Sistem (admin / Admin123!)">🛡️ Admin</button>
                     </form>
                 </div>
 

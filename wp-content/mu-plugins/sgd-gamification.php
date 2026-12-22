@@ -672,6 +672,26 @@ function sgd_install_database() {
         add_role( 'employee', __( 'Employee Hero', 'sgd' ), $caps );
     }
 
+    // Ensure SGD core operational roles exist: direktur, manager, teknisi
+    $base_caps = [ 'read' => true, 'upload_files' => true ];
+    if ( ! get_role( 'direktur' ) ) {
+        add_role( 'direktur', __( 'Direktur', 'sgd' ), array_merge( $base_caps, [
+            'sgd_create_project'  => true,
+            'sgd_manage_projects' => true,
+            'sgd_create_task'     => true,
+            'sgd_verify_work'     => true,
+        ] ) );
+    }
+    if ( ! get_role( 'manager' ) ) {
+        add_role( 'manager', __( 'Manager', 'sgd' ), array_merge( $base_caps, [
+            'sgd_create_task' => true,
+            'sgd_verify_work' => true,
+        ] ) );
+    }
+    if ( ! get_role( 'teknisi' ) ) {
+        add_role( 'teknisi', __( 'Teknisi', 'sgd' ), $base_caps );
+    }
+
     // Seed default data if empty
     sgd_seed_default_data();
 
@@ -850,6 +870,130 @@ function sgd_seed_default_data() {
             update_user_meta( $emp4_id, 'sgd_daily_streak', 1 );
             update_user_meta( $emp4_id, 'sgd_best_streak', 3 );
             update_user_meta( $emp4_id, 'sgd_last_task_date', current_time( 'Y-m-d' ) );
+        }
+    }
+
+    // Sample Accounts for SGD Core Roles: direktur, manager, teknisi
+    $core_role_accounts = [
+        [
+            'user_login'   => 'direktur',
+            'user_pass'    => 'Direktur123!',
+            'user_email'   => 'direktur@example.com',
+            'role'         => 'direktur',
+            'display_name' => 'Budi Santoso (Direktur)',
+            'job_class'    => 'Direktur',
+            'rpg_class'    => 'paladin',
+            'avatar'       => '👑',
+            'faction'      => 'Direksi Sinar Graha',
+            'hero_title'   => 'Direktur Utama SGD',
+            'xp'           => 3200,
+            'diamonds'     => 3500,
+        ],
+        [
+            'user_login'   => 'manager',
+            'user_pass'    => 'Manager123!',
+            'user_email'   => 'manager@example.com',
+            'role'         => 'manager',
+            'display_name' => 'Rina Kusuma (Manager)',
+            'job_class'    => 'Manager',
+            'rpg_class'    => 'mage',
+            'avatar'       => '💼',
+            'faction'      => 'Manajemen Operasional SGD',
+            'hero_title'   => 'Manager Proyek & Tugas',
+            'xp'           => 1850,
+            'diamonds'     => 2000,
+        ],
+        [
+            'user_login'   => 'teknisi',
+            'user_pass'    => 'Teknisi123!',
+            'user_email'   => 'teknisi@example.com',
+            'role'         => 'teknisi',
+            'display_name' => 'Andi Pratama (Teknisi)',
+            'job_class'    => 'Teknisi',
+            'rpg_class'    => 'warrior',
+            'avatar'       => '⚔️',
+            'faction'      => 'Tim Lapangan SGD',
+            'hero_title'   => 'Teknisi Eksekusi Lapangan',
+            'xp'           => 650,
+            'diamonds'     => 900,
+        ],
+    ];
+
+    foreach ( $core_role_accounts as $acct ) {
+        $existing_u = get_user_by( 'login', $acct['user_login'] );
+        $uid_core   = $existing_u ? (int) $existing_u->ID : (int) email_exists( $acct['user_email'] );
+        if ( ! $uid_core ) {
+            $inserted = wp_insert_user( [
+                'user_login'   => $acct['user_login'],
+                'user_pass'    => $acct['user_pass'],
+                'user_email'   => $acct['user_email'],
+                'role'         => $acct['role'],
+                'display_name' => $acct['display_name'],
+            ] );
+            if ( ! is_wp_error( $inserted ) ) {
+                $uid_core = (int) $inserted;
+            }
+        }
+        if ( $uid_core > 0 ) {
+            $u_obj_c = get_user_by( 'id', $uid_core );
+            if ( $u_obj_c && ! in_array( $acct['role'], (array) $u_obj_c->roles, true ) && ! in_array( 'administrator', (array) $u_obj_c->roles, true ) ) {
+                $u_obj_c->set_role( $acct['role'] );
+            }
+            if ( ! get_user_meta( $uid_core, 'sgd_job_class', true ) ) {
+                update_user_meta( $uid_core, 'sgd_job_class', $acct['job_class'] );
+            }
+            if ( ! get_user_meta( $uid_core, 'sgd_rpg_class', true ) ) {
+                update_user_meta( $uid_core, 'sgd_rpg_class', $acct['rpg_class'] );
+            }
+            if ( ! get_user_meta( $uid_core, 'sgd_avatar', true ) ) {
+                update_user_meta( $uid_core, 'sgd_avatar', $acct['avatar'] );
+            }
+            if ( ! get_user_meta( $uid_core, 'sgd_faction', true ) ) {
+                update_user_meta( $uid_core, 'sgd_faction', $acct['faction'] );
+                update_user_meta( $uid_core, 'sgd_hero_title', $acct['hero_title'] );
+            }
+            if ( ! get_user_meta( $uid_core, 'sgd_xp', true ) ) {
+                update_user_meta( $uid_core, 'sgd_xp', $acct['xp'] );
+            }
+            if ( ! get_user_meta( $uid_core, 'sgd_diamonds', true ) ) {
+                update_user_meta( $uid_core, 'sgd_diamonds', $acct['diamonds'] );
+            }
+        }
+    }
+
+    // One-time sync: add direktur, manager, teknisi into existing project teams & assign teknisi to active raid tasks
+    if ( ! get_option( 'sgd_core_roles_team_sync_v1' ) ) {
+        $dir_u = get_user_by( 'login', 'direktur' );
+        $mgr_u = get_user_by( 'login', 'manager' );
+        $tek_u = get_user_by( 'login', 'teknisi' );
+        $core_ids = array_filter( [
+            $dir_u ? (int) $dir_u->ID : 0,
+            $mgr_u ? (int) $mgr_u->ID : 0,
+            $tek_u ? (int) $tek_u->ID : 0,
+        ] );
+        if ( ! empty( $core_ids ) ) {
+            $t_teams = $wpdb->prefix . 'sgd_quest_teams';
+            $all_teams_sync = $wpdb->get_results( "SELECT id, member_ids FROM `$t_teams`" );
+            foreach ( (array) $all_teams_sync as $tm_row ) {
+                $cur_ids = array_filter( array_map( 'intval', explode( ',', (string) ( $tm_row->member_ids ?? '' ) ) ) );
+                $merged  = array_values( array_unique( array_merge( $cur_ids, $core_ids ) ) );
+                $wpdb->update( $t_teams, [ 'member_ids' => implode( ',', $merged ) ], [ 'id' => (int) $tm_row->id ] );
+            }
+            // Assign sample teknisi to active project tasks so Boss Raid works out-of-the-box for teknisi account
+            if ( $tek_u ) {
+                $t_qtasks = $wpdb->prefix . 'sgd_quest_tasks';
+                $active_ptasks = $wpdb->get_results(
+                    "SELECT id, assigned_members FROM `$t_qtasks` WHERE column_name NOT IN ('Selesai', 'Batal') ORDER BY id DESC LIMIT 4"
+                );
+                foreach ( (array) $active_ptasks as $pt_r ) {
+                    $cur_a = array_filter( array_map( 'intval', explode( ',', (string) ( $pt_r->assigned_members ?? '' ) ) ) );
+                    if ( ! in_array( (int) $tek_u->ID, $cur_a, true ) ) {
+                        $cur_a[] = (int) $tek_u->ID;
+                        $wpdb->update( $t_qtasks, [ 'assigned_members' => implode( ',', array_unique( $cur_a ) ) ], [ 'id' => (int) $pt_r->id ] );
+                    }
+                }
+            }
+            update_option( 'sgd_core_roles_team_sync_v1', 1 );
         }
     }
 
@@ -1655,24 +1799,71 @@ function sgd_get_avatar_options() {
 
 function sgd_get_available_job_classes() {
     return [
-        'Teknisi'           => 'Teknisi (Field & Technical Execution)',
-        'Staff'             => 'Staff / Teknisi Operasional',
-        'Senior Staff'      => 'Senior Teknisi / Specialist',
+        'Direktur'          => 'Direktur (Buat Proyek & Pimpinan SGD)',
+        'Manager'           => 'Manager (Buat Tugas & Kelola Tim)',
+        'Teknisi'           => 'Teknisi (Eksekusi Lapangan & Raid Boss)',
         'Koordinator'       => 'Koordinator (Blocker & Dispatch Lead)',
         'Supervisor'        => 'Supervisor (Work Verification Lead)',
         'Team Lead'         => 'Team Lead / Koordinator Lapangan',
         'Assistant Manager' => 'Assistant Manager',
-        'Manager'           => 'Manager (Department Leader)',
         'Senior Manager'    => 'Senior Manager (Operations)',
+        'Senior Staff'      => 'Senior Teknisi / Specialist',
+        'Staff'             => 'Staff / Teknisi Operasional',
         'Director'          => 'Director / Pimpinan SGD',
     ];
 }
 
 /**
+ * Resolve canonical SGD operational role tier: 'direktur', 'manager', or 'teknisi'.
+ * Checks both WordPress role slugs (direktur, manager, teknisi, administrator) and sgd_job_class.
+ */
+function sgd_get_user_role_tier( $user_id = null ) {
+    if ( ! $user_id ) {
+        $user_id = get_current_user_id();
+    }
+    if ( ! $user_id ) {
+        return 'teknisi';
+    }
+    $user = get_userdata( $user_id );
+    $roles = $user ? (array) $user->roles : [];
+    if ( in_array( 'administrator', $roles, true ) || in_array( 'direktur', $roles, true ) ) {
+        return 'direktur';
+    }
+    if ( in_array( 'manager', $roles, true ) ) {
+        return 'manager';
+    }
+    if ( in_array( 'teknisi', $roles, true ) ) {
+        return 'teknisi';
+    }
+    $job_class = strtolower( trim( (string) sgd_get_user_job_class( $user_id ) ) );
+    if ( in_array( $job_class, [ 'administrator', 'direktur', 'director', 'senior manager', 'pimpinan' ], true ) ) {
+        return 'direktur';
+    }
+    if ( in_array( $job_class, [ 'manager', 'koordinator', 'coordinator', 'supervisor', 'assistant manager', 'team lead' ], true ) ) {
+        return 'manager';
+    }
+    return 'teknisi';
+}
+
+/**
+ * Only Direktur (and Administrator) can create/edit/delete Projects.
+ */
+function sgd_user_can_create_project( $user_id = null ) {
+    return sgd_get_user_role_tier( $user_id ) === 'direktur';
+}
+
+/**
+ * Manager and Direktur (and Administrator) can create new Tasks. Teknisi cannot create tasks.
+ */
+function sgd_user_can_create_task( $user_id = null ) {
+    return in_array( sgd_get_user_role_tier( $user_id ), [ 'direktur', 'manager' ], true );
+}
+
+/**
  * Determine the operational lens for the unified "Hari Ini" screen:
- * - 'executive'   : You / Admin / Director / Senior Manager (exceptions & decisions waiting on you)
- * - 'coordinator' : Coordinator / Supervisor / Manager / Team Lead / Team Manager (blocked jobs & who needs to act + verification queue)
- * - 'technician'  : Technician / Staff (next job & what to submit)
+ * - 'executive'   : Direktur / Admin / Pimpinan (exceptions & decisions waiting on you)
+ * - 'coordinator' : Manager / Coordinator / Supervisor / Team Lead (blocked jobs, task creation & verification queue)
+ * - 'technician'  : Teknisi / Staff (next job & what to submit)
  */
 function sgd_get_user_operational_lens( $user_id = null ) {
     global $wpdb;
@@ -1682,21 +1873,22 @@ function sgd_get_user_operational_lens( $user_id = null ) {
     if ( ! $user_id ) {
         return 'technician';
     }
-    if ( user_can( $user_id, 'administrator' ) ) {
+    $tier = sgd_get_user_role_tier( $user_id );
+    if ( $tier === 'direktur' ) {
         return 'executive';
     }
-    $job_class = strtolower( trim( (string) sgd_get_user_job_class( $user_id ) ) );
-    if ( in_array( $job_class, [ 'administrator', 'director', 'senior manager', 'pimpinan' ], true ) ) {
-        return 'executive';
-    }
-    if ( in_array( $job_class, [ 'koordinator', 'coordinator', 'supervisor', 'manager', 'assistant manager', 'team lead' ], true ) ) {
+    if ( $tier === 'manager' ) {
         return 'coordinator';
     }
-    // Also treat assigned team managers as coordinators/supervisors
-    $table_teams = $wpdb->prefix . 'sgd_quest_teams';
-    $manages_team = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$table_teams` WHERE manager_id = %d", $user_id ) );
-    if ( $manages_team > 0 ) {
-        return 'coordinator';
+    // Also treat explicitly assigned team managers (who are not teknisi-only role) as coordinators/supervisors
+    $user = get_userdata( $user_id );
+    $roles = $user ? (array) $user->roles : [];
+    if ( ! in_array( 'teknisi', $roles, true ) ) {
+        $table_teams = $wpdb->prefix . 'sgd_quest_teams';
+        $manages_team = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$table_teams` WHERE manager_id = %d", $user_id ) );
+        if ( $manages_team > 0 ) {
+            return 'coordinator';
+        }
     }
     return 'technician';
 }
@@ -2521,14 +2713,17 @@ function sgd_user_can_access_quests( $user_id = 0 ) {
 }
 
 function sgd_user_can_manage_quest( $team = null, $user_id = 0 ) {
-    if ( current_user_can( 'administrator' ) ) {
-        return true;
-    }
     if ( ! $user_id ) {
         $user_id = get_current_user_id();
     }
     if ( ! $user_id ) {
         return false;
+    }
+    if ( user_can( $user_id, 'administrator' ) ) {
+        return true;
+    }
+    if ( function_exists( 'sgd_user_can_create_task' ) && sgd_user_can_create_task( $user_id ) ) {
+        return true;
     }
     if ( $team ) {
         $mgr_id = is_object( $team ) ? (int) $team->manager_id : (int) ( $team['manager_id'] ?? 0 );
@@ -2537,7 +2732,7 @@ function sgd_user_can_manage_quest( $team = null, $user_id = 0 ) {
         }
     }
     $job_class = strtolower( trim( (string) get_user_meta( $user_id, 'sgd_job_class', true ) ) );
-    if ( in_array( $job_class, [ 'manager', 'koordinator', 'coordinator', 'supervisor', 'assistant manager', 'team lead', 'senior manager', 'director', 'administrator' ], true ) ) {
+    if ( in_array( $job_class, [ 'direktur', 'manager', 'koordinator', 'coordinator', 'supervisor', 'assistant manager', 'team lead', 'senior manager', 'director', 'administrator' ], true ) ) {
         return true;
     }
     return false;
@@ -4915,19 +5110,22 @@ function sgd_handle_form_actions() {
                 exit;
             }
 
-            // Allow admins, team managers, team members, or any authenticated user with quests access to create tasks
-            $team_member_ids = array_filter( array_map( 'intval', explode( ',', $team->member_ids ?? '' ) ) );
-            $can_create = current_user_can( 'administrator' )
-                || sgd_user_can_manage_quest( $team, $current_user_id )
-                || in_array( (int) $current_user_id, $team_member_ids, true )
-                || ( function_exists('sgd_user_can_access_quests') && sgd_user_can_access_quests( $current_user_id ) );
+            // Only Manager, Direktur, and Administrator can create new tasks
+            $can_create = function_exists( 'sgd_user_can_create_task' )
+                ? sgd_user_can_create_task( $current_user_id )
+                : ( current_user_can( 'administrator' ) || sgd_user_can_manage_quest( $team, $current_user_id ) );
 
             if ( ! $can_create ) {
                 if ( ! empty( $_POST['is_ajax'] ) ) {
-                    wp_send_json_error( [ 'message' => 'Anda tidak memiliki izin untuk membuat tugas di grup ini.' ] );
+                    wp_send_json_error( [ 'message' => '⛔ Hanya Manager atau Direktur yang dapat membuat tugas baru.' ] );
                 }
-                sgd_set_flash( 'error', '⛔ Anda tidak memiliki izin untuk membuat tugas di grup ini.' );
-                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $team_id ], home_url( '/' ) ) );
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Manager atau Direktur yang dapat membuat tugas baru.' );
+                $redirect_err = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+                if ( $redirect_err === 'project-manager' ) {
+                    wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                } else {
+                    wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $team_id ], home_url( '/' ) ) );
+                }
                 exit;
             }
 
@@ -6545,10 +6743,10 @@ function sgd_handle_form_actions() {
         // PROJECT MANAGER ACTIONS (Coordinator & Pimpinan + Boss Raid)
         // ========================================================
 
-        // 30. Create New Project (Coordinator & Pimpinan only — asks for Name & Address)
+        // 30. Create New Project (Direktur & Administrator only — asks for Name & Address)
         if ( $action === 'sgd_create_project' ) {
             if ( ! function_exists( 'sgd_user_can_manage_projects' ) || ! sgd_user_can_manage_projects( $current_user_id ) ) {
-                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Koordinator dan Pimpinan yang dapat membuat proyek baru.' );
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Direktur (atau Administrator) yang dapat membuat proyek baru.' );
                 wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
                 exit;
             }
@@ -6609,10 +6807,10 @@ function sgd_handle_form_actions() {
             exit;
         }
 
-        // 31. Update Project (Coordinator & Pimpinan only)
+        // 31. Update Project (Direktur & Administrator only)
         if ( $action === 'sgd_update_project' ) {
             if ( ! function_exists( 'sgd_user_can_manage_projects' ) || ! sgd_user_can_manage_projects( $current_user_id ) ) {
-                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Koordinator dan Pimpinan yang dapat mengubah proyek.' );
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Direktur (atau Administrator) yang dapat mengubah proyek.' );
                 wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
                 exit;
             }
@@ -6673,10 +6871,10 @@ function sgd_handle_form_actions() {
             exit;
         }
 
-        // 32. Delete Project (Coordinator & Pimpinan only)
+        // 32. Delete Project (Direktur & Administrator only)
         if ( $action === 'sgd_delete_project' ) {
             if ( ! function_exists( 'sgd_user_can_manage_projects' ) || ! sgd_user_can_manage_projects( $current_user_id ) ) {
-                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Koordinator dan Pimpinan yang dapat menghapus proyek.' );
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Direktur (atau Administrator) yang dapat menghapus proyek.' );
                 wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
                 exit;
             }

@@ -10,13 +10,32 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit; // Prevent direct access.
 }
 
-// Register Employee role on activation
+// Register Employee, Direktur, Manager, and Teknisi roles on activation
 function sgd_add_employee_role() {
-    if ( get_role( 'employee' ) ) {
-        return;
-    }
     $subscriber = get_role( 'subscriber' );
-    add_role( 'employee', __( 'Employee', 'sgd-sample-users' ), $subscriber->capabilities );
+    $base_caps  = $subscriber ? $subscriber->capabilities : [ 'read' => true ];
+    $base_caps['upload_files'] = true;
+
+    if ( ! get_role( 'employee' ) ) {
+        add_role( 'employee', __( 'Employee', 'sgd-sample-users' ), $base_caps );
+    }
+    if ( ! get_role( 'direktur' ) ) {
+        add_role( 'direktur', __( 'Direktur', 'sgd-sample-users' ), array_merge( $base_caps, [
+            'sgd_create_project'  => true,
+            'sgd_manage_projects' => true,
+            'sgd_create_task'     => true,
+            'sgd_verify_work'     => true,
+        ] ) );
+    }
+    if ( ! get_role( 'manager' ) ) {
+        add_role( 'manager', __( 'Manager', 'sgd-sample-users' ), array_merge( $base_caps, [
+            'sgd_create_task' => true,
+            'sgd_verify_work' => true,
+        ] ) );
+    }
+    if ( ! get_role( 'teknisi' ) ) {
+        add_role( 'teknisi', __( 'Teknisi', 'sgd-sample-users' ), $base_caps );
+    }
 }
 
 // Create sample users on activation
@@ -85,6 +104,60 @@ function sgd_create_sample_users() {
             update_user_meta( $u4, 'sgd_xp', 400 );
             update_user_meta( $u4, 'sgd_job_class', 'Staff' );
             update_user_meta( $u4, 'sgd_avatar', '⚡' );
+        }
+    }
+
+    // Core Role Sample Accounts: direktur, manager, teknisi
+    $core_samples = [
+        [
+            'user_login'   => 'direktur',
+            'user_pass'    => 'Direktur123!',
+            'user_email'   => 'direktur@example.com',
+            'role'         => 'direktur',
+            'display_name' => 'Budi Santoso (Direktur)',
+            'job_class'    => 'Direktur',
+            'rpg_class'    => 'paladin',
+            'avatar'       => '👑',
+            'xp'           => 3200,
+        ],
+        [
+            'user_login'   => 'manager',
+            'user_pass'    => 'Manager123!',
+            'user_email'   => 'manager@example.com',
+            'role'         => 'manager',
+            'display_name' => 'Rina Kusuma (Manager)',
+            'job_class'    => 'Manager',
+            'rpg_class'    => 'mage',
+            'avatar'       => '💼',
+            'xp'           => 1850,
+        ],
+        [
+            'user_login'   => 'teknisi',
+            'user_pass'    => 'Teknisi123!',
+            'user_email'   => 'teknisi@example.com',
+            'role'         => 'teknisi',
+            'display_name' => 'Andi Pratama (Teknisi)',
+            'job_class'    => 'Teknisi',
+            'rpg_class'    => 'warrior',
+            'avatar'       => '⚔️',
+            'xp'           => 650,
+        ],
+    ];
+    foreach ( $core_samples as $cs ) {
+        if ( ! username_exists( $cs['user_login'] ) && ! email_exists( $cs['user_email'] ) ) {
+            $cid = wp_insert_user( [
+                'user_login'   => $cs['user_login'],
+                'user_pass'    => $cs['user_pass'],
+                'user_email'   => $cs['user_email'],
+                'role'         => $cs['role'],
+                'display_name' => $cs['display_name'],
+            ] );
+            if ( $cid && ! is_wp_error( $cid ) ) {
+                update_user_meta( $cid, 'sgd_xp', $cs['xp'] );
+                update_user_meta( $cid, 'sgd_job_class', $cs['job_class'] );
+                update_user_meta( $cid, 'sgd_rpg_class', $cs['rpg_class'] );
+                update_user_meta( $cid, 'sgd_avatar', $cs['avatar'] );
+            }
         }
     }
 }
