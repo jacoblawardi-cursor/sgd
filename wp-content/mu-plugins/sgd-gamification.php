@@ -18,6 +18,11 @@ if ( file_exists( SGD_PLUGIN_DIR . '/includes/pixel-avatars.php' ) ) {
     require_once SGD_PLUGIN_DIR . '/includes/pixel-avatars.php';
 }
 
+// Load Project Manager Engine (World Map, Project Boss HP, RTS Buildings & Boss Raid Slash)
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/project-manager.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/project-manager.php';
+}
+
 // 1. Database & Role Setup
 function sgd_install_database() {
     global $wpdb;
@@ -669,6 +674,11 @@ function sgd_install_database() {
 
     // Seed default data if empty
     sgd_seed_default_data();
+
+    // Ensure Project Manager table & initial projects are ready
+    if ( function_exists( 'sgd_install_projects_database' ) ) {
+        sgd_install_projects_database();
+    }
 }
 
 function sgd_seed_default_data() {
@@ -2863,7 +2873,9 @@ function sgd_complete_quest_task( $task_id, $actor_user_id = 0 ) {
     );
 
     // Queue 16-bit Chrono Trigger Battle Slash animation for the completing actor (and assigned hero)
-    if ( function_exists( 'sgd_queue_slash_animation' ) ) {
+    // Skip generic quest slash if a Project Boss Raid slash is already queued for this task's project
+    $is_project_task = function_exists( 'sgd_get_project_by_team_id' ) && sgd_get_project_by_team_id( (int) ( $task->team_id ?? 0 ) );
+    if ( ! $is_project_task && function_exists( 'sgd_queue_slash_animation' ) ) {
         $slash_actor = $actor_user_id ?: get_current_user_id();
         $resolved_q_icon = ( ! empty( $task->icon ) && function_exists( 'sgd_sanitize_quest_icon' ) )
             ? sgd_sanitize_quest_icon( $task->icon )
@@ -4979,12 +4991,22 @@ function sgd_handle_form_actions() {
                 }
             }
 
-            // Handle assigned member from create form
-            $assigned_user_id = (int) ( $_POST['assigned_user_id'] ?? 0 );
-            if ( ! $assigned_user_id ) {
-                $assigned_user_id = $current_user_id ?: 1;
+            // Handle assigned member(s) from create form (supports both single and multi-member selection)
+            $raw_multi = $_POST['assigned_user_ids'] ?? [];
+            if ( is_string( $raw_multi ) ) {
+                $raw_multi = explode( ',', $raw_multi );
             }
-            $assigned_members_arr = [ $assigned_user_id ];
+            $assigned_members_arr = array_values( array_unique( array_filter( array_map( 'intval', (array) $raw_multi ) ) ) );
+            $assigned_user_id = (int) ( $_POST['assigned_user_id'] ?? 0 );
+            if ( $assigned_user_id && ! in_array( $assigned_user_id, $assigned_members_arr, true ) ) {
+                array_unshift( $assigned_members_arr, $assigned_user_id );
+            }
+            if ( empty( $assigned_members_arr ) ) {
+                $assigned_user_id = $current_user_id ?: 1;
+                $assigned_members_arr = [ $assigned_user_id ];
+            } else {
+                $assigned_user_id = $assigned_members_arr[0];
+            }
             $is_secret = ! empty( $_POST['is_secret'] ) ? 1 : 0;
             // If task is secret, always include the creator so they can never accidentally lock themselves out
             if ( $is_secret && $current_user_id && ! in_array( (int) $current_user_id, $assigned_members_arr, true ) ) {
@@ -5059,10 +5081,28 @@ function sgd_handle_form_actions() {
 
             $assignee_obj = get_user_by( 'id', $assigned_user_id );
             $assignee_lbl = $assignee_obj ? $assignee_obj->display_name : 'Anggota';
+            if ( count( $assigned_members_arr ) > 1 ) {
+                $assignee_lbl .= ' +' . ( count( $assigned_members_arr ) - 1 ) . ' anggota';
+            }
             $sched_lbl = $scheduled_date ? ' • Jadwal kerja: ' . date( 'd M Y', strtotime( $scheduled_date ) ) : '';
-            sgd_set_flash( 'celebration', "✅ Tugas '{$title}' ditugaskan ke {$assignee_lbl}{$sched_lbl}!" );
+            $proj_linked = function_exists( 'sgd_get_project_by_team_id' ) ? sgd_get_project_by_team_id( $team_id ) : null;
+            $boss_hp_msg = '';
+            if ( $proj_linked && function_exists( 'sgd_get_task_boss_hp' ) ) {
+                $added_hp = sgd_get_task_boss_hp( $quest_level );
+                $boss_hp_msg = " • 👹 Boss Proyek +{$added_hp} HP (Rank {$quest_level})!";
+            }
+            sgd_set_flash( 'celebration', "✅ Tugas '{$title}' ditugaskan ke {$assignee_lbl}{$sched_lbl}{$boss_hp_msg}" );
 
             $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
+            if ( $redirect_to === 'project-manager' ) {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                $req_pid = (int) ( $_POST['project_id'] ?? ( $proj_linked ? $proj_linked->id : 0 ) );
+                if ( $req_pid > 0 ) {
+                    $pm_args['project_id'] = $req_pid;
+                }
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+                exit;
+            }
             if ( $redirect_to === 'home' ) {
                 $home_args = [ 'sgd_page' => 'home' ];
                 if ( $scheduled_date && $scheduled_date !== current_time( 'Y-m-d' ) ) {
@@ -5396,6 +5436,10 @@ function sgd_handle_form_actions() {
                 exit;
             }
 
+            $project_before_move = function_exists( 'sgd_get_project_by_team_id' )
+                ? sgd_get_project_by_team_id( (int) $task->team_id, false )
+                : null;
+
             $table_quest_tasks = $wpdb->prefix . 'sgd_quest_tasks';
             $move_data = [
                 'column_name' => $target_column,
@@ -5427,6 +5471,11 @@ function sgd_handle_form_actions() {
                 $move_data['is_blocked'] = 0;
             }
             $wpdb->update( $table_quest_tasks, $move_data, [ 'id' => $task_id ] );
+
+            // Trigger 16-Bit Project Boss Raid Slash animation when finishing/submitting a project task
+            if ( in_array( $target_column, [ 'Submitted', 'Selesai' ], true ) && function_exists( 'sgd_maybe_trigger_project_boss_raid' ) ) {
+                sgd_maybe_trigger_project_boss_raid( $task, $current_user_id, $project_before_move );
+            }
 
             // If moved to Selesai, distribute quest rewards
             $award_msg = '';
@@ -6034,6 +6083,10 @@ function sgd_handle_form_actions() {
                 }
             }
 
+            $project_before_sub = function_exists( 'sgd_get_project_by_team_id' )
+                ? sgd_get_project_by_team_id( (int) $task->team_id, false )
+                : null;
+
             $wpdb->update(
                 $wpdb->prefix . 'sgd_quest_tasks',
                 [
@@ -6049,15 +6102,34 @@ function sgd_handle_form_actions() {
                 [ 'id' => $task_id ]
             );
 
-            $msg = "📤 Pekerjaan '{$task->title}' dikirim ke status Submitted (Menunggu Verifikasi Supervisor — belum dihitung Selesai).";
+            // Trigger 16-Bit Project Boss Raid Slash animation for technician finishing a project task!
+            $did_boss_raid = false;
+            if ( function_exists( 'sgd_maybe_trigger_project_boss_raid' ) ) {
+                $did_boss_raid = sgd_maybe_trigger_project_boss_raid( $task, $current_user_id, $project_before_sub );
+            }
+
+            $boss_dmg_note = '';
+            if ( $did_boss_raid && function_exists( 'sgd_get_task_boss_hp' ) ) {
+                $dmg_val = sgd_get_task_boss_hp( $task->quest_level ?? 'F' );
+                $boss_dmg_note = " ⚔️ Boss Proyek terkena tebasan -{$dmg_val} HP!";
+            }
+
+            $msg = "📤 Pekerjaan '{$task->title}' dikirim ke status Submitted (Menunggu Verifikasi Supervisor).{$boss_dmg_note}";
             if ( ! empty( $_POST['is_ajax'] ) ) {
                 wp_send_json_success( [
                     'message' => $msg,
                     'task'    => sgd_get_quest_task( $task_id ),
                 ] );
             }
-            sgd_set_flash( 'success', $msg );
-            if ( $redirect_to === 'home' ) {
+            sgd_set_flash( $did_boss_raid ? 'celebration' : 'success', $msg );
+            if ( $redirect_to === 'project-manager' ) {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                $req_pid = (int) ( $_POST['project_id'] ?? ( $project_before_sub ? $project_before_sub->id : 0 ) );
+                if ( $req_pid > 0 ) {
+                    $pm_args['project_id'] = $req_pid;
+                }
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            } elseif ( $redirect_to === 'home' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
@@ -6175,7 +6247,15 @@ function sgd_handle_form_actions() {
                 ] );
             }
             sgd_set_flash( 'celebration', $msg );
-            if ( $redirect_to === 'home' ) {
+            if ( $redirect_to === 'project-manager' ) {
+                $pm_args = [ 'sgd_page' => 'project-manager' ];
+                $proj_v = function_exists( 'sgd_get_project_by_team_id' ) ? sgd_get_project_by_team_id( (int) $task->team_id, false ) : null;
+                $req_pid = (int) ( $_POST['project_id'] ?? ( $proj_v ? $proj_v->id : 0 ) );
+                if ( $req_pid > 0 ) {
+                    $pm_args['project_id'] = $req_pid;
+                }
+                wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            } elseif ( $redirect_to === 'home' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'home' ) );
             } elseif ( $redirect_to === 'daily' ) {
                 wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
@@ -6458,6 +6538,276 @@ function sgd_handle_form_actions() {
             sgd_set_flash( 'success', '↩️ Tugas harian dikembalikan ke status Needs Revision dengan catatan supervisor.' );
             $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
             wp_safe_redirect( sgd_get_portal_url( $redirect_to ) );
+            exit;
+        }
+
+        // ========================================================
+        // PROJECT MANAGER ACTIONS (Coordinator & Pimpinan + Boss Raid)
+        // ========================================================
+
+        // 30. Create New Project (Coordinator & Pimpinan only — asks for Name & Address)
+        if ( $action === 'sgd_create_project' ) {
+            if ( ! function_exists( 'sgd_user_can_manage_projects' ) || ! sgd_user_can_manage_projects( $current_user_id ) ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Koordinator dan Pimpinan yang dapat membuat proyek baru.' );
+                wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                exit;
+            }
+
+            $proj_name = sanitize_text_field( wp_unslash( $_POST['project_name'] ?? '' ) );
+            $proj_addr = sanitize_textarea_field( wp_unslash( $_POST['project_address'] ?? '' ) );
+            $proj_desc = sanitize_textarea_field( wp_unslash( $_POST['project_description'] ?? '' ) );
+            $boss_style = sanitize_key( $_POST['boss_style'] ?? 'iron_golem' );
+            $valid_bosses = function_exists( 'sgd_get_project_boss_options' ) ? array_keys( sgd_get_project_boss_options() ) : [ 'iron_golem' ];
+            if ( ! in_array( $boss_style, $valid_bosses, true ) ) {
+                $boss_style = 'iron_golem';
+            }
+
+            if ( $proj_name === '' || $proj_addr === '' ) {
+                sgd_set_flash( 'error', '⚠️ Nama Proyek dan Alamat Proyek wajib diisi!' );
+                wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                exit;
+            }
+
+            $manual_lat = isset( $_POST['project_lat'] ) && $_POST['project_lat'] !== '' ? (float) $_POST['project_lat'] : null;
+            $manual_lng = isset( $_POST['project_lng'] ) && $_POST['project_lng'] !== '' ? (float) $_POST['project_lng'] : null;
+            $geo = sgd_geocode_project_address( $proj_addr, $manual_lat, $manual_lng );
+
+            // Create linked Kanban team (type='proyek') with all active users as accessible members
+            $all_u_ids = get_users( [ 'fields' => 'ID' ] );
+            $member_ids_str = implode( ',', array_unique( array_filter( array_map( 'intval', (array) $all_u_ids ) ) ) );
+            $now = current_time( 'mysql' );
+
+            $wpdb->insert( $wpdb->prefix . 'sgd_quest_teams', [
+                'name'        => $proj_name,
+                'type'        => 'proyek',
+                'description' => $proj_desc ?: "Lokasi: {$proj_addr}",
+                'manager_id'  => $current_user_id,
+                'member_ids'  => $member_ids_str,
+                'created_by'  => $current_user_id,
+                'created_at'  => $now,
+                'updated_at'  => $now,
+            ] );
+            $new_team_id = (int) $wpdb->insert_id;
+
+            $wpdb->insert( $wpdb->prefix . 'sgd_projects', [
+                'team_id'      => $new_team_id,
+                'name'         => $proj_name,
+                'address'      => $proj_addr,
+                'description'  => $proj_desc,
+                'lat'          => $geo['lat'],
+                'lng'          => $geo['lng'],
+                'region_label' => $geo['region_label'],
+                'boss_style'   => $boss_style,
+                'created_by'   => $current_user_id,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ] );
+            $new_project_id = (int) $wpdb->insert_id;
+
+            sgd_set_flash( 'celebration', "🏗️ Proyek baru '{$proj_name}' berhasil dibuat di {$geo['region_label']}! Perancah konstruksi & Boss 16-Bit telah muncul di Peta Proyek." );
+            wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'project-manager', 'project_id' => $new_project_id ], home_url( '/' ) ) );
+            exit;
+        }
+
+        // 31. Update Project (Coordinator & Pimpinan only)
+        if ( $action === 'sgd_update_project' ) {
+            if ( ! function_exists( 'sgd_user_can_manage_projects' ) || ! sgd_user_can_manage_projects( $current_user_id ) ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Koordinator dan Pimpinan yang dapat mengubah proyek.' );
+                wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                exit;
+            }
+            $project_id = (int) ( $_POST['project_id'] ?? 0 );
+            $project = function_exists( 'sgd_get_project' ) ? sgd_get_project( $project_id ) : null;
+            if ( ! $project ) {
+                sgd_set_flash( 'error', '⚠️ Proyek tidak ditemukan.' );
+                wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                exit;
+            }
+
+            $proj_name = sanitize_text_field( wp_unslash( $_POST['project_name'] ?? $project->name ) );
+            $proj_addr = sanitize_textarea_field( wp_unslash( $_POST['project_address'] ?? $project->address ) );
+            $proj_desc = sanitize_textarea_field( wp_unslash( $_POST['project_description'] ?? $project->description ) );
+            $boss_style = sanitize_key( $_POST['boss_style'] ?? $project->boss_style );
+            $valid_bosses = function_exists( 'sgd_get_project_boss_options' ) ? array_keys( sgd_get_project_boss_options() ) : [ 'iron_golem' ];
+            if ( ! in_array( $boss_style, $valid_bosses, true ) ) {
+                $boss_style = $project->boss_style;
+            }
+
+            $manual_lat = isset( $_POST['project_lat'] ) && $_POST['project_lat'] !== '' ? (float) $_POST['project_lat'] : null;
+            $manual_lng = isset( $_POST['project_lng'] ) && $_POST['project_lng'] !== '' ? (float) $_POST['project_lng'] : null;
+            if ( $manual_lat === null && $manual_lng === null && $proj_addr === $project->address ) {
+                $geo = [ 'lat' => $project->lat, 'lng' => $project->lng, 'region_label' => $project->region_label ];
+            } else {
+                $geo = sgd_geocode_project_address( $proj_addr, $manual_lat, $manual_lng );
+            }
+
+            $now = current_time( 'mysql' );
+            $wpdb->update(
+                $wpdb->prefix . 'sgd_projects',
+                [
+                    'name'         => $proj_name,
+                    'address'      => $proj_addr,
+                    'description'  => $proj_desc,
+                    'lat'          => $geo['lat'],
+                    'lng'          => $geo['lng'],
+                    'region_label' => $geo['region_label'],
+                    'boss_style'   => $boss_style,
+                    'updated_at'   => $now,
+                ],
+                [ 'id' => $project_id ]
+            );
+            if ( ! empty( $project->team_id ) ) {
+                $wpdb->update(
+                    $wpdb->prefix . 'sgd_quest_teams',
+                    [
+                        'name'        => $proj_name,
+                        'description' => $proj_desc ?: "Lokasi: {$proj_addr}",
+                        'updated_at'  => $now,
+                    ],
+                    [ 'id' => (int) $project->team_id ]
+                );
+            }
+
+            sgd_set_flash( 'celebration', "✅ Proyek '{$proj_name}' berhasil diperbarui!" );
+            wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'project-manager', 'project_id' => $project_id ], home_url( '/' ) ) );
+            exit;
+        }
+
+        // 32. Delete Project (Coordinator & Pimpinan only)
+        if ( $action === 'sgd_delete_project' ) {
+            if ( ! function_exists( 'sgd_user_can_manage_projects' ) || ! sgd_user_can_manage_projects( $current_user_id ) ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Koordinator dan Pimpinan yang dapat menghapus proyek.' );
+                wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                exit;
+            }
+            $project_id = (int) ( $_POST['project_id'] ?? 0 );
+            $project = function_exists( 'sgd_get_project' ) ? sgd_get_project( $project_id ) : null;
+            if ( $project ) {
+                $wpdb->delete( $wpdb->prefix . 'sgd_projects', [ 'id' => $project_id ] );
+                if ( ! empty( $project->team_id ) ) {
+                    $tid = (int) $project->team_id;
+                    $task_ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}sgd_quest_tasks WHERE team_id = %d", $tid ) );
+                    if ( ! empty( $task_ids ) ) {
+                        $ids_sql = implode( ',', array_map( 'intval', $task_ids ) );
+                        $wpdb->query( "DELETE FROM {$wpdb->prefix}sgd_quest_comments WHERE task_id IN ($ids_sql)" );
+                        $wpdb->query( "DELETE FROM {$wpdb->prefix}sgd_quest_attachments WHERE task_id IN ($ids_sql)" );
+                        $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}sgd_quest_tasks WHERE team_id = %d", $tid ) );
+                    }
+                    $wpdb->delete( $wpdb->prefix . 'sgd_quest_teams', [ 'id' => $tid ] );
+                }
+                sgd_set_flash( 'success', "🗑️ Proyek '{$project->name}' telah dihapus." );
+            }
+            wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+            exit;
+        }
+
+        // 33. Finish Project Task (Teknisi -> Submitted + Boss Raid Slash; Coordinator/Pimpinan -> Selesai + Boss Raid Slash)
+        if ( $action === 'sgd_finish_project_task' ) {
+            $task_id = (int) ( $_POST['task_id'] ?? 0 );
+            $project_id = (int) ( $_POST['project_id'] ?? 0 );
+            $task = sgd_get_quest_task( $task_id );
+            if ( ! $task ) {
+                sgd_set_flash( 'error', '⚠️ Tugas proyek tidak ditemukan.' );
+                wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
+                exit;
+            }
+
+            $project_before = function_exists( 'sgd_get_project_by_team_id' )
+                ? sgd_get_project_by_team_id( (int) $task->team_id, false )
+                : null;
+            $notes = sanitize_textarea_field( wp_unslash( $_POST['submission_notes'] ?? '' ) );
+
+            // Optional photo proof upload
+            if ( ! empty( $_FILES['evidence_photo'] ) && ! empty( $_FILES['evidence_photo']['name'] ) && ( $_FILES['evidence_photo']['error'] ?? 1 ) === UPLOAD_ERR_OK ) {
+                require_once ABSPATH . 'wp-admin/includes/file.php';
+                require_once ABSPATH . 'wp-admin/includes/media.php';
+                $uploaded = wp_handle_upload( $_FILES['evidence_photo'], [ 'test_form' => false ] );
+                if ( $uploaded && ! isset( $uploaded['error'] ) ) {
+                    $wpdb->insert( $wpdb->prefix . 'sgd_quest_attachments', [
+                        'task_id'    => $task_id,
+                        'user_id'    => $current_user_id,
+                        'file_url'   => $uploaded['url'],
+                        'file_name'  => sanitize_file_name( $_FILES['evidence_photo']['name'] ),
+                        'file_size'  => (int) ( $_FILES['evidence_photo']['size'] ?? 0 ),
+                        'file_type'  => sanitize_text_field( $uploaded['type'] ?? '' ),
+                        'created_at' => current_time( 'mysql' ),
+                    ] );
+                }
+            }
+
+            $is_sup = sgd_is_supervisor_or_above( $current_user_id );
+            $now = current_time( 'mysql' );
+            if ( $is_sup ) {
+                $wpdb->update(
+                    $wpdb->prefix . 'sgd_quest_tasks',
+                    [
+                        'column_name'         => 'Selesai',
+                        'verification_status' => 'verified',
+                        'submitted_by'        => $task->submitted_by ?: $current_user_id,
+                        'submitted_at'        => $task->submitted_at ?: $now,
+                        'submission_notes'    => $notes ?: ( $task->submission_notes ?? '' ),
+                        'work_verified'       => 1,
+                        'verified_by'         => $current_user_id,
+                        'verified_at'         => $now,
+                        'is_blocked'          => 0,
+                        'updated_at'          => $now,
+                    ],
+                    [ 'id' => $task_id ]
+                );
+                sgd_complete_quest_task( $task_id, $current_user_id );
+            } else {
+                $wpdb->update(
+                    $wpdb->prefix . 'sgd_quest_tasks',
+                    [
+                        'column_name'         => 'Submitted',
+                        'verification_status' => 'submitted',
+                        'submitted_by'        => $current_user_id,
+                        'submitted_at'        => $now,
+                        'submission_notes'    => $notes,
+                        'work_verified'       => 0,
+                        'is_blocked'          => 0,
+                        'updated_at'          => $now,
+                    ],
+                    [ 'id' => $task_id ]
+                );
+            }
+
+            if ( function_exists( 'sgd_maybe_trigger_project_boss_raid' ) ) {
+                sgd_maybe_trigger_project_boss_raid( $task, $current_user_id, $project_before );
+            }
+
+            $dmg = function_exists( 'sgd_get_task_boss_hp' ) ? sgd_get_task_boss_hp( $task->quest_level ?? 'F' ) : 100;
+            $status_txt = $is_sup ? 'Selesai & Terverifikasi' : 'Submitted (Menunggu Verifikasi Supervisor)';
+            sgd_set_flash( 'celebration', "⚔️ SERANGAN BERHASIL! Tugas '{$task->title}' ({$status_txt}) mengurangi HP Boss sebesar -{$dmg} HP!" );
+
+            $pm_args = [ 'sgd_page' => 'project-manager' ];
+            $target_pid = $project_id ?: ( $project_before ? (int) $project_before->id : 0 );
+            if ( $target_pid > 0 ) {
+                $pm_args['project_id'] = $target_pid;
+            }
+            wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            exit;
+        }
+
+        // 34. Preview Boss Raid Slash Animation (Non-destructive demo trigger)
+        if ( $action === 'sgd_preview_boss_raid' ) {
+            $task_id    = (int) ( $_POST['task_id'] ?? 0 );
+            $project_id = (int) ( $_POST['project_id'] ?? 0 );
+            $task       = sgd_get_quest_task( $task_id );
+            $project    = function_exists( 'sgd_get_project' ) ? sgd_get_project( $project_id ) : null;
+            if ( $task && $project && function_exists( 'sgd_queue_boss_raid_animation' ) ) {
+                $dmg = sgd_get_task_boss_hp( $task->quest_level ?? 'F' );
+                $sim_before = clone $project;
+                $sim_after  = clone $project;
+                $sim_after->current_hp = max( 0, (int) $project->current_hp - $dmg );
+                $sim_before->current_hp = min( max( $dmg, (int) $project->max_hp ), $sim_after->current_hp + $dmg );
+                sgd_queue_boss_raid_animation( $current_user_id, $sim_before, $sim_after, $task, $current_user_id );
+            }
+            $pm_args = [ 'sgd_page' => 'project-manager' ];
+            if ( $project_id > 0 ) {
+                $pm_args['project_id'] = $project_id;
+            }
+            wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
             exit;
         }
 }

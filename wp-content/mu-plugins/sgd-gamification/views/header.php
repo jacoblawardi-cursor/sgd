@@ -40,6 +40,10 @@ $sos_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_tasks WHERE help
 $pending_orders_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sgd_redemptions WHERE status = 'pending'" );
 $submitted_kanban_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_quest_tasks WHERE column_name = 'Submitted' AND work_verified = 0" );
 $blocked_kanban_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_quest_tasks WHERE column_name = 'Blocked' OR is_blocked = 1" );
+$table_projects_hdr = $wpdb->prefix . 'sgd_projects';
+$projects_count_hdr = ( $wpdb->get_var( "SHOW TABLES LIKE '$table_projects_hdr'" ) === $table_projects_hdr )
+    ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_projects_hdr" )
+    : 0;
 
 $flash = sgd_get_flash();
 ?>
@@ -365,6 +369,12 @@ $mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + c
             🎯 KANBAN
             <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
                 <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
+            <?php endif; ?>
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">
+            🏗️ PROJECT MANAGER
+            <?php if ( $projects_count_hdr > 0 ): ?>
+                <span class="sgd-badge-count"><?php echo (int) $projects_count_hdr; ?></span>
             <?php endif; ?>
         </a>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">

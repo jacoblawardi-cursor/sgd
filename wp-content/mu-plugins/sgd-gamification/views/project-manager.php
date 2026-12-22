@@ -1,0 +1,1035 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) exit;
+
+$current_user    = wp_get_current_user();
+$current_user_id = (int) $current_user->ID;
+$op_lens         = function_exists( 'sgd_get_user_operational_lens' ) ? sgd_get_user_operational_lens( $current_user_id ) : 'technician';
+$can_manage_proj = function_exists( 'sgd_user_can_manage_projects' ) ? sgd_user_can_manage_projects( $current_user_id ) : current_user_can( 'administrator' );
+$is_teknisi_view = ( $op_lens === 'technician' );
+
+$projects        = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( true ) : [];
+$boss_options    = function_exists( 'sgd_get_project_boss_options' ) ? sgd_get_project_boss_options() : [];
+$quest_ranks     = function_exists( 'sgd_get_quest_ranks' ) ? sgd_get_quest_ranks() : [];
+$hp_map          = function_exists( 'sgd_get_task_boss_hp_map' ) ? sgd_get_task_boss_hp_map() : [ 'F' => 100, 'E' => 200, 'D' => 350, 'C' => 550, 'B' => 800, 'A' => 1200, 'S' => 2000 ];
+$all_users       = get_users();
+
+// Resolve selected project
+$requested_pid   = (int) ( $_GET['project_id'] ?? 0 );
+$selected_proj   = null;
+foreach ( $projects as $p ) {
+    if ( (int) $p->id === $requested_pid ) {
+        $selected_proj = $p;
+        break;
+    }
+}
+if ( ! $selected_proj && ! empty( $projects ) ) {
+    // For teknisi, prioritize first project where they have an active task
+    if ( $is_teknisi_view ) {
+        foreach ( $projects as $p ) {
+            foreach ( (array) ( $p->tasks ?? [] ) as $tk ) {
+                if ( ! in_array( $tk->column_name, [ 'Selesai', 'Submitted', 'Batal' ], true ) && in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true ) ) {
+                    $selected_proj = $p;
+                    break 2;
+                }
+            }
+        }
+    }
+    if ( ! $selected_proj ) {
+        $selected_proj = $projects[0];
+    }
+}
+
+// Compute summary KPIs
+$total_projects    = count( $projects );
+$completed_projs   = 0;
+$total_boss_hp_rem = 0;
+$total_boss_hp_max = 0;
+$my_active_raids   = 0;
+
+foreach ( $projects as $p ) {
+    if ( ! empty( $p->boss_defeated ) ) {
+        $completed_projs++;
+    }
+    $total_boss_hp_rem += (int) $p->current_hp;
+    $total_boss_hp_max += (int) $p->max_hp;
+    $p->has_my_active_task = false;
+    foreach ( (array) ( $p->tasks ?? [] ) as $tk ) {
+        if ( ! in_array( $tk->column_name, [ 'Selesai', 'Submitted', 'Batal' ], true ) && in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true ) ) {
+            $p->has_my_active_task = true;
+            $my_active_raids++;
+        }
+    }
+}
+
+// Prepare rich JSON payload for interactive geographic map markers + instant Detail & Edit Modal
+$sprite_bank_json = [
+    'buildings' => [],
+    'bosses'    => [],
+];
+for ( $st_i = 0; $st_i <= 4; $st_i++ ) {
+    $sprite_bank_json['buildings'][ (string) $st_i ] = function_exists( 'sgd_render_rts_building_svg' )
+        ? sgd_render_rts_building_svg( $st_i, 64 )
+        : '';
+}
+foreach ( array_keys( $boss_options ) as $bk ) {
+    $sprite_bank_json['bosses'][ $bk ] = function_exists( 'sgd_render_project_boss_svg' )
+        ? sgd_render_project_boss_svg( $bk, 64 )
+        : '';
+}
+
+$map_projects_json = [];
+foreach ( $projects as $p ) {
+    $p_tasks_payload = [];
+    foreach ( (array) ( $p->tasks ?? [] ) as $tk ) {
+        $tk_rank = function_exists( 'sgd_normalize_quest_rank' ) ? sgd_normalize_quest_rank( $tk->quest_level ?? 'F' ) : 'F';
+        $tk_hp   = (int) ( $tk->boss_hp ?? sgd_get_task_boss_hp( $tk_rank ) );
+        $is_done = ( $tk->column_name === 'Selesai' );
+        $is_sub  = ( $tk->column_name === 'Submitted' );
+        $is_hit  = ( $is_done || $is_sub );
+        $is_asgn = in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true );
+        $m_names = [];
+        foreach ( (array) ( $tk->members_detail ?? [] ) as $md ) {
+            $m_names[] = $md['display_name'];
+        }
+        $p_tasks_payload[] = [
+            'id'         => (int) $tk->id,
+            'title'      => (string) $tk->title,
+            'rank'       => (string) $tk_rank,
+            'boss_hp'    => $tk_hp,
+            'column'     => (string) $tk->column_name,
+            'is_done'    => $is_done,
+            'is_sub'     => $is_sub,
+            'is_hit'     => $is_hit,
+            'can_attack' => ! $is_hit && ( $is_asgn || $can_manage_proj ),
+            'members'    => $m_names,
+            'reward_xp'  => (int) ( $tk->reward_xp ?: 200 ),
+        ];
+    }
+
+    $map_projects_json[] = [
+        'id'              => (int) $p->id,
+        'team_id'         => (int) $p->team_id,
+        'name'            => (string) $p->name,
+        'address'         => (string) $p->address,
+        'description'     => (string) ( $p->description ?? '' ),
+        'region'          => (string) $p->region_label,
+        'creator_name'    => (string) ( $p->creator_name ?? 'Pimpinan' ),
+        'lat'             => (float) $p->lat,
+        'lng'             => (float) $p->lng,
+        'current_hp'      => (int) $p->current_hp,
+        'max_hp'          => (int) $p->max_hp,
+        'dealt_hp'        => (int) $p->dealt_hp,
+        'hp_percent'      => (int) $p->hp_percent,
+        'progress'        => (int) $p->progress_percent,
+        'stage'           => (int) $p->building_stage,
+        'stage_short'     => (string) ( $p->building_meta['short'] ?? 'Perancah' ),
+        'stage_label'     => (string) ( $p->building_meta['label'] ?? 'Tahap 1' ),
+        'stage_badge'     => (string) ( $p->building_meta['badge'] ?? '🚧 Pondasi' ),
+        'boss_style'      => (string) $p->boss_style,
+        'boss_name'       => (string) ( $p->boss_meta['name'] ?? 'Boss' ),
+        'boss_title'      => (string) ( $p->boss_meta['title'] ?? '' ),
+        'boss_accent'     => (string) ( $p->boss_meta['accent'] ?? '#f59e0b' ),
+        'boss_defeated'   => ! empty( $p->boss_defeated ),
+        'has_my_task'     => ! empty( $p->has_my_active_task ),
+        'total_tasks'     => (int) $p->total_tasks,
+        'done_tasks'      => (int) ( $p->done_tasks + $p->submitted_tasks ),
+        'active_tasks'    => (int) $p->active_tasks,
+        'url'             => add_query_arg( [ 'sgd_page' => 'project-manager', 'project_id' => $p->id ], home_url( '/' ) ) . '#sgd-pm-detail-section',
+        'kanban_url'      => add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $p->team_id ], home_url( '/' ) ),
+        'tasks'           => $p_tasks_payload,
+    ];
+}
+
+// Helper for projecting lat/lng onto 1200x560 Indonesian map SVG (lng 94.5..141.5, lat 6.5..-11.5)
+$proj_svg_pt = function( $lat, $lng ) {
+    $x = ( ( $lng - 94.5 ) / 47.0 ) * 1200.0;
+    $y = ( ( 6.5 - $lat ) / 18.0 ) * 560.0;
+    return [ round( $x, 1 ), round( $y, 1 ) ];
+};
+$poly_pts = function( array $latlngs ) use ( $proj_svg_pt ) {
+    $parts = [];
+    foreach ( $latlngs as $ll ) {
+        $p = $proj_svg_pt( $ll[0], $ll[1] );
+        $parts[] = $p[0] . ',' . $p[1];
+    }
+    return implode( ' ', $parts );
+};
+
+// Simplified real-geography coastlines of the Indonesian Archipelago (lat, lng)
+$islands = [
+    'Sumatra'    => [ [5.6,95.3],[3.6,98.7],[1.6,101.4],[-0.5,103.5],[-2.0,104.8],[-3.8,105.9],[-5.9,105.7],[-5.4,104.4],[-3.8,102.2],[-1.0,100.3],[1.5,98.8],[3.8,96.5],[5.5,95.2] ],
+    'Java'       => [ [-6.1,105.9],[-6.0,106.8],[-6.2,107.8],[-6.7,108.6],[-6.8,110.4],[-6.7,111.5],[-7.0,112.7],[-7.7,114.4],[-8.6,114.4],[-8.3,112.5],[-8.0,110.3],[-7.7,108.5],[-7.0,106.5],[-6.6,105.6] ],
+    'Madura'     => [ [-6.9,112.7],[-6.9,113.9],[-7.2,113.8],[-7.2,112.8] ],
+    'Bali'       => [ [-8.1,114.4],[-8.2,115.6],[-8.8,115.2],[-8.6,114.6] ],
+    'Lombok'     => [ [-8.3,116.0],[-8.3,116.7],[-8.9,116.5],[-8.8,115.9] ],
+    'Sumbawa'    => [ [-8.4,116.8],[-8.3,119.1],[-9.0,118.9],[-8.9,116.9] ],
+    'Flores'     => [ [-8.4,119.8],[-8.2,123.0],[-8.8,122.8],[-8.9,120.0] ],
+    'Sumba'      => [ [-9.4,119.0],[-9.6,120.7],[-10.3,120.4],[-9.9,119.1] ],
+    'Timor'      => [ [-8.5,127.0],[-9.4,125.5],[-10.3,123.5],[-9.9,123.6],[-8.7,125.6] ],
+    'Kalimantan' => [ [1.5,109.0],[2.0,112.0],[4.2,117.8],[1.0,118.9],[-1.2,116.9],[-3.8,116.1],[-4.1,114.6],[-3.4,111.7],[-2.8,110.2],[-0.5,109.1] ],
+    'Sulawesi'   => [ [1.6,125.0],[0.5,123.0],[0.9,120.8],[-0.8,119.8],[-3.5,119.0],[-5.6,119.5],[-5.5,120.5],[-3.6,120.5],[-4.8,122.6],[-3.8,122.9],[-1.5,123.3],[-0.4,121.6],[0.4,120.8],[1.1,122.5],[1.5,125.1] ],
+    'Halmahera'  => [ [2.1,128.0],[1.0,128.7],[-0.8,128.2],[0.1,127.5] ],
+    'Seram'      => [ [-2.8,128.1],[-3.1,130.8],[-3.8,130.5],[-3.5,128.0] ],
+    'Papua'      => [ [-0.8,131.0],[-1.5,134.1],[-2.4,136.5],[-2.5,140.9],[-8.5,141.0],[-8.3,138.6],[-5.5,137.8],[-4.5,135.0],[-3.2,132.5],[-1.8,131.2] ],
+];
+
+$city_refs = [
+    [ 'name' => 'Medan',      'lat' => 3.5952,  'lng' => 98.6722,  'tier' => 'indo' ],
+    [ 'name' => 'Palembang',  'lat' => -2.9761, 'lng' => 104.7754, 'tier' => 'indo' ],
+    [ 'name' => 'Jakarta',    'lat' => -6.2088, 'lng' => 106.8456, 'tier' => 'all' ],
+    [ 'name' => 'Bandung',    'lat' => -6.9175, 'lng' => 107.6191, 'tier' => 'all' ],
+    [ 'name' => 'Semarang',   'lat' => -6.9667, 'lng' => 110.4167, 'tier' => 'all' ],
+    [ 'name' => 'Yogyakarta', 'lat' => -7.7956, 'lng' => 110.3695, 'tier' => 'java' ],
+    [ 'name' => 'Surabaya',   'lat' => -7.2575, 'lng' => 112.7521, 'tier' => 'all' ],
+    [ 'name' => 'Denpasar',   'lat' => -8.6705, 'lng' => 115.2126, 'tier' => 'indo' ],
+    [ 'name' => 'Balikpapan', 'lat' => -1.2379, 'lng' => 116.8529, 'tier' => 'indo' ],
+    [ 'name' => 'Makassar',   'lat' => -5.1477, 'lng' => 119.4327, 'tier' => 'indo' ],
+    [ 'name' => 'Manado',     'lat' => 1.4748,  'lng' => 124.8421, 'tier' => 'indo' ],
+    [ 'name' => 'Jayapura',   'lat' => -2.5916, 'lng' => 140.6690, 'tier' => 'indo' ],
+    [ 'name' => 'Tangerang',  'lat' => -6.1783, 'lng' => 106.6319, 'tier' => 'jabo' ],
+    [ 'name' => 'Bekasi',     'lat' => -6.2383, 'lng' => 106.9756, 'tier' => 'jabo' ],
+    [ 'name' => 'Cikarang',   'lat' => -6.2865, 'lng' => 107.1520, 'tier' => 'jabo' ],
+    [ 'name' => 'Depok',      'lat' => -6.4025, 'lng' => 106.7942, 'tier' => 'jabo' ],
+    [ 'name' => 'Bogor',      'lat' => -6.5971, 'lng' => 106.8060, 'tier' => 'jabo' ],
+];
+?>
+
+<div class="sgd-pm-wrapper">
+
+    <!-- PAGE HEADER BANNER -->
+    <div class="sgd-pm-header">
+        <div class="sgd-pm-header-left">
+            <div class="sgd-pm-kicker">
+                <?php if ( $is_teknisi_view ): ?>
+                    ⚔️ MODE TEKNISI • PROJECT BOSS RAID ARENA
+                <?php else: ?>
+                    🏗️ PROJECT MANAGER • KOORDINATOR & PIMPINAN COMMAND
+                <?php endif; ?>
+            </div>
+            <h1 class="sgd-pm-title">
+                <?php echo $is_teknisi_view ? '⚔️ Project Boss Arena' : '🗺️ Project Manager'; ?>
+            </h1>
+            <p class="sgd-pm-subtitle">
+                <?php if ( $is_teknisi_view ): ?>
+                    Setiap proyek konstruksi adalah <strong>Boss 16-Bit</strong> Anda! Selesaikan tugas proyek bersama anggota tim untuk mengepung &amp; menebas Boss, menurunkan HP-nya, dan membangun gedung dari perancah hingga selesai 100%.
+                <?php else: ?>
+                    Peta proyek geografis dengan <strong>Boss Avatar 16-Bit (Chrono Trigger Style)</strong> &amp; grafik konstruksi ala <strong>RTS Game</strong>. Setiap tugas baru menambah HP Boss (Rank lebih tinggi = HP lebih besar), dan penyelesaian tugas mengembangkan bangunan dari perancah hingga gedung jadi.
+                <?php endif; ?>
+            </p>
+        </div>
+
+        <div class="sgd-pm-header-actions">
+            <div class="sgd-pm-kpi-strip">
+                <div class="sgd-pm-kpi-chip">
+                    <span class="sgd-pm-kpi-lbl">Proyek</span>
+                    <strong class="sgd-pm-kpi-val"><?php echo $total_projects; ?></strong>
+                </div>
+                <div class="sgd-pm-kpi-chip">
+                    <span class="sgd-pm-kpi-lbl">Selesai 100%</span>
+                    <strong class="sgd-pm-kpi-val" style="color:#16a34a;"><?php echo $completed_projs; ?></strong>
+                </div>
+                <div class="sgd-pm-kpi-chip">
+                    <span class="sgd-pm-kpi-lbl">Sisa Boss HP</span>
+                    <strong class="sgd-pm-kpi-val" style="color:#dc2626;"><?php echo number_format( $total_boss_hp_rem ); ?></strong>
+                </div>
+                <?php if ( $is_teknisi_view ): ?>
+                    <div class="sgd-pm-kpi-chip">
+                        <span class="sgd-pm-kpi-lbl">Tugas Raid Saya</span>
+                        <strong class="sgd-pm-kpi-val" style="color:#d97706;"><?php echo $my_active_raids; ?></strong>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <?php if ( $can_manage_proj ): ?>
+                <button type="button" class="sgd-btn sgd-btn-gold" id="sgd-pm-open-create-btn">
+                    ➕ Buat Proyek Baru
+                </button>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- BIG INTERACTIVE 16-BIT REAL-GEOGRAPHY PROJECT WORLD MAP      -->
+    <!-- ============================================================ -->
+    <section class="sgd-pm-map-card">
+        <div class="sgd-pm-map-toolbar">
+            <div class="sgd-pm-map-toolbar-left">
+                <span class="sgd-pm-map-title">🗺️ PETA OVERWORLD PROYEK (POSISI GEOGRAFIS)</span>
+                <div class="sgd-pm-map-presets">
+                    <button type="button" class="sgd-pm-map-btn active" data-map-preset="fit" title="Sesuaikan tampilan ke semua proyek">🎯 Fit Proyek</button>
+                    <button type="button" class="sgd-pm-map-btn" data-map-preset="jabodetabek" title="Zoom ke area Jabodetabek">📍 Jabodetabek</button>
+                    <button type="button" class="sgd-pm-map-btn" data-map-preset="java" title="Zoom ke Pulau Jawa">🏙️ Pulau Jawa</button>
+                    <button type="button" class="sgd-pm-map-btn" data-map-preset="indonesia" title="Lihat seluruh Indonesia">🇮🇩 Indonesia</button>
+                </div>
+            </div>
+            <div class="sgd-pm-map-toolbar-right">
+                <div class="sgd-pm-zoom-ctrls">
+                    <button type="button" class="sgd-pm-map-btn" id="sgd-pm-zoom-in" title="Perbesar Peta">＋</button>
+                    <button type="button" class="sgd-pm-map-btn" id="sgd-pm-zoom-out" title="Perkecil Peta">－</button>
+                </div>
+                <span class="sgd-pm-map-hint">Seret untuk geser • Scroll untuk zoom • Klik bangunan untuk buka Boss</span>
+            </div>
+        </div>
+
+        <div class="sgd-pm-map-viewport" id="sgd-pm-map-viewport" data-selected-project="<?php echo $selected_proj ? (int) $selected_proj->id : 0; ?>">
+            <!-- Pan/Zoom SVG Geography Layer (Chrono Trigger 16-bit SNES Overworld aesthetic) -->
+            <div class="sgd-pm-map-canvas" id="sgd-pm-map-canvas">
+                <svg class="sgd-pm-map-svg" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid meet" aria-label="Peta Proyek Geografis Indonesia">
+                    <defs>
+                        <pattern id="sgdOceanWaves" width="32" height="16" patternUnits="userSpaceOnUse">
+                            <rect width="32" height="16" fill="#0d2b4e"/>
+                            <rect x="2" y="4" width="8" height="2" fill="#133d6b"/>
+                            <rect x="18" y="11" width="10" height="2" fill="#133d6b"/>
+                            <rect x="11" y="3" width="3" height="2" fill="#194f87"/>
+                        </pattern>
+                        <pattern id="sgdLandGrid" width="12" height="12" patternUnits="userSpaceOnUse">
+                            <rect width="12" height="12" fill="#3a6e43"/>
+                            <rect x="0" y="0" width="6" height="6" fill="#417a4a"/>
+                            <rect x="6" y="6" width="6" height="6" fill="#36663e"/>
+                        </pattern>
+                        <filter id="sgdIslandGlow" x="-5%" y="-5%" width="110%" height="110%">
+                            <feDropShadow dx="0" dy="2" stdDeviation="1.2" flood-color="#041224" flood-opacity="0.7"/>
+                        </filter>
+                    </defs>
+
+                    <!-- Retro SNES Ocean Background -->
+                    <rect x="0" y="0" width="1200" height="560" fill="url(#sgdOceanWaves)"/>
+
+                    <!-- Latitude / Longitude Retro Navigation Grid -->
+                    <g stroke="rgba(147, 197, 253, 0.14)" stroke-width="1" stroke-dasharray="4 4">
+                        <?php for ( $gx = 100; $gx < 1200; $gx += 100 ): ?>
+                            <line x1="<?php echo $gx; ?>" y1="0" x2="<?php echo $gx; ?>" y2="560"/>
+                        <?php endfor; ?>
+                        <?php for ( $gy = 80; $gy < 560; $gy += 80 ): ?>
+                            <line x1="0" y1="<?php echo $gy; ?>" x2="1200" y2="<?php echo $gy; ?>"/>
+                        <?php endfor; ?>
+                    </g>
+
+                    <!-- Equator Line (0° Lat) -->
+                    <?php $eq_pt = $proj_svg_pt( 0, 100 ); ?>
+                    <line x1="0" y1="<?php echo $eq_pt[1]; ?>" x2="1200" y2="<?php echo $eq_pt[1]; ?>" stroke="rgba(253, 224, 71, 0.22)" stroke-width="1.2" stroke-dasharray="6 6"/>
+                    <text x="14" y="<?php echo $eq_pt[1] - 5; ?>" fill="rgba(253, 224, 71, 0.48)" font-size="9" font-family="monospace" font-weight="bold">KHATULISTIWA 0°</text>
+
+                    <!-- Shallow Coastal Shelf Halo -->
+                    <g fill="none" stroke="#1e6091" stroke-width="7" stroke-linejoin="round" opacity="0.65">
+                        <?php foreach ( $islands as $iname => $pts ): ?>
+                            <polygon points="<?php echo esc_attr( $poly_pts( $pts ) ); ?>"/>
+                        <?php endforeach; ?>
+                    </g>
+
+                    <!-- Archipelago Landmasses -->
+                    <g fill="url(#sgdLandGrid)" stroke="#b8d88e" stroke-width="1.6" stroke-linejoin="round" filter="url(#sgdIslandGlow)">
+                        <?php foreach ( $islands as $iname => $pts ): ?>
+                            <polygon points="<?php echo esc_attr( $poly_pts( $pts ) ); ?>"/>
+                        <?php endforeach; ?>
+                    </g>
+
+                    <!-- City Reference Labels -->
+                    <g class="sgd-pm-map-cities">
+                        <?php foreach ( $city_refs as $cr ):
+                            $cpt = $proj_svg_pt( $cr['lat'], $cr['lng'] );
+                        ?>
+                            <g class="sgd-map-city-ref tier-<?php echo esc_attr( $cr['tier'] ); ?>" data-tier="<?php echo esc_attr( $cr['tier'] ); ?>">
+                                <circle cx="<?php echo $cpt[0]; ?>" cy="<?php echo $cpt[1]; ?>" r="2.2" fill="#fde047" stroke="#0f172a" stroke-width="0.9"/>
+                                <text x="<?php echo $cpt[0] + 4; ?>" y="<?php echo $cpt[1] + 2.5; ?>" fill="#e2e8f0" stroke="#071324" stroke-width="2.4" paint-order="stroke" font-size="8.5" font-family="sans-serif" font-weight="700">
+                                    <?php echo esc_html( $cr['name'] ); ?>
+                                </text>
+                            </g>
+                        <?php endforeach; ?>
+                    </g>
+                </svg>
+            </div>
+
+            <!-- Crisp Unscaled Project Markers Overlay (Positioned dynamically by JS from real lat/lng!) -->
+            <div class="sgd-pm-markers-layer" id="sgd-pm-markers-layer"></div>
+
+            <!-- Bottom-right Compass & Stage Legend -->
+            <div class="sgd-pm-map-legend">
+                <span>🚧 Pondasi</span>
+                <span>🏗️ Rangka</span>
+                <span>🧱 Struktur</span>
+                <span>🏢 Finishing</span>
+                <span>🏛️ Selesai</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- SELECTED PROJECT BOSS COMMAND & TASK RAID DECK               -->
+    <!-- ============================================================ -->
+    <?php if ( $selected_proj ):
+        $sp = $selected_proj;
+        $sp_stage = (int) $sp->building_stage;
+        $sp_tasks = (array) ( $sp->tasks ?? [] );
+    ?>
+        <section class="sgd-pm-detail-grid" id="sgd-pm-detail-section">
+
+            <!-- LEFT COLUMN: 16-BIT PROJECT BOSS & RTS BUILDING EVOLUTION -->
+            <div class="sgd-pm-boss-card">
+                <div class="sgd-pm-boss-card-top">
+                    <div>
+                        <span class="sgd-pm-region-pill">📍 <?php echo esc_html( $sp->region_label ?: 'Indonesia' ); ?></span>
+                        <?php if ( ! empty( $sp->boss_defeated ) ): ?>
+                            <span class="sgd-pm-status-pill is-done">🏆 BOSS DIKALAHKAN • GEDUNG SELESAI</span>
+                        <?php elseif ( $is_teknisi_view ): ?>
+                            <span class="sgd-pm-status-pill is-boss">⚔️ TARGET BOSS ANDA</span>
+                        <?php else: ?>
+                            <span class="sgd-pm-status-pill is-active"><?php echo esc_html( $sp->building_meta['badge'] ?? '🚧 Konstruksi' ); ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ( $can_manage_proj ): ?>
+                        <div class="sgd-pm-boss-card-ctrls">
+                            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue sgd-pm-open-project-modal" data-project-id="<?php echo (int) $sp->id; ?>" data-modal-tab="edit" title="Edit Proyek">✏️ Edit Proyek</button>
+                            <form method="post" style="display:inline;" onsubmit="return confirm('Hapus proyek \'<?php echo esc_js( $sp->name ); ?>\' beserta seluruh tugas di dalamnya?');">
+                                <input type="hidden" name="sgd_action" value="sgd_delete_project">
+                                <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red" title="Hapus Proyek">🗑️</button>
+                            </form>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <h2 class="sgd-pm-project-name sgd-pm-clickable-title sgd-pm-open-project-modal" data-project-id="<?php echo (int) $sp->id; ?>" data-modal-tab="detail" title="Klik untuk melihat detail lengkap & edit proyek">
+                    <?php echo esc_html( $sp->name ); ?>
+                    <span class="sgd-pm-title-hint">🔍 Detail<?php echo $can_manage_proj ? ' / ✏️ Edit' : ''; ?></span>
+                </h2>
+                <div class="sgd-pm-project-addr">
+                    <span>🗺️</span>
+                    <span><?php echo esc_html( $sp->address ); ?></span>
+                    <small class="sgd-pm-coords">(<?php echo number_format( (float) $sp->lat, 4 ); ?>, <?php echo number_format( (float) $sp->lng, 4 ); ?>)</small>
+                </div>
+                <?php if ( ! empty( $sp->description ) ): ?>
+                    <p class="sgd-pm-project-desc"><?php echo esc_html( $sp->description ); ?></p>
+                <?php endif; ?>
+
+                <!-- 16-BIT CHRONO TRIGGER BOSS STAGE + RTS BUILDING SIDE-BY-SIDE -->
+                <div class="sgd-pm-arena-showcase" style="--boss-accent: <?php echo esc_attr( $sp->boss_meta['accent'] ?? '#f59e0b' ); ?>;">
+                    <div class="sgd-pm-arena-stars"></div>
+
+                    <!-- Project Boss Avatar -->
+                    <div class="sgd-pm-showcase-unit <?php echo ! empty( $sp->boss_defeated ) ? 'is-defeated' : ''; ?>">
+                        <div class="sgd-pm-unit-tag">👹 BOSS AVATAR (16-BIT)</div>
+                        <div class="sgd-pm-sprite-stage">
+                            <div class="sgd-pm-boss-aura"></div>
+                            <?php echo function_exists( 'sgd_render_project_boss_svg' ) ? sgd_render_project_boss_svg( $sp->boss_style, 118 ) : ''; ?>
+                            <?php if ( ! empty( $sp->boss_defeated ) ): ?>
+                                <span class="sgd-pm-defeated-stamp">VANQUISHED!</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="sgd-pm-unit-name"><?php echo esc_html( $sp->boss_meta['name'] ?? 'Boss Proyek' ); ?></div>
+                        <div class="sgd-pm-unit-sub"><?php echo esc_html( $sp->boss_meta['title'] ?? '' ); ?></div>
+                    </div>
+
+                    <div class="sgd-pm-arena-vs">⚡</div>
+
+                    <!-- RTS Construction Building Graphic -->
+                    <div class="sgd-pm-showcase-unit">
+                        <div class="sgd-pm-unit-tag">🏗️ KONSTRUKSI RTS (<?php echo (int) $sp->progress_percent; ?>%)</div>
+                        <div class="sgd-pm-sprite-stage">
+                            <?php echo function_exists( 'sgd_render_rts_building_svg' ) ? sgd_render_rts_building_svg( $sp_stage, 118 ) : ''; ?>
+                        </div>
+                        <div class="sgd-pm-unit-name"><?php echo esc_html( $sp->building_meta['short'] ?? 'Perancah' ); ?></div>
+                        <div class="sgd-pm-unit-sub"><?php echo esc_html( $sp->building_meta['label'] ?? '' ); ?></div>
+                    </div>
+                </div>
+
+                <!-- BIG SNES BOSS HP BAR -->
+                <div class="sgd-pm-hp-panel">
+                    <div class="sgd-pm-hp-header">
+                        <span class="sgd-pm-hp-label">❤️ BOSS HP PROYEK</span>
+                        <span class="sgd-pm-hp-numbers">
+                            <strong><?php echo number_format( (int) $sp->current_hp ); ?></strong> / <?php echo number_format( (int) $sp->max_hp ); ?> HP
+                            <small>(<?php echo (int) $sp->hp_percent; ?>% tersisa)</small>
+                        </span>
+                    </div>
+                    <div class="sgd-pm-hp-track">
+                        <div class="sgd-pm-hp-fill <?php echo $sp->hp_percent <= 25 ? 'is-low' : ( $sp->hp_percent <= 60 ? 'is-mid' : '' ); ?>" style="width: <?php echo (int) $sp->hp_percent; ?>%;"></div>
+                    </div>
+                    <div class="sgd-pm-hp-subrow">
+                        <span>💥 Total Damage: <strong><?php echo number_format( (int) $sp->dealt_hp ); ?> HP</strong></span>
+                        <span>📋 Tugas: <strong><?php echo (int) ( $sp->done_tasks + $sp->submitted_tasks ); ?>/<?php echo (int) $sp->total_tasks; ?></strong> dikerjakan</span>
+                    </div>
+                    <?php if ( (int) $sp->total_tasks === 0 ): ?>
+                        <div class="sgd-pm-hp-empty-note">
+                            ℹ️ Proyek baru dimulai dari perancah awal (0 HP). Tambahkan tugas untuk meningkatkan HP Boss sesuai Rank tugas!
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <!-- 5-STAGE RTS BUILDING EVOLUTION TIMELINE -->
+                <div class="sgd-pm-evolution-box">
+                    <div class="sgd-pm-evolution-title">🏗️ EVOLUSI BANGUNAN RTS (OTOMATIS SEIRING TUGAS SELESAI)</div>
+                    <div class="sgd-pm-evolution-steps">
+                        <?php for ( $st = 0; $st <= 4; $st++ ):
+                            $st_meta = function_exists( 'sgd_get_building_stage_meta' ) ? sgd_get_building_stage_meta( $st ) : [ 'short' => 'Tahap ' . ( $st + 1 ) ];
+                            $is_cur  = ( $sp_stage === $st );
+                            $is_pass = ( $sp_stage > $st );
+                        ?>
+                            <div class="sgd-pm-evo-step <?php echo $is_cur ? 'is-current' : ( $is_pass ? 'is-passed' : '' ); ?>" title="<?php echo esc_attr( $st_meta['label'] ?? '' ); ?>">
+                                <div class="sgd-pm-evo-icon">
+                                    <?php echo function_exists( 'sgd_render_rts_building_svg' ) ? sgd_render_rts_building_svg( $st, 42 ) : ''; ?>
+                                </div>
+                                <span class="sgd-pm-evo-lbl"><?php echo esc_html( $st_meta['short'] ); ?></span>
+                            </div>
+                        <?php endfor; ?>
+                    </div>
+                </div>
+
+                <div class="sgd-pm-boss-footer-links">
+                    <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $sp->team_id ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="width:100%; justify-content:center;">
+                        🎯 Buka Papan Kanban Proyek Ini ➔
+                    </a>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: PROJECT TASKS (HP CONTRIBUTORS & BOSS RAID TARGETS) -->
+            <div class="sgd-pm-tasks-card">
+                <div class="sgd-pm-tasks-header">
+                    <div>
+                        <h3 class="sgd-pm-tasks-title">
+                            <?php echo $is_teknisi_view ? '⚔️ Daftar Serangan (Tugas Proyek)' : '📋 Tugas Proyek & Kontribusi HP Boss'; ?>
+                        </h3>
+                        <p class="sgd-pm-tasks-sub">
+                            Setiap tugas baru menambah HP Boss sesuai Rank. Saat teknisi menyelesaikan tugas, seluruh anggota tugas akan mengepung Boss &amp; pelaksana menebas Boss!
+                        </p>
+                    </div>
+                    <?php if ( $can_manage_proj ): ?>
+                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="sgd-pm-toggle-add-task">
+                            ➕ Tambah Tugas (+HP Boss)
+                        </button>
+                    <?php endif; ?>
+                </div>
+
+                <!-- HP PER RANK LEGEND -->
+                <div class="sgd-pm-rank-hp-strip">
+                    <span class="sgd-pm-rank-hp-caption">👹 Skala HP Boss per Level Tugas:</span>
+                    <?php foreach ( $hp_map as $rk_code => $rk_hp ):
+                        $rk_info = $quest_ranks[ $rk_code ] ?? [ 'icon' => '⚔️', 'color' => '#94a3b8' ];
+                    ?>
+                        <span class="sgd-pm-rank-hp-pill" style="border-color:<?php echo esc_attr( $rk_info['color'] ); ?>;">
+                            <?php echo esc_html( $rk_info['icon'] . ' ' . $rk_code ); ?>: <strong>+<?php echo number_format( $rk_hp ); ?> HP</strong>
+                        </span>
+                    <?php endforeach; ?>
+                </div>
+
+                <!-- INLINE ADD TASK FORM (COORDINATOR & PIMPINAN) -->
+                <?php if ( $can_manage_proj ): ?>
+                    <div class="sgd-pm-add-task-panel" id="sgd-pm-add-task-panel" style="<?php echo empty( $sp_tasks ) ? '' : 'display:none;'; ?>">
+                        <form method="post" class="sgd-pm-add-task-form">
+                            <input type="hidden" name="sgd_action" value="sgd_create_quest_task">
+                            <input type="hidden" name="team_id" value="<?php echo (int) $sp->team_id; ?>">
+                            <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                            <input type="hidden" name="column_name" value="Dikerjakan">
+                            <input type="hidden" name="redirect_to" value="project-manager">
+
+                            <div class="sgd-pm-form-row-2">
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">Judul Tugas Proyek *</label>
+                                    <input type="text" name="task_title" class="sgd-form-input" placeholder="Contoh: Pemasangan Panel Induk Lantai 3" required maxlength="255">
+                                </div>
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">⚔️ Level / Rank Tugas (Menentukan +HP Boss) *</label>
+                                    <select name="quest_level" class="sgd-form-select" id="sgd-pm-task-rank-select">
+                                        <?php foreach ( $quest_ranks as $rk => $rdata ):
+                                            $r_hp = $hp_map[ $rk ] ?? 100;
+                                        ?>
+                                            <option value="<?php echo esc_attr( $rk ); ?>" data-hp="<?php echo (int) $r_hp; ?>" <?php selected( $rk, 'D' ); ?>>
+                                                <?php echo esc_html( $rdata['icon'] . ' Rank ' . $rk . ' — +' . number_format( $r_hp ) . ' HP Boss (' . $rdata['scope'] . ')' ); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="sgd-form-group" style="margin-bottom:10px;">
+                                <label class="sgd-form-label">👥 Anggota Tugas (Semua avatar anggota akan mengepung Boss saat tugas selesai!)</label>
+                                <div class="sgd-pm-member-picker">
+                                    <?php foreach ( $all_users as $u ):
+                                        $u_job = function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $u->ID ) : 'Teknisi';
+                                        $u_av  = function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $u->ID ) : '⚔️';
+                                        $default_checked = in_array( $u->user_login, [ 'employee', 'employee3' ], true );
+                                    ?>
+                                        <label class="sgd-pm-member-chip-opt <?php echo $default_checked ? 'is-checked' : ''; ?>">
+                                            <input type="checkbox" name="assigned_user_ids[]" value="<?php echo (int) $u->ID; ?>" <?php checked( $default_checked ); ?>>
+                                            <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $u_av, 24 ) : $u_av; ?></span>
+                                            <span>
+                                                <strong><?php echo esc_html( $u->display_name ); ?></strong>
+                                                <small><?php echo esc_html( $u_job ); ?></small>
+                                            </span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+
+                            <div class="sgd-pm-form-row-3">
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">📅 Tanggal Dikerjakan</label>
+                                    <input type="date" name="scheduled_date" class="sgd-form-input" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>">
+                                </div>
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">⭐ Hadiah XP</label>
+                                    <input type="number" name="reward_xp" class="sgd-form-input" value="300" min="50" step="50">
+                                </div>
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">💎 Hadiah Diamonds</label>
+                                    <input type="number" name="reward_gold" class="sgd-form-input" value="100" min="0" step="10">
+                                </div>
+                            </div>
+
+                            <div class="sgd-pm-add-task-footer">
+                                <span class="sgd-pm-hp-preview-badge" id="sgd-pm-hp-preview-badge">👹 Menambah +350 HP ke Boss Proyek</span>
+                                <div style="display:flex; gap:8px;">
+                                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-pm-cancel-add-task">Batal</button>
+                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-gold">⚔️ Simpan Tugas &amp; Tambah HP Boss</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                <?php endif; ?>
+
+                <!-- TASK LIST -->
+                <?php if ( empty( $sp_tasks ) ): ?>
+                    <div class="sgd-pm-empty-tasks">
+                        <div style="font-size:36px; margin-bottom:8px;">🚧</div>
+                        <strong>Belum ada tugas pada proyek ini.</strong>
+                        <p>Tambahkan tugas proyek untuk memunculkan HP Boss dan memulai tahap pembangunan dari perancah!</p>
+                    </div>
+                <?php else: ?>
+                    <div class="sgd-pm-task-list">
+                        <?php foreach ( $sp_tasks as $tk ):
+                            $tk_rank     = function_exists( 'sgd_normalize_quest_rank' ) ? sgd_normalize_quest_rank( $tk->quest_level ?? 'F' ) : 'F';
+                            $tk_rk_info  = $quest_ranks[ $tk_rank ] ?? [ 'icon' => '⚔️', 'color' => '#94a3b8' ];
+                            $tk_hp       = (int) ( $tk->boss_hp ?? sgd_get_task_boss_hp( $tk_rank ) );
+                            $is_done     = ( $tk->column_name === 'Selesai' );
+                            $is_sub      = ( $tk->column_name === 'Submitted' );
+                            $is_hit      = ( $is_done || $is_sub );
+                            $is_assigned = in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true );
+                            $can_attack  = ! $is_hit && ( $is_assigned || $can_manage_proj );
+                        ?>
+                            <div class="sgd-pm-task-item <?php echo $is_hit ? 'is-completed' : 'is-active'; ?> <?php echo $is_assigned && ! $is_hit ? 'is-mine' : ''; ?>">
+                                <div class="sgd-pm-task-top">
+                                    <div class="sgd-pm-task-badges">
+                                        <span class="sgd-pm-task-rank" style="border-color:<?php echo esc_attr( $tk_rk_info['color'] ); ?>; color:<?php echo esc_attr( $tk_rk_info['color'] ); ?>;">
+                                            <?php echo esc_html( $tk_rk_info['icon'] . ' Rank ' . $tk_rank ); ?>
+                                        </span>
+                                        <?php if ( $is_hit ): ?>
+                                            <span class="sgd-pm-task-hp-chip is-dealt">💥 -<?php echo number_format( $tk_hp ); ?> HP DEALT</span>
+                                        <?php else: ?>
+                                            <span class="sgd-pm-task-hp-chip is-alive">❤️ +<?php echo number_format( $tk_hp ); ?> HP Boss</span>
+                                        <?php endif; ?>
+
+                                        <?php if ( $is_done ): ?>
+                                            <span class="sgd-pill sgd-pill-forest">✅ Selesai (Terverifikasi)</span>
+                                        <?php elseif ( $is_sub ): ?>
+                                            <span class="sgd-pill sgd-pill-amber">📤 Submitted (Menunggu Verifikasi)</span>
+                                        <?php else: ?>
+                                            <span class="sgd-pill sgd-pill-charcoal"><?php echo esc_html( $tk->column_name ); ?></span>
+                                        <?php endif; ?>
+
+                                        <?php if ( $is_assigned && ! $is_hit ): ?>
+                                            <span class="sgd-pill sgd-pill-forest">👤 Tugas Anda</span>
+                                        <?php endif; ?>
+                                    </div>
+
+                                    <span class="sgd-pm-task-xp">+<?php echo (int) ( $tk->reward_xp ?: 200 ); ?> XP ⭐</span>
+                                </div>
+
+                                <div class="sgd-pm-task-title-row">
+                                    <h4 class="sgd-pm-task-name"><?php echo esc_html( $tk->title ); ?></h4>
+                                </div>
+
+                                <div class="sgd-pm-task-bottom">
+                                    <!-- Assigned Party Members who will surround the Boss -->
+                                    <div class="sgd-pm-task-party">
+                                        <span class="sgd-pm-party-lbl">Tim Raid (<?php echo count( (array) ( $tk->members_detail ?? [] ) ); ?>):</span>
+                                        <div class="sgd-pm-party-avatars">
+                                            <?php foreach ( (array) ( $tk->members_detail ?? [] ) as $md ): ?>
+                                                <span class="sgd-pm-party-pill" title="<?php echo esc_attr( $md['display_name'] . ' • ' . $md['job_class'] . ' (Lv.' . $md['level'] . ')' ); ?>">
+                                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $md['avatar'], 22 ) : $md['avatar']; ?></span>
+                                                    <span><?php echo esc_html( $md['display_name'] ); ?></span>
+                                                </span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+
+                                    <div class="sgd-pm-task-actions">
+                                        <?php if ( $can_attack ): ?>
+                                            <button type="button"
+                                                    class="sgd-btn sgd-btn-sm sgd-btn-gold sgd-pm-attack-btn"
+                                                    data-task-id="<?php echo (int) $tk->id; ?>"
+                                                    data-project-id="<?php echo (int) $sp->id; ?>"
+                                                    data-task-title="<?php echo esc_attr( $tk->title ); ?>"
+                                                    data-boss-dmg="<?php echo (int) $tk_hp; ?>"
+                                                    data-boss-name="<?php echo esc_attr( $sp->name ); ?>">
+                                                ⚔️ Selesaikan &amp; Tebas Boss (-<?php echo number_format( $tk_hp ); ?> HP)
+                                            </button>
+                                        <?php elseif ( $is_sub && $can_manage_proj ): ?>
+                                            <form method="post" style="display:inline;">
+                                                <input type="hidden" name="sgd_action" value="sgd_verify_quest_work">
+                                                <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
+                                                <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                                <input type="hidden" name="verify_mode" value="verify_and_close">
+                                                <input type="hidden" name="redirect_to" value="project-manager">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi Selesai</button>
+                                            </form>
+                                        <?php endif; ?>
+
+                                        <!-- Replay / Preview Boss Slash Demo button -->
+                                        <form method="post" style="display:inline;">
+                                            <input type="hidden" name="sgd_action" value="sgd_preview_boss_raid">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
+                                            <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue" title="Lihat animasi 16-bit tim mengepung &amp; menebas Boss">
+                                                🎬 Preview Slash
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+
+    <!-- ============================================================ -->
+    <!-- ALL PROJECTS ROSTER GRID                                     -->
+    <!-- ============================================================ -->
+    <section class="sgd-pm-roster-section">
+        <div class="sgd-pm-roster-head">
+            <h3>🏘️ Semua Proyek di Peta (<?php echo $total_projects; ?>)</h3>
+            <?php if ( $can_manage_proj ): ?>
+                <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold sgd-pm-open-create-trigger">➕ Tambah Proyek</button>
+            <?php endif; ?>
+        </div>
+
+        <?php if ( empty( $projects ) ): ?>
+            <div class="sgd-pm-empty-tasks">
+                <div style="font-size:40px; margin-bottom:10px;">🗺️</div>
+                <strong>Belum ada proyek terdaftar.</strong>
+                <p>Koordinator atau Pimpinan dapat membuat proyek baru dengan mengisi Nama Proyek &amp; Alamat.</p>
+            </div>
+        <?php else: ?>
+            <div class="sgd-pm-roster-grid">
+                <?php foreach ( $projects as $p ):
+                    $is_sel = ( $selected_proj && (int) $selected_proj->id === (int) $p->id );
+                    $p_url  = add_query_arg( [ 'sgd_page' => 'project-manager', 'project_id' => $p->id ], home_url( '/' ) ) . '#sgd-pm-detail-section';
+                ?>
+                    <div class="sgd-pm-roster-card sgd-pm-open-project-modal <?php echo $is_sel ? 'is-selected' : ''; ?> <?php echo ! empty( $p->boss_defeated ) ? 'is-defeated' : ''; ?>"
+                         role="button"
+                         tabindex="0"
+                         data-project-id="<?php echo (int) $p->id; ?>"
+                         data-modal-tab="detail"
+                         title="Klik untuk melihat detail<?php echo $can_manage_proj ? ' & mengedit' : ''; ?> proyek <?php echo esc_attr( $p->name ); ?>">
+                        <div class="sgd-pm-roster-sprites">
+                            <span title="<?php echo esc_attr( $p->building_meta['label'] ?? '' ); ?>">
+                                <?php echo function_exists( 'sgd_render_rts_building_svg' ) ? sgd_render_rts_building_svg( $p->building_stage, 56 ) : ''; ?>
+                            </span>
+                            <span class="sgd-pm-roster-boss-mini" title="Boss: <?php echo esc_attr( $p->boss_meta['name'] ?? '' ); ?>">
+                                <?php echo function_exists( 'sgd_render_project_boss_svg' ) ? sgd_render_project_boss_svg( $p->boss_style, 42 ) : ''; ?>
+                            </span>
+                        </div>
+                        <div class="sgd-pm-roster-body">
+                            <div class="sgd-pm-roster-top">
+                                <span class="sgd-pm-roster-region">📍 <?php echo esc_html( $p->region_label ); ?></span>
+                                <span class="sgd-pm-roster-pct"><?php echo (int) $p->progress_percent; ?>%</span>
+                            </div>
+                            <div class="sgd-pm-roster-name"><?php echo esc_html( $p->name ); ?></div>
+                            <div class="sgd-pm-roster-addr"><?php echo esc_html( wp_trim_words( $p->address, 8 ) ); ?></div>
+                            <div class="sgd-pm-mini-hp-track">
+                                <div class="sgd-pm-mini-hp-fill" style="width:<?php echo (int) $p->hp_percent; ?>%;"></div>
+                            </div>
+                            <div class="sgd-pm-roster-meta">
+                                <span>❤️ <?php echo number_format( (int) $p->current_hp ); ?>/<?php echo number_format( (int) $p->max_hp ); ?> HP</span>
+                                <span><?php echo esc_html( $p->building_meta['badge'] ?? '' ); ?></span>
+                            </div>
+                            <div class="sgd-pm-roster-actions">
+                                <button type="button" class="sgd-pm-card-action-btn sgd-pm-open-project-modal" data-project-id="<?php echo (int) $p->id; ?>" data-modal-tab="detail">
+                                    🔍 Detail
+                                </button>
+                                <?php if ( $can_manage_proj ): ?>
+                                    <button type="button" class="sgd-pm-card-action-btn is-edit sgd-pm-open-project-modal" data-project-id="<?php echo (int) $p->id; ?>" data-modal-tab="edit">
+                                        ✏️ Edit
+                                    </button>
+                                <?php endif; ?>
+                                <a href="<?php echo esc_url( $p_url ); ?>" class="sgd-pm-card-action-btn is-focus" onclick="event.stopPropagation();">
+                                    📌 Papan
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- MODAL: CREATE NEW PROJECT (COORDINATOR & PIMPINAN ONLY)      -->
+<!-- ============================================================ -->
+<?php if ( $can_manage_proj ): ?>
+    <div class="sgd-modal-backdrop" id="sgd-pm-create-modal">
+        <div class="sgd-modal-box" style="max-width:580px;">
+            <div class="sgd-modal-header">
+                <h3 class="sgd-modal-title">🏗️ Buat Proyek Baru di Peta</h3>
+                <button type="button" class="sgd-modal-close sgd-pm-modal-close">&times;</button>
+            </div>
+            <form method="post">
+                <input type="hidden" name="sgd_action" value="sgd_create_project">
+                <div class="sgd-modal-body">
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">Nama Proyek *</label>
+                        <input type="text" name="project_name" class="sgd-form-input" placeholder="Contoh: Gedung Perkantoran Sinar Graha Semarang" required maxlength="255">
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">Alamat Proyek (untuk posisi otomatis di Peta) *</label>
+                        <div style="display:flex; gap:8px; align-items:flex-start;">
+                            <textarea name="project_address" id="sgd-pm-create-address" rows="2" class="sgd-form-textarea" placeholder="Contoh: Jl. Pemuda No. 118, Semarang, Jawa Tengah" required style="flex:1;"></textarea>
+                            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-pm-geocode-create-btn" title="Cari koordinat otomatis dari alamat">📍 Cek Peta</button>
+                        </div>
+                        <small id="sgd-pm-create-geo-status" style="color:var(--sgd-text-muted); font-size:11px; display:block; margin-top:4px;">
+                            ℹ️ Sistem otomatis menempatkan proyek sesuai kota/kecamatan di alamat (Jakarta, Bandung, Surabaya, Bali, Medan, dll).
+                        </small>
+                    </div>
+
+                    <div class="sgd-pm-form-row-2">
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label">Latitude (Opsional / Otomatis)</label>
+                            <input type="text" name="project_lat" id="sgd-pm-create-lat" class="sgd-form-input" placeholder="Otomatis dari alamat">
+                        </div>
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label">Longitude (Opsional / Otomatis)</label>
+                            <input type="text" name="project_lng" id="sgd-pm-create-lng" class="sgd-form-input" placeholder="Otomatis dari alamat">
+                        </div>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">👹 Pilih Avatar Boss 16-Bit (Chrono Trigger Style)</label>
+                        <div class="sgd-pm-boss-picker">
+                            <?php $bi = 0; foreach ( $boss_options as $bkey => $bopt ): ?>
+                                <label class="sgd-pm-boss-choice <?php echo $bi === 0 ? 'is-selected' : ''; ?>">
+                                    <input type="radio" name="boss_style" value="<?php echo esc_attr( $bkey ); ?>" <?php checked( $bi === 0 ); ?>>
+                                    <span class="sgd-pm-boss-choice-sprite">
+                                        <?php echo function_exists( 'sgd_render_project_boss_svg' ) ? sgd_render_project_boss_svg( $bkey, 58 ) : ''; ?>
+                                    </span>
+                                    <strong><?php echo esc_html( $bopt['name'] ); ?></strong>
+                                    <small><?php echo esc_html( $bopt['title'] ); ?></small>
+                                </label>
+                            <?php $bi++; endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">Deskripsi Proyek (Opsional)</label>
+                        <textarea name="project_description" rows="2" class="sgd-form-textarea" placeholder="Lingkup pekerjaan konstruksi, target, atau catatan proyek..."></textarea>
+                    </div>
+
+                    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue sgd-pm-modal-close">Batal</button>
+                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-gold">🏗️ Buat Proyek &amp; Pasang di Peta</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+<?php endif; ?>
+
+<!-- ============================================================ -->
+<!-- UNIFIED INTERACTIVE PROJECT DETAIL & EDIT MODAL (ANY PROJECT) -->
+<!-- ============================================================ -->
+<div class="sgd-modal-backdrop" id="sgd-pm-detail-modal" data-can-manage="<?php echo $can_manage_proj ? '1' : '0'; ?>">
+    <div class="sgd-modal-box sgd-pm-dmodal-box" style="max-width:740px;">
+        <div class="sgd-modal-header">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0;">
+                <h3 class="sgd-modal-title" id="sgd-pm-dmodal-title" style="margin:0;">🏗️ Detail Proyek</h3>
+                <span class="sgd-pm-dmodal-region" id="sgd-pm-dmodal-region">📍 Indonesia</span>
+            </div>
+            <button type="button" class="sgd-modal-close sgd-pm-modal-close">&times;</button>
+        </div>
+
+        <!-- Tab Switcher: Detail & Tugas | Edit Proyek -->
+        <div class="sgd-pm-dmodal-tabs">
+            <button type="button" class="sgd-pm-dmodal-tab active" data-dmodal-tab="detail">🔍 Detail &amp; Tugas</button>
+            <button type="button" class="sgd-pm-dmodal-tab" data-dmodal-tab="edit">
+                ✏️ Edit Proyek <?php echo $can_manage_proj ? '' : '🔒'; ?>
+            </button>
+        </div>
+
+        <!-- TAB 1: PROJECT DETAIL & TASKS -->
+        <div class="sgd-modal-body sgd-pm-dmodal-pane active" id="sgd-pm-dmodal-pane-detail">
+            <div class="sgd-pm-dmodal-hero">
+                <div class="sgd-pm-dmodal-sprites">
+                    <div class="sgd-pm-dmodal-sprite-box">
+                        <span class="sgd-pm-dmodal-sprite-lbl">👹 BOSS 16-BIT</span>
+                        <div id="sgd-pm-dmodal-boss-svg"></div>
+                        <strong id="sgd-pm-dmodal-boss-name">Boss</strong>
+                    </div>
+                    <div class="sgd-pm-dmodal-sprite-box">
+                        <span class="sgd-pm-dmodal-sprite-lbl">🏗️ KONSTRUKSI RTS</span>
+                        <div id="sgd-pm-dmodal-bldg-svg"></div>
+                        <strong id="sgd-pm-dmodal-stage-lbl">Perancah</strong>
+                    </div>
+                </div>
+                <div class="sgd-pm-dmodal-info">
+                    <div class="sgd-pm-dmodal-addr" id="sgd-pm-dmodal-address">Alamat proyek</div>
+                    <div class="sgd-pm-dmodal-coords" id="sgd-pm-dmodal-coords"></div>
+                    <p class="sgd-pm-dmodal-desc" id="sgd-pm-dmodal-desc"></p>
+
+                    <div class="sgd-pm-dmodal-hp-wrap">
+                        <div class="sgd-pm-dmodal-hp-row">
+                            <span>❤️ BOSS HP</span>
+                            <strong id="sgd-pm-dmodal-hp-text">0 / 0 HP</strong>
+                        </div>
+                        <div class="sgd-pm-hp-track">
+                            <div class="sgd-pm-hp-fill" id="sgd-pm-dmodal-hp-fill" style="width:100%;"></div>
+                        </div>
+                        <div class="sgd-pm-dmodal-hp-meta">
+                            <span id="sgd-pm-dmodal-progress-text">0% selesai</span>
+                            <span id="sgd-pm-dmodal-tasks-count">0 tugas</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sgd-pm-dmodal-tasks-head">
+                <strong>📋 Daftar Tugas Proyek</strong>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <a href="#" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-pm-dmodal-board-link">📌 Fokus di Papan Utama</a>
+                    <a href="#" class="sgd-btn sgd-btn-sm sgd-btn-green" id="sgd-pm-dmodal-kanban-link">🎯 Buka Kanban</a>
+                    <?php if ( $can_manage_proj ): ?>
+                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold" id="sgd-pm-dmodal-goto-edit">✏️ Edit Proyek</button>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="sgd-pm-dmodal-task-list" id="sgd-pm-dmodal-task-list"></div>
+        </div>
+
+        <!-- TAB 2: EDIT PROJECT -->
+        <div class="sgd-modal-body sgd-pm-dmodal-pane" id="sgd-pm-dmodal-pane-edit">
+            <?php if ( ! $can_manage_proj ): ?>
+                <div class="sgd-pm-empty-tasks" style="margin:12px 0;">
+                    <div style="font-size:32px; margin-bottom:8px;">🔒</div>
+                    <strong>Mode Lihat Saja (Teknisi)</strong>
+                    <p>Hanya pengguna peran <strong>Koordinator</strong> atau <strong>Pimpinan</strong> yang dapat mengedit atau menghapus proyek. Anda dapat beralih peran di bar atas jika ingin menguji pengeditan proyek.</p>
+                </div>
+            <?php else: ?>
+                <form method="post" id="sgd-pm-dmodal-edit-form">
+                    <input type="hidden" name="sgd_action" value="sgd_update_project">
+                    <input type="hidden" name="project_id" id="sgd-pm-edit-id" value="0">
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">Nama Proyek *</label>
+                        <input type="text" name="project_name" id="sgd-pm-edit-name" class="sgd-form-input" required maxlength="255">
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">Alamat Proyek *</label>
+                        <div style="display:flex; gap:8px; align-items:flex-start;">
+                            <textarea name="project_address" id="sgd-pm-edit-address" rows="2" class="sgd-form-textarea" required style="flex:1;"></textarea>
+                            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-pm-geocode-edit-btn" title="Cari koordinat baru dari alamat">📍 Cek Peta</button>
+                        </div>
+                        <small id="sgd-pm-edit-geo-status" style="color:#93c5fd; font-size:11px; display:block; margin-top:4px;">
+                            ℹ️ Ubah alamat dan kosongkan Lat/Lng (atau klik Cek Peta) untuk memindahkan posisi proyek di peta otomatis.
+                        </small>
+                    </div>
+
+                    <div class="sgd-pm-form-row-2">
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label">Latitude</label>
+                            <input type="text" name="project_lat" id="sgd-pm-edit-lat" class="sgd-form-input" placeholder="Otomatis dari alamat">
+                        </div>
+                        <div class="sgd-form-group">
+                            <label class="sgd-form-label">Longitude</label>
+                            <input type="text" name="project_lng" id="sgd-pm-edit-lng" class="sgd-form-input" placeholder="Otomatis dari alamat">
+                        </div>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">👹 Avatar Boss 16-Bit (Chrono Trigger Style)</label>
+                        <div class="sgd-pm-boss-picker" id="sgd-pm-edit-boss-picker">
+                            <?php foreach ( $boss_options as $bkey => $bopt ): ?>
+                                <label class="sgd-pm-boss-choice" data-boss-key="<?php echo esc_attr( $bkey ); ?>">
+                                    <input type="radio" name="boss_style" value="<?php echo esc_attr( $bkey ); ?>">
+                                    <span class="sgd-pm-boss-choice-sprite">
+                                        <?php echo function_exists( 'sgd_render_project_boss_svg' ) ? sgd_render_project_boss_svg( $bkey, 52 ) : ''; ?>
+                                    </span>
+                                    <strong><?php echo esc_html( $bopt['name'] ); ?></strong>
+                                    <small><?php echo esc_html( $bopt['title'] ); ?></small>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">Deskripsi Proyek</label>
+                        <textarea name="project_description" id="sgd-pm-edit-desc" rows="2" class="sgd-form-textarea"></textarea>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:16px;">
+                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-red" id="sgd-pm-edit-delete-trigger">🗑️ Hapus Proyek</button>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue sgd-pm-modal-close">Batal</button>
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-gold">💾 Simpan Perubahan</button>
+                        </div>
+                    </div>
+                </form>
+
+                <form method="post" id="sgd-pm-dmodal-delete-form" style="display:none;">
+                    <input type="hidden" name="sgd_action" value="sgd_delete_project">
+                    <input type="hidden" name="project_id" id="sgd-pm-delete-id" value="0">
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODAL: FINISH TASK & SLASH BOSS                              -->
+<!-- ============================================================ -->
+<div class="sgd-modal-backdrop" id="sgd-pm-attack-modal">
+    <div class="sgd-modal-box" style="max-width:500px;">
+        <div class="sgd-modal-header">
+            <h3 class="sgd-modal-title">⚔️ Selesaikan Tugas &amp; Tebas Boss Proyek!</h3>
+            <button type="button" class="sgd-modal-close sgd-pm-modal-close">&times;</button>
+        </div>
+        <form method="post" enctype="multipart/form-data">
+            <input type="hidden" name="sgd_action" value="sgd_finish_project_task">
+            <input type="hidden" name="task_id" id="sgd-pm-atk-task-id" value="0">
+            <input type="hidden" name="project_id" id="sgd-pm-atk-project-id" value="0">
+            <div class="sgd-modal-body">
+                <div class="sgd-submit-summary-card">
+                    <div style="font-size:11px; font-weight:800; color:var(--sgd-amber); letter-spacing:0.6px;">TARGET BOSS PROYEK:</div>
+                    <div id="sgd-pm-atk-boss-name" style="font-size:15px; font-weight:800; margin-top:2px;">Nama Proyek</div>
+                    <div id="sgd-pm-atk-task-title" style="font-size:13px; color:var(--sgd-text-muted); margin-top:4px;">Judul Tugas</div>
+                    <div style="margin-top:8px; font-size:12px; font-weight:800; color:#dc2626;">
+                        💥 Serangan ini akan mengurangi HP Boss sebesar <span id="sgd-pm-atk-dmg">-100 HP</span>!
+                    </div>
+                </div>
+
+                <div class="sgd-form-group" style="margin-top:12px;">
+                    <label class="sgd-form-label">Catatan Pengerjaan (Opsional)</label>
+                    <textarea name="submission_notes" rows="2" class="sgd-form-textarea" placeholder="Contoh: Pemasangan selesai, uji fungsi normal..."></textarea>
+                </div>
+
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label">Foto Bukti Pengerjaan (Opsional)</label>
+                    <input type="file" name="evidence_photo" accept="image/*" class="sgd-form-input">
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue sgd-pm-modal-close">Batal</button>
+                    <button type="submit" class="sgd-btn sgd-btn-gold">⚔️ Selesaikan &amp; Tebas Boss!</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Project Map Data & Shared 16-Bit Sprite Bank -->
+<script id="sgd-pm-sprite-bank" type="application/json"><?php echo wp_json_encode( $sprite_bank_json ); ?></script>
+<script id="sgd-pm-map-data" type="application/json"><?php echo wp_json_encode( $map_projects_json ); ?></script>

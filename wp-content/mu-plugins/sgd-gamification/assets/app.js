@@ -3592,4 +3592,716 @@ document.addEventListener('DOMContentLoaded', function() {
             if (rad) rad.checked = match;
         });
     };
+
+    // =====================================================================
+    // PROJECT MANAGER: INTERACTIVE 16-BIT GEOGRAPHIC MAP + CLICKABLE DETAIL & EDIT MODAL
+    // =====================================================================
+    (function initProjectManager() {
+        const viewport = document.getElementById('sgd-pm-map-viewport');
+        const canvas = document.getElementById('sgd-pm-map-canvas');
+        const markersLayer = document.getElementById('sgd-pm-markers-layer');
+        const dataTag = document.getElementById('sgd-pm-map-data');
+        const spriteTag = document.getElementById('sgd-pm-sprite-bank');
+
+        let projects = [];
+        let projectById = {};
+        let spriteBank = { buildings: {}, bosses: {} };
+
+        if (dataTag) {
+            try {
+                projects = JSON.parse(dataTag.textContent || '[]');
+            } catch (e) {
+                projects = [];
+            }
+            projects.forEach(function(p) { projectById[p.id] = p; });
+        }
+        if (spriteTag) {
+            try {
+                spriteBank = JSON.parse(spriteTag.textContent || '{}');
+            } catch (e) {
+                spriteBank = { buildings: {}, bosses: {} };
+            }
+        }
+
+        function getBuildingSvg(stage) {
+            return (spriteBank.buildings && spriteBank.buildings[String(stage)]) || '';
+        }
+        function getBossSvg(style) {
+            return (spriteBank.bosses && spriteBank.bosses[style]) || (spriteBank.bosses && spriteBank.bosses.iron_golem) || '';
+        }
+
+        // Modals
+        const createModal = document.getElementById('sgd-pm-create-modal');
+        const detailModal = document.getElementById('sgd-pm-detail-modal');
+        const attackModal = document.getElementById('sgd-pm-attack-modal');
+
+        function openPmModal(modal) {
+            if (modal) modal.classList.add('open');
+        }
+        function closeAllPmModals() {
+            [createModal, detailModal, attackModal].forEach(function(m) {
+                if (m) m.classList.remove('open');
+            });
+        }
+
+        function openAttackModalForTask(taskId, projectId, bossName, taskTitle, bossDmg) {
+            closeAllPmModals();
+            const tid = document.getElementById('sgd-pm-atk-task-id');
+            const pid = document.getElementById('sgd-pm-atk-project-id');
+            const bname = document.getElementById('sgd-pm-atk-boss-name');
+            const ttitle = document.getElementById('sgd-pm-atk-task-title');
+            const dmgEl = document.getElementById('sgd-pm-atk-dmg');
+            if (tid) tid.value = String(taskId || 0);
+            if (pid) pid.value = String(projectId || 0);
+            if (bname) bname.textContent = bossName || 'Proyek';
+            if (ttitle) ttitle.textContent = taskTitle || 'Tugas';
+            if (dmgEl) dmgEl.textContent = '-' + parseInt(bossDmg || 100, 10).toLocaleString() + ' HP';
+            openPmModal(attackModal);
+        }
+
+        function switchDetailModalTab(tabName) {
+            if (!detailModal) return;
+            const target = tabName === 'edit' ? 'edit' : 'detail';
+            detailModal.querySelectorAll('[data-dmodal-tab]').forEach(function(btn) {
+                btn.classList.toggle('active', btn.getAttribute('data-dmodal-tab') === target);
+            });
+            const paneDetail = document.getElementById('sgd-pm-dmodal-pane-detail');
+            const paneEdit = document.getElementById('sgd-pm-dmodal-pane-edit');
+            if (paneDetail) paneDetail.classList.toggle('active', target === 'detail');
+            if (paneEdit) paneEdit.classList.toggle('active', target === 'edit');
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        let activeModalProject = null;
+
+        function openProjectDetailModal(projectId, initialTab) {
+            const p = projectById[parseInt(projectId, 10)];
+            if (!p || !detailModal) return;
+            activeModalProject = p;
+
+            // Header & Region
+            const titleEl = document.getElementById('sgd-pm-dmodal-title');
+            const regionEl = document.getElementById('sgd-pm-dmodal-region');
+            if (titleEl) titleEl.textContent = '🏗️ ' + p.name;
+            if (regionEl) regionEl.textContent = '📍 ' + (p.region || 'Indonesia');
+
+            // Detail Tab visual showcase
+            const bossSvgEl = document.getElementById('sgd-pm-dmodal-boss-svg');
+            const bldgSvgEl = document.getElementById('sgd-pm-dmodal-bldg-svg');
+            const bossNameEl = document.getElementById('sgd-pm-dmodal-boss-name');
+            const stageLblEl = document.getElementById('sgd-pm-dmodal-stage-lbl');
+            const addrEl = document.getElementById('sgd-pm-dmodal-address');
+            const coordsEl = document.getElementById('sgd-pm-dmodal-coords');
+            const descEl = document.getElementById('sgd-pm-dmodal-desc');
+            const hpTextEl = document.getElementById('sgd-pm-dmodal-hp-text');
+            const hpFillEl = document.getElementById('sgd-pm-dmodal-hp-fill');
+            const progEl = document.getElementById('sgd-pm-dmodal-progress-text');
+            const cntEl = document.getElementById('sgd-pm-dmodal-tasks-count');
+            const boardLink = document.getElementById('sgd-pm-dmodal-board-link');
+            const kanbanLink = document.getElementById('sgd-pm-dmodal-kanban-link');
+
+            if (bossSvgEl) bossSvgEl.innerHTML = getBossSvg(p.boss_style);
+            if (bldgSvgEl) bldgSvgEl.innerHTML = getBuildingSvg(p.stage);
+            if (bossNameEl) bossNameEl.textContent = p.boss_name || 'Boss Proyek';
+            if (stageLblEl) stageLblEl.textContent = p.stage_short + ' (' + p.progress + '%)';
+            if (addrEl) addrEl.textContent = '🗺️ ' + p.address;
+            if (coordsEl) coordsEl.textContent = 'Koordinat: ' + Number(p.lat).toFixed(4) + ', ' + Number(p.lng).toFixed(4) + ' • Dibuat oleh ' + (p.creator_name || 'Pimpinan');
+            if (descEl) {
+                descEl.textContent = p.description || 'Belum ada deskripsi proyek.';
+                descEl.style.opacity = p.description ? '1' : '0.7';
+            }
+            if (hpTextEl) hpTextEl.textContent = Number(p.current_hp).toLocaleString() + ' / ' + Number(p.max_hp).toLocaleString() + ' HP';
+            if (hpFillEl) hpFillEl.style.width = p.hp_percent + '%';
+            if (progEl) progEl.textContent = p.boss_defeated ? '🏆 100% Selesai (Boss Dikalahkan!)' : (p.progress + '% selesai • ' + p.stage_label);
+            if (cntEl) cntEl.textContent = p.done_tasks + '/' + p.total_tasks + ' tugas';
+            if (boardLink) boardLink.href = p.url;
+            if (kanbanLink) kanbanLink.href = p.kanban_url;
+
+            // Populate Task List inside Detail Tab
+            const taskListEl = document.getElementById('sgd-pm-dmodal-task-list');
+            if (taskListEl) {
+                const tasks = Array.isArray(p.tasks) ? p.tasks : [];
+                if (tasks.length === 0) {
+                    taskListEl.innerHTML = '<div class="sgd-pm-dmodal-empty">🚧 Belum ada tugas pada proyek ini. Klik <strong>📌 Fokus di Papan Utama</strong> untuk menambahkan tugas &amp; meningkatkan HP Boss!</div>';
+                } else {
+                    taskListEl.innerHTML = tasks.map(function(tk) {
+                        const statusPill = tk.is_done
+                            ? '<span class="sgd-pm-dt-pill is-done">✅ Selesai</span>'
+                            : (tk.is_sub ? '<span class="sgd-pm-dt-pill is-sub">📤 Submitted</span>' : '<span class="sgd-pm-dt-pill">' + escapeHtml(tk.column) + '</span>');
+                        const hpChip = tk.is_hit
+                            ? '<span class="sgd-pm-dt-hp is-dealt">💥 -' + Number(tk.boss_hp).toLocaleString() + ' HP</span>'
+                            : '<span class="sgd-pm-dt-hp is-alive">❤️ +' + Number(tk.boss_hp).toLocaleString() + ' HP</span>';
+                        const membersTxt = (tk.members && tk.members.length) ? '👥 ' + escapeHtml(tk.members.join(', ')) : '👥 Tim Proyek';
+                        const atkBtn = tk.can_attack
+                            ? '<button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold sgd-pm-dmodal-atk-btn" data-task-id="' + tk.id + '" data-project-id="' + p.id + '" data-boss-name="' + escapeHtml(p.name) + '" data-task-title="' + escapeHtml(tk.title) + '" data-boss-dmg="' + tk.boss_hp + '">⚔️ Tebas Boss</button>'
+                            : '';
+                        const previewForm =
+                            '<form method="post" style="display:inline;">' +
+                                '<input type="hidden" name="sgd_action" value="sgd_preview_boss_raid">' +
+                                '<input type="hidden" name="task_id" value="' + tk.id + '">' +
+                                '<input type="hidden" name="project_id" value="' + p.id + '">' +
+                                '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue">🎬 Preview</button>' +
+                            '</form>';
+                        return '<div class="sgd-pm-dmodal-task-row ' + (tk.is_hit ? 'is-hit' : '') + '">' +
+                            '<div class="sgd-pm-dmodal-task-main">' +
+                                '<div class="sgd-pm-dmodal-task-meta">' +
+                                    '<span class="sgd-pm-dt-rank">Rank ' + escapeHtml(tk.rank) + '</span>' +
+                                    hpChip +
+                                    statusPill +
+                                '</div>' +
+                                '<div class="sgd-pm-dmodal-task-title">' + escapeHtml(tk.title) + '</div>' +
+                                '<div class="sgd-pm-dmodal-task-members">' + membersTxt + '</div>' +
+                            '</div>' +
+                            '<div class="sgd-pm-dmodal-task-btns">' + atkBtn + previewForm + '</div>' +
+                        '</div>';
+                    }).join('');
+
+                    taskListEl.querySelectorAll('.sgd-pm-dmodal-atk-btn').forEach(function(btn) {
+                        btn.addEventListener('click', function() {
+                            openAttackModalForTask(
+                                btn.getAttribute('data-task-id'),
+                                btn.getAttribute('data-project-id'),
+                                btn.getAttribute('data-boss-name'),
+                                btn.getAttribute('data-task-title'),
+                                btn.getAttribute('data-boss-dmg')
+                            );
+                        });
+                    });
+                }
+            }
+
+            // Populate Edit Tab fields for THIS project
+            const editId = document.getElementById('sgd-pm-edit-id');
+            const editName = document.getElementById('sgd-pm-edit-name');
+            const editAddr = document.getElementById('sgd-pm-edit-address');
+            const editLat = document.getElementById('sgd-pm-edit-lat');
+            const editLng = document.getElementById('sgd-pm-edit-lng');
+            const editDesc = document.getElementById('sgd-pm-edit-desc');
+            const delId = document.getElementById('sgd-pm-delete-id');
+            const editGeoStatus = document.getElementById('sgd-pm-edit-geo-status');
+
+            if (editId) editId.value = String(p.id);
+            if (editName) editName.value = p.name || '';
+            if (editAddr) {
+                editAddr.value = p.address || '';
+                editAddr.setAttribute('data-orig-address', p.address || '');
+            }
+            if (editLat) editLat.value = Number(p.lat).toFixed(6);
+            if (editLng) editLng.value = Number(p.lng).toFixed(6);
+            if (editDesc) editDesc.value = p.description || '';
+            if (delId) delId.value = String(p.id);
+            if (editGeoStatus) editGeoStatus.textContent = 'ℹ️ Ubah alamat lalu klik Cek Peta (atau kosongkan Lat/Lng) untuk memperbarui posisi proyek di peta otomatis.';
+
+            const editBossPicker = document.getElementById('sgd-pm-edit-boss-picker');
+            if (editBossPicker) {
+                editBossPicker.querySelectorAll('.sgd-pm-boss-choice').forEach(function(choice) {
+                    const match = choice.getAttribute('data-boss-key') === p.boss_style;
+                    choice.classList.toggle('is-selected', match);
+                    const rad = choice.querySelector('input[type="radio"]');
+                    if (rad) rad.checked = match;
+                });
+            }
+
+            switchDetailModalTab(initialTab || 'detail');
+            openPmModal(detailModal);
+        }
+
+        // Bind modal tab buttons
+        if (detailModal) {
+            detailModal.querySelectorAll('[data-dmodal-tab]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    switchDetailModalTab(btn.getAttribute('data-dmodal-tab'));
+                });
+            });
+            const gotoEditBtn = document.getElementById('sgd-pm-dmodal-goto-edit');
+            if (gotoEditBtn) {
+                gotoEditBtn.addEventListener('click', function() { switchDetailModalTab('edit'); });
+            }
+            const delTrigger = document.getElementById('sgd-pm-edit-delete-trigger');
+            const delForm = document.getElementById('sgd-pm-dmodal-delete-form');
+            if (delTrigger && delForm) {
+                delTrigger.addEventListener('click', function() {
+                    const pname = activeModalProject ? activeModalProject.name : 'proyek ini';
+                    if (confirm('Hapus proyek "' + pname + '" beserta seluruh tugas di dalamnya?')) {
+                        delForm.submit();
+                    }
+                });
+            }
+            // If user edits the address manually, clear lat/lng unless they manually type coordinates so server re-geocodes cleanly
+            const editAddrEl = document.getElementById('sgd-pm-edit-address');
+            if (editAddrEl) {
+                editAddrEl.addEventListener('input', function() {
+                    const orig = editAddrEl.getAttribute('data-orig-address') || '';
+                    if (editAddrEl.value.trim() !== orig.trim()) {
+                        const latEl = document.getElementById('sgd-pm-edit-lat');
+                        const lngEl = document.getElementById('sgd-pm-edit-lng');
+                        if (latEl) latEl.value = '';
+                        if (lngEl) lngEl.value = '';
+                    }
+                });
+            }
+        }
+
+        // Bind all clickable triggers (roster cards, detail/edit buttons, clickable project title)
+        document.querySelectorAll('.sgd-pm-open-project-modal').forEach(function(el) {
+            el.addEventListener('click', function(e) {
+                // Avoid double-firing when clicking a child button inside a clickable card
+                if (e.target.closest('a')) return;
+                e.stopPropagation();
+                const pid = el.getAttribute('data-project-id');
+                const tab = el.getAttribute('data-modal-tab') || 'detail';
+                openProjectDetailModal(pid, tab);
+            });
+            el.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openProjectDetailModal(el.getAttribute('data-project-id'), el.getAttribute('data-modal-tab') || 'detail');
+                }
+            });
+        });
+
+        // Interactive Geographic Map
+        if (viewport && canvas && markersLayer && dataTag) {
+            const selectedPid = parseInt(viewport.getAttribute('data-selected-project') || '0', 10);
+
+            const SVG_W = 1200;
+            const SVG_H = 560;
+            const LNG_MIN = 94.5;
+            const LNG_SPAN = 47.0;
+            const LAT_MAX = 6.5;
+            const LAT_SPAN = 18.0;
+
+            function latLngToSvg(lat, lng) {
+                const clampedLng = Math.max(94.8, Math.min(141.2, lng));
+                const clampedLat = Math.max(-11.2, Math.min(6.2, lat));
+                return {
+                    x: ((clampedLng - LNG_MIN) / LNG_SPAN) * SVG_W,
+                    y: ((LAT_MAX - clampedLat) / LAT_SPAN) * SVG_H
+                };
+            }
+
+            let scale = 1;
+            let panX = 0;
+            let panY = 0;
+
+            // Render crisp clickable markers using shared 16-bit sprite bank
+            const markerEls = projects.map(function(p) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sgd-pm-map-marker' + (p.id === selectedPid ? ' is-selected' : '') + (p.boss_defeated ? ' is-defeated' : '');
+                btn.title = 'Klik untuk Detail & Edit: ' + p.name + ' (' + p.region + ')';
+
+                let raidPing = '';
+                if (p.has_my_task && !p.boss_defeated) {
+                    raidPing = '<span class="sgd-pm-marker-raid-ping">⚔️ BOSS TARGET</span>';
+                }
+
+                const hpText = p.boss_defeated ? '100% SELESAI' : (p.current_hp + '/' + p.max_hp + ' HP');
+                btn.innerHTML =
+                    raidPing +
+                    '<div class="sgd-pm-marker-sprites">' +
+                        getBuildingSvg(p.stage) +
+                        '<span class="sgd-pm-marker-boss-float" style="border-color:' + p.boss_accent + ';">' +
+                            (p.boss_defeated ? '👑' : getBossSvg(p.boss_style)) +
+                        '</span>' +
+                    '</div>' +
+                    '<div class="sgd-pm-marker-plaque">' +
+                        '<div class="sgd-pm-marker-name"></div>' +
+                        '<div class="sgd-pm-marker-hp-bar"><div class="sgd-pm-marker-hp-fill" style="width:' + p.hp_percent + '%;"></div></div>' +
+                        '<div class="sgd-pm-marker-sub"><span>' + hpText + '</span><span>' + p.progress + '%</span></div>' +
+                        '<div class="sgd-pm-marker-click-hint">🔍 Klik: Detail &amp; Edit</div>' +
+                    '</div>';
+                btn.querySelector('.sgd-pm-marker-name').textContent = p.name;
+                btn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    markersLayer.querySelectorAll('.sgd-pm-map-marker').forEach(function(m) { m.classList.remove('is-selected'); });
+                    btn.classList.add('is-selected');
+                    openProjectDetailModal(p.id, 'detail');
+                });
+                markersLayer.appendChild(btn);
+                return { project: p, el: btn, pt: latLngToSvg(p.lat, p.lng) };
+            });
+
+            function updateTransform() {
+                canvas.style.transform = 'translate(' + panX + 'px, ' + panY + 'px) scale(' + scale + ')';
+                const placed = [];
+                markerEls.forEach(function(item) {
+                    let sx = item.pt.x * scale + panX;
+                    let sy = item.pt.y * scale + panY;
+
+                    for (let i = 0; i < placed.length; i++) {
+                        const other = placed[i];
+                        const dx = sx - other.x;
+                        const dy = sy - other.y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < 68) {
+                            const angle = (i + 1) * 1.15;
+                            sx += Math.cos(angle) * (72 - dist);
+                            sy += Math.sin(angle) * (48 - Math.min(44, dist));
+                        }
+                    }
+                    placed.push({ x: sx, y: sy });
+                    item.el.style.left = sx + 'px';
+                    item.el.style.top = sy + 'px';
+                });
+
+                const jaboLabels = canvas.querySelectorAll('.sgd-map-city-ref.tier-jabo');
+                jaboLabels.forEach(function(g) {
+                    g.style.display = scale >= 2.2 ? '' : 'none';
+                });
+            }
+
+            function fitBounds(minX, maxX, minY, maxY, padPx) {
+                const vw = viewport.clientWidth || 960;
+                const vh = viewport.clientHeight || 490;
+                const pad = padPx || 90;
+                const spanX = Math.max(24, maxX - minX);
+                const spanY = Math.max(16, maxY - minY);
+                const sX = (vw - pad * 2) / spanX;
+                const sY = (vh - pad * 2) / spanY;
+                scale = Math.max(0.75, Math.min(18, Math.min(sX, sY)));
+                const cx = (minX + maxX) / 2;
+                const cy = (minY + maxY) / 2;
+                panX = vw / 2 - cx * scale;
+                panY = vh / 2 - cy * scale;
+                updateTransform();
+            }
+
+            function applyPreset(preset) {
+                document.querySelectorAll('[data-map-preset]').forEach(function(b) {
+                    b.classList.toggle('active', b.getAttribute('data-map-preset') === preset);
+                });
+                if (preset === 'indonesia') {
+                    fitBounds(0, SVG_W, 0, SVG_H, 16);
+                } else if (preset === 'java') {
+                    const tl = latLngToSvg(-5.5, 105.0);
+                    const br = latLngToSvg(-9.0, 115.6);
+                    fitBounds(tl.x, br.x, tl.y, br.y, 45);
+                } else if (preset === 'jabodetabek') {
+                    const tl = latLngToSvg(-6.02, 106.48);
+                    const br = latLngToSvg(-6.66, 107.38);
+                    fitBounds(tl.x, br.x, tl.y, br.y, 55);
+                } else {
+                    if (markerEls.length === 0) {
+                        fitBounds(0, SVG_W, 0, SVG_H, 16);
+                        return;
+                    }
+                    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                    markerEls.forEach(function(m) {
+                        if (m.pt.x < minX) minX = m.pt.x;
+                        if (m.pt.x > maxX) maxX = m.pt.x;
+                        if (m.pt.y < minY) minY = m.pt.y;
+                        if (m.pt.y > maxY) maxY = m.pt.y;
+                    });
+                    if (maxX - minX < 30) { minX -= 25; maxX += 25; }
+                    if (maxY - minY < 18) { minY -= 15; maxY += 15; }
+                    fitBounds(minX, maxX, minY, maxY, 95);
+                }
+            }
+
+            document.querySelectorAll('[data-map-preset]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    applyPreset(btn.getAttribute('data-map-preset'));
+                });
+            });
+
+            function zoomAtCenter(factor) {
+                const vw = viewport.clientWidth || 960;
+                const vh = viewport.clientHeight || 490;
+                const newScale = Math.max(0.75, Math.min(22, scale * factor));
+                const ratio = newScale / scale;
+                panX = vw / 2 - (vw / 2 - panX) * ratio;
+                panY = vh / 2 - (vh / 2 - panY) * ratio;
+                scale = newScale;
+                updateTransform();
+            }
+
+            const btnZoomIn = document.getElementById('sgd-pm-zoom-in');
+            const btnZoomOut = document.getElementById('sgd-pm-zoom-out');
+            if (btnZoomIn) btnZoomIn.addEventListener('click', function() { zoomAtCenter(1.35); });
+            if (btnZoomOut) btnZoomOut.addEventListener('click', function() { zoomAtCenter(0.74); });
+
+            // Drag-to-pan
+            let isDragging = false;
+            let startX = 0, startY = 0;
+            viewport.addEventListener('mousedown', function(e) {
+                if (e.target.closest('.sgd-pm-map-marker')) return;
+                isDragging = true;
+                startX = e.clientX - panX;
+                startY = e.clientY - panY;
+                viewport.classList.add('is-dragging');
+            });
+            window.addEventListener('mousemove', function(e) {
+                if (!isDragging) return;
+                panX = e.clientX - startX;
+                panY = e.clientY - startY;
+                updateTransform();
+            });
+            window.addEventListener('mouseup', function() {
+                isDragging = false;
+                viewport.classList.remove('is-dragging');
+            });
+
+            // Wheel zoom
+            viewport.addEventListener('wheel', function(e) {
+                e.preventDefault();
+                const rect = viewport.getBoundingClientRect();
+                const mx = e.clientX - rect.left;
+                const my = e.clientY - rect.top;
+                const factor = e.deltaY < 0 ? 1.18 : 0.85;
+                const newScale = Math.max(0.75, Math.min(22, scale * factor));
+                const ratio = newScale / scale;
+                panX = mx - (mx - panX) * ratio;
+                panY = my - (my - panY) * ratio;
+                scale = newScale;
+                updateTransform();
+            }, { passive: false });
+
+            applyPreset('fit');
+            window.addEventListener('resize', function() { updateTransform(); });
+        }
+
+        const btnOpenCreate = document.getElementById('sgd-pm-open-create-btn');
+        if (btnOpenCreate) btnOpenCreate.addEventListener('click', function() { openPmModal(createModal); });
+        document.querySelectorAll('.sgd-pm-open-create-trigger').forEach(function(b) {
+            b.addEventListener('click', function() { openPmModal(createModal); });
+        });
+
+        document.querySelectorAll('.sgd-pm-modal-close').forEach(function(btn) {
+            btn.addEventListener('click', closeAllPmModals);
+        });
+        [createModal, detailModal, attackModal].forEach(function(m) {
+            if (!m) return;
+            m.addEventListener('click', function(e) {
+                if (e.target === m) closeAllPmModals();
+            });
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeAllPmModals();
+        });
+
+        // Boss avatar picker highlight
+        document.querySelectorAll('.sgd-pm-boss-choice').forEach(function(choice) {
+            choice.addEventListener('click', function() {
+                const parent = choice.closest('.sgd-pm-boss-picker');
+                if (!parent) return;
+                parent.querySelectorAll('.sgd-pm-boss-choice').forEach(function(c) { c.classList.remove('is-selected'); });
+                choice.classList.add('is-selected');
+                const rad = choice.querySelector('input[type="radio"]');
+                if (rad) rad.checked = true;
+            });
+        });
+
+        // Multi-member task checkbox highlight (Project Manager, Kanban & Hari Ini)
+        document.querySelectorAll('.sgd-pm-member-chip-opt input[type="checkbox"], .sgd-kanban-member-chip input[type="checkbox"]').forEach(function(cb) {
+            cb.addEventListener('change', function() {
+                const lbl = cb.closest('.sgd-pm-member-chip-opt, .sgd-kanban-member-chip');
+                if (lbl) lbl.classList.toggle('is-checked', cb.checked);
+                const picker = cb.closest('.sgd-kanban-member-picker');
+                if (picker) {
+                    const formGroup = picker.closest('.sgd-form-group');
+                    const cntLbl = formGroup ? formGroup.querySelector('.sgd-kanban-member-count-lbl') : null;
+                    if (cntLbl) {
+                        const checkedCount = picker.querySelectorAll('input[type="checkbox"]:checked').length;
+                        cntLbl.textContent = checkedCount + ' dipilih';
+                    }
+                }
+            });
+        });
+
+        // Inline Add Task panel toggle + live Rank -> Boss HP preview
+        const addTaskToggle = document.getElementById('sgd-pm-toggle-add-task');
+        const addTaskCancel = document.getElementById('sgd-pm-cancel-add-task');
+        const addTaskPanel = document.getElementById('sgd-pm-add-task-panel');
+        if (addTaskToggle && addTaskPanel) {
+            addTaskToggle.addEventListener('click', function() {
+                addTaskPanel.style.display = (addTaskPanel.style.display === 'none') ? '' : 'none';
+            });
+        }
+        if (addTaskCancel && addTaskPanel) {
+            addTaskCancel.addEventListener('click', function() {
+                addTaskPanel.style.display = 'none';
+            });
+        }
+
+        const rankSel = document.getElementById('sgd-pm-task-rank-select');
+        const hpPreview = document.getElementById('sgd-pm-hp-preview-badge');
+        if (rankSel && hpPreview) {
+            const syncHpPreview = function() {
+                const opt = rankSel.options[rankSel.selectedIndex];
+                const hp = opt ? parseInt(opt.getAttribute('data-hp') || '100', 10) : 100;
+                hpPreview.textContent = '👹 Menambah +' + hp.toLocaleString() + ' HP ke Boss Proyek';
+            };
+            rankSel.addEventListener('change', syncHpPreview);
+            syncHpPreview();
+        }
+
+        // Finish & Slash Boss modal trigger (inline list)
+        document.querySelectorAll('.sgd-pm-attack-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                openAttackModalForTask(
+                    btn.getAttribute('data-task-id'),
+                    btn.getAttribute('data-project-id'),
+                    btn.getAttribute('data-boss-name'),
+                    btn.getAttribute('data-task-title'),
+                    btn.getAttribute('data-boss-dmg')
+                );
+            });
+        });
+
+        // Helper for online Nominatim lookup with offline fallback (used by both Create and Edit modals)
+        function bindGeocoderButton(btnId, addrId, latId, lngId, statusId) {
+            const geoBtn = document.getElementById(btnId);
+            const addrInput = document.getElementById(addrId);
+            const latInput = document.getElementById(latId);
+            const lngInput = document.getElementById(lngId);
+            const geoStatus = document.getElementById(statusId);
+            if (!geoBtn || !addrInput || !latInput || !lngInput) return;
+            geoBtn.addEventListener('click', function() {
+                const q = addrInput.value.trim();
+                if (!q) return;
+                if (geoStatus) geoStatus.textContent = '🔍 Mencari koordinat alamat...';
+                fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))
+                    .then(function(r) { return r.json(); })
+                    .then(function(res) {
+                        if (Array.isArray(res) && res.length > 0) {
+                            latInput.value = parseFloat(res[0].lat).toFixed(6);
+                            lngInput.value = parseFloat(res[0].lon).toFixed(6);
+                            if (geoStatus) geoStatus.textContent = '✅ Lokasi ditemukan: ' + (res[0].display_name || (latInput.value + ', ' + lngInput.value));
+                        } else {
+                            if (geoStatus) geoStatus.textContent = 'ℹ️ Tidak ditemukan di peta online — sistem akan memakai pencocokan kota/wilayah otomatis.';
+                        }
+                    })
+                    .catch(function() {
+                        if (geoStatus) geoStatus.textContent = 'ℹ️ Mode offline — sistem otomatis menempatkan proyek sesuai nama kota/kecamatan pada alamat.';
+                    });
+            });
+        }
+        bindGeocoderButton('sgd-pm-geocode-create-btn', 'sgd-pm-create-address', 'sgd-pm-create-lat', 'sgd-pm-create-lng', 'sgd-pm-create-geo-status');
+        bindGeocoderButton('sgd-pm-geocode-edit-btn', 'sgd-pm-edit-address', 'sgd-pm-edit-lat', 'sgd-pm-edit-lng', 'sgd-pm-edit-geo-status');
+    })();
+
+    // =====================================================================
+    // 16-BIT CHRONO TRIGGER PROJECT BOSS RAID SLASH ANIMATION CONTROLLER
+    // =====================================================================
+    (function initProjectBossRaidOverlay() {
+        const raidOverlay = document.getElementById('sgd-boss-raid-overlay');
+        if (!raidOverlay) return;
+
+        const hpFill = document.getElementById('sgd-raid-hp-fill');
+        const hpGhost = document.getElementById('sgd-raid-hp-ghost');
+        const hpCounter = document.getElementById('sgd-raid-hp-counter');
+
+        const hpBefore = parseInt(raidOverlay.getAttribute('data-hp-before') || '100', 10);
+        const hpAfter = parseInt(raidOverlay.getAttribute('data-hp-after') || '0', 10);
+        const pctBefore = parseFloat(raidOverlay.getAttribute('data-pct-before') || '100');
+        const pctAfter = parseFloat(raidOverlay.getAttribute('data-pct-after') || '0');
+        const isDefeated = raidOverlay.getAttribute('data-defeated') === '1';
+
+        let timers = [];
+        function clearTimers() {
+            timers.forEach(function(t) { clearTimeout(t); });
+            timers = [];
+        }
+
+        function animateHpCount(fromVal, toVal, durationMs) {
+            if (!hpCounter) return;
+            const start = performance.now();
+            function tick(now) {
+                const p = Math.min(1, (now - start) / durationMs);
+                const cur = Math.round(fromVal + (toVal - fromVal) * p);
+                hpCounter.textContent = cur.toLocaleString();
+                if (p < 1) {
+                    requestAnimationFrame(tick);
+                }
+            }
+            requestAnimationFrame(tick);
+        }
+
+        function playSequence() {
+            clearTimers();
+
+            // Reset bars to pre-hit HP
+            if (hpFill) {
+                hpFill.style.transition = 'none';
+                hpFill.style.width = pctBefore + '%';
+            }
+            if (hpGhost) {
+                hpGhost.style.transition = 'none';
+                hpGhost.style.width = pctBefore + '%';
+            }
+            if (hpCounter) {
+                hpCounter.textContent = hpBefore.toLocaleString();
+            }
+
+            // Trigger 16-bit Battle Slash SFX
+            timers.push(setTimeout(function() {
+                try { AudioEngine.playSlashBattle(); } catch (e) {}
+            }, 140));
+
+            // Impact moment (~760ms = 27% of 2.8s): slash hits Boss -> HP drops immediately!
+            timers.push(setTimeout(function() {
+                if (hpFill) {
+                    hpFill.style.transition = 'width 0.55s steps(10, end)';
+                    hpFill.style.width = pctAfter + '%';
+                }
+                animateHpCount(hpBefore, hpAfter, 550);
+            }, 760));
+
+            // Delayed trailing red ghost bar drain
+            timers.push(setTimeout(function() {
+                if (hpGhost) {
+                    hpGhost.style.transition = 'width 0.9s ease-out';
+                    hpGhost.style.width = pctAfter + '%';
+                }
+            }, 1150));
+
+            if (isDefeated) {
+                timers.push(setTimeout(function() {
+                    try { AudioEngine.playVictoryFanfare(); } catch (e) {}
+                }, 1550));
+            }
+        }
+
+        playSequence();
+
+        function closeRaidOverlay() {
+            clearTimers();
+            try { AudioEngine.playClick(); } catch (e) {}
+            raidOverlay.style.transition = 'opacity 0.22s ease';
+            raidOverlay.style.opacity = '0';
+            setTimeout(function() { raidOverlay.remove(); }, 230);
+        }
+
+        const btnClose = document.getElementById('sgd-boss-raid-close-btn');
+        if (btnClose) btnClose.addEventListener('click', closeRaidOverlay);
+
+        const btnReplay = document.getElementById('sgd-boss-raid-replay-btn');
+        if (btnReplay) {
+            btnReplay.addEventListener('click', function() {
+                raidOverlay.classList.remove('is-playing');
+                void raidOverlay.offsetWidth;
+                raidOverlay.classList.add('is-playing');
+                playSequence();
+            });
+        }
+
+        raidOverlay.addEventListener('click', function(e) {
+            if (e.target === raidOverlay) closeRaidOverlay();
+        });
+
+        document.addEventListener('keydown', function onRaidEsc(e) {
+            if (e.key === 'Escape' && document.getElementById('sgd-boss-raid-overlay')) {
+                closeRaidOverlay();
+                document.removeEventListener('keydown', onRaidEsc);
+            }
+        });
+    })();
 });

@@ -1075,28 +1075,30 @@ if ( $lens === 'technician' ) {
                         <input type="text" name="task_title" id="quick-task-title" class="sgd-form-input" placeholder="Contoh: Cek panel genset lantai dasar" required maxlength="255">
                     </div>
 
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-                        <div class="sgd-form-group">
-                            <label class="sgd-form-label" for="quick-task-assignee">👤 Ditugaskan ke (Person) *</label>
-                            <select name="assigned_user_id" id="quick-task-assignee" class="sgd-form-select" required>
-                                <?php foreach ( $all_users_list as $au ):
-                                    $au_cls = function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $au->ID ) : 'Staff';
-                                ?>
-                                    <option value="<?php echo (int) $au->ID; ?>" <?php selected( $au->user_login, 'employee' ); ?>>
-                                        <?php echo esc_html( $au->display_name . ' (' . $au_cls . ')' ); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label">👥 Ditugaskan ke (Bisa Pilih Lebih dari Satu Anggota) *</label>
+                        <div class="sgd-kanban-member-picker">
+                            <?php foreach ( $all_users_list as $au ):
+                                $au_cls = function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $au->ID ) : 'Staff';
+                                $au_av  = function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $au->ID ) : '⚔️';
+                                $au_def = ( $au->user_login === 'employee' );
+                            ?>
+                                <label class="sgd-kanban-member-chip <?php echo $au_def ? 'is-checked' : ''; ?>">
+                                    <input type="checkbox" name="assigned_user_ids[]" value="<?php echo (int) $au->ID; ?>" <?php checked( $au_def ); ?>>
+                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $au_av, 18 ) : $au_av; ?></span>
+                                    <span><?php echo esc_html( $au->display_name ); ?> <small style="opacity:0.75;">(<?php echo esc_html( $au_cls ); ?>)</small></span>
+                                </label>
+                            <?php endforeach; ?>
                         </div>
+                    </div>
 
-                        <div class="sgd-form-group">
-                            <label class="sgd-form-label" for="quick-task-scheduled-date">📅 Tanggal Dikerjakan *</label>
-                            <input type="date" name="scheduled_date" id="quick-task-scheduled-date" class="sgd-form-input" value="<?php echo esc_attr( $view_date ); ?>" required>
-                            <div style="display:flex; gap:6px; margin-top:5px; flex-wrap:wrap;">
-                                <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(0, 'quick-task-scheduled-date');">Hari Ini</button>
-                                <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(1, 'quick-task-scheduled-date');">Besok</button>
-                                <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(3, 'quick-task-scheduled-date');">+3 Hari</button>
-                            </div>
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="quick-task-scheduled-date">📅 Tanggal Dikerjakan *</label>
+                        <input type="date" name="scheduled_date" id="quick-task-scheduled-date" class="sgd-form-input" value="<?php echo esc_attr( $view_date ); ?>" required>
+                        <div style="display:flex; gap:6px; margin-top:5px; flex-wrap:wrap;">
+                            <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(0, 'quick-task-scheduled-date');">Hari Ini</button>
+                            <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(1, 'quick-task-scheduled-date');">Besok</button>
+                            <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(3, 'quick-task-scheduled-date');">+3 Hari</button>
                         </div>
                     </div>
 

@@ -7,7 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 <?php
 $current_user_id = get_current_user_id();
 $pending_achievements = $current_user_id ? sgd_get_pending_achievement_alerts( $current_user_id ) : [];
-$slash_battle = ( $current_user_id && function_exists( 'sgd_pop_slash_animation' ) ) ? sgd_pop_slash_animation( $current_user_id ) : null;
+$boss_raid = ( $current_user_id && function_exists( 'sgd_pop_boss_raid_animation' ) ) ? sgd_pop_boss_raid_animation( $current_user_id ) : null;
+$slash_battle = ( ! $boss_raid && $current_user_id && function_exists( 'sgd_pop_slash_animation' ) ) ? sgd_pop_slash_animation( $current_user_id ) : null;
 if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] ) && function_exists( 'sgd_get_user_rpg_class' ) ) {
     $preview_u = wp_get_current_user();
     $preview_xp = function_exists( 'sgd_get_user_xp_data' ) ? sgd_get_user_xp_data( $current_user_id ) : [ 'level' => 1 ];
@@ -26,6 +27,217 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
     ];
 }
 ?>
+
+<?php if ( ! empty( $boss_raid ) && function_exists( 'sgd_render_project_boss_svg' ) && function_exists( 'sgd_render_pixel_hero_battle_svg' ) ):
+    $br_finisher     = $boss_raid['finisher'] ?? [];
+    $br_class        = $br_finisher['rpg_class'] ?? 'warrior';
+    $br_party        = (array) ( $boss_raid['party_members'] ?? [] );
+    $br_max_hp       = max( 1, (int) ( $boss_raid['max_hp'] ?? 100 ) );
+    $br_hp_before    = max( 0, (int) ( $boss_raid['hp_before'] ?? $br_max_hp ) );
+    $br_hp_after     = max( 0, (int) ( $boss_raid['hp_after'] ?? 0 ) );
+    $br_pct_before   = max( 0, min( 100, round( ( $br_hp_before / $br_max_hp ) * 100, 1 ) ) );
+    $br_pct_after    = max( 0, min( 100, round( ( $br_hp_after / $br_max_hp ) * 100, 1 ) ) );
+    $br_dmg          = max( 1, (int) ( $boss_raid['damage'] ?? 100 ) );
+    $br_stage_before = (int) ( $boss_raid['stage_before'] ?? 0 );
+    $br_stage_after  = (int) ( $boss_raid['stage_after'] ?? 0 );
+    $br_stage_up     = ( $br_stage_after > $br_stage_before );
+    $br_defeated     = ! empty( $boss_raid['boss_defeated'] );
+
+    // Position all task members in a tactical ring surrounding the center Project Boss (50%, 54%)
+    $ally_slots = [
+        [ 'x' => 81, 'y' => 64, 'flip' => true ],   // Right flank
+        [ 'x' => 23, 'y' => 33, 'flip' => false ],  // Upper-left flank
+        [ 'x' => 77, 'y' => 33, 'flip' => true ],   // Upper-right flank
+        [ 'x' => 31, 'y' => 79, 'flip' => false ],  // Lower-left flank
+        [ 'x' => 69, 'y' => 79, 'flip' => true ],   // Lower-right flank
+        [ 'x' => 14, 'y' => 50, 'flip' => false ],  // Far-left flank
+        [ 'x' => 86, 'y' => 50, 'flip' => true ],   // Far-right flank
+    ];
+    $ally_idx = 0;
+?>
+    <!-- 16-BIT CHRONO TRIGGER PROJECT BOSS RAID SLASH OVERLAY -->
+    <div class="sgd-battle-slash-backdrop sgd-boss-raid-backdrop is-playing"
+         id="sgd-boss-raid-overlay"
+         role="dialog"
+         aria-modal="true"
+         aria-label="Project Boss Raid Slash"
+         data-hp-before="<?php echo (int) $br_hp_before; ?>"
+         data-hp-after="<?php echo (int) $br_hp_after; ?>"
+         data-max-hp="<?php echo (int) $br_max_hp; ?>"
+         data-pct-before="<?php echo esc_attr( $br_pct_before ); ?>"
+         data-pct-after="<?php echo esc_attr( $br_pct_after ); ?>"
+         data-defeated="<?php echo $br_defeated ? '1' : '0'; ?>">
+        <div class="sgd-battle-slash-window sgd-boss-raid-window">
+            <!-- Top SNES Chrono Trigger Tech Header -->
+            <div class="sgd-ct-dialog-bar sgd-battle-tech-header">
+                <div class="sgd-battle-tech-kicker">
+                    ⚔️ PROJECT BOSS RAID • <?php echo count( $br_party ); ?> ANGGOTA TIM MENGEPUNG BOSS PROYEK!
+                </div>
+                <div class="sgd-battle-tech-title" style="color:<?php echo esc_attr( $br_finisher['primary'] ?? '#fff' ); ?>; text-shadow:0 0 12px <?php echo esc_attr( $br_finisher['trail'] ?? '#38bdf8' ); ?>;">
+                    <?php echo esc_html( $br_finisher['name'] ?? 'Teknisi' ); ?> menebas Boss <span>« <?php echo esc_html( $boss_raid['project_name'] ?? 'Proyek' ); ?> »</span> dengan <?php echo esc_html( $br_finisher['tech'] ?? 'CYCLONE SLASH' ); ?>!
+                </div>
+            </div>
+
+            <!-- 16-Bit Boss Surround Arena Stage -->
+            <div class="sgd-battle-arena-stage sgd-boss-raid-stage" id="sgd-boss-raid-stage">
+                <div class="sgd-battle-sky-stars"></div>
+                <div class="sgd-battle-grid-floor"></div>
+                <div class="sgd-battle-impact-flash"></div>
+
+                <!-- Tactical Surround Magic Ring under the Boss -->
+                <div class="sgd-raid-surround-ring"></div>
+
+                <!-- ALL TASK MEMBERS SURROUNDING THE PROJECT BOSS AVATAR -->
+                <?php foreach ( $br_party as $pm ):
+                    $is_fin = ! empty( $pm['is_finisher'] );
+                    if ( $is_fin ) {
+                        $sx = 19;
+                        $sy = 64;
+                        $flip = false;
+                    } else {
+                        $slot = $ally_slots[ $ally_idx % count( $ally_slots ) ];
+                        $sx = $slot['x'];
+                        $sy = $slot['y'];
+                        $flip = $slot['flip'];
+                        $ally_idx++;
+                    }
+                ?>
+                    <div class="sgd-raid-member-unit <?php echo $is_fin ? 'is-finisher' : 'is-ally'; ?> <?php echo $flip ? 'is-flipped' : ''; ?>"
+                         style="left:<?php echo (int) $sx; ?>%; top:<?php echo (int) $sy; ?>%;">
+                        <?php if ( $is_fin ): ?>
+                            <span class="sgd-raid-finisher-tag">⚔️ PENEBAS</span>
+                            <div class="sgd-raid-hero-afterimage">
+                                <?php echo sgd_render_pixel_hero_battle_svg( $pm['rpg_class'] ?? 'warrior', 92 ); ?>
+                            </div>
+                        <?php endif; ?>
+                        <div class="sgd-raid-member-sprite">
+                            <?php echo sgd_render_pixel_hero_battle_svg( $pm['rpg_class'] ?? 'warrior', $is_fin ? 92 : 76 ); ?>
+                        </div>
+                        <div class="sgd-raid-member-shadow"></div>
+                        <div class="sgd-raid-member-name">
+                            <?php echo esc_html( $pm['name'] ?? 'Hero' ); ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+
+                <!-- CENTER: PROJECT BOSS AVATAR + RTS CONSTRUCTION BUILDING + LIVE HP BAR -->
+                <div class="sgd-raid-boss-center <?php echo $br_defeated ? 'will-defeat' : ''; ?>"
+                     id="sgd-raid-boss-center"
+                     style="--hp-before:<?php echo esc_attr( $br_pct_before ); ?>%; --hp-after:<?php echo esc_attr( $br_pct_after ); ?>%;">
+                    <!-- Boss Name & Live Draining HP Bar -->
+                    <div class="sgd-raid-boss-hud">
+                        <div class="sgd-raid-boss-name">
+                            👹 <?php echo esc_html( $boss_raid['boss_name'] ?? 'Boss Proyek' ); ?>
+                            <span class="sgd-raid-boss-proj">• <?php echo esc_html( mb_strimwidth( $boss_raid['project_name'] ?? '', 0, 26, '…' ) ); ?></span>
+                        </div>
+                        <div class="sgd-raid-hp-track">
+                            <div class="sgd-raid-hp-ghost" id="sgd-raid-hp-ghost" style="width:<?php echo esc_attr( $br_pct_before ); ?>%;"></div>
+                            <div class="sgd-raid-hp-fill" id="sgd-raid-hp-fill" style="width:<?php echo esc_attr( $br_pct_before ); ?>%;"></div>
+                        </div>
+                        <div class="sgd-raid-hp-readout">
+                            <span>HP BOSS:</span>
+                            <strong id="sgd-raid-hp-counter"><?php echo number_format( $br_hp_before ); ?></strong> / <?php echo number_format( $br_max_hp ); ?> HP
+                        </div>
+                    </div>
+
+                    <!-- Boss Avatar + RTS Construction Building Stage -->
+                    <div class="sgd-raid-boss-body">
+                        <div class="sgd-raid-boss-sprites">
+                            <!-- RTS Building behind/beside Boss (upgrades if stage increased!) -->
+                            <div class="sgd-raid-building-badge <?php echo $br_stage_up ? 'is-upgrading' : ''; ?>">
+                                <span class="sgd-raid-bldg-before">
+                                    <?php echo function_exists( 'sgd_render_rts_building_svg' ) ? sgd_render_rts_building_svg( $br_stage_before, 68 ) : ''; ?>
+                                </span>
+                                <?php if ( $br_stage_up ): ?>
+                                    <span class="sgd-raid-bldg-after">
+                                        <?php echo function_exists( 'sgd_render_rts_building_svg' ) ? sgd_render_rts_building_svg( $br_stage_after, 68 ) : ''; ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+
+                            <!-- 16-Bit Chrono Trigger Project Boss Avatar -->
+                            <div class="sgd-raid-boss-avatar-wrap">
+                                <?php echo sgd_render_project_boss_svg( $boss_raid['boss_style'] ?? 'iron_golem', 124 ); ?>
+                            </div>
+                        </div>
+
+                        <!-- 16-Bit Diagonal Pixel Sword Slash Arc -->
+                        <div class="sgd-battle-slash-fx-layer">
+                            <?php echo sgd_render_pixel_slash_arc_svg( $br_class ); ?>
+                        </div>
+
+                        <!-- Pixel Impact Sparks -->
+                        <div class="sgd-battle-sparks-burst">
+                            <span class="sgd-bspark s1" style="background:<?php echo esc_attr( $br_finisher['primary'] ?? '#fff' ); ?>;"></span>
+                            <span class="sgd-bspark s2" style="background:<?php echo esc_attr( $br_finisher['trail'] ?? '#38bdf8' ); ?>;"></span>
+                            <span class="sgd-bspark s3" style="background:#ffd700;"></span>
+                            <span class="sgd-bspark s4" style="background:<?php echo esc_attr( $br_finisher['primary'] ?? '#fff' ); ?>;"></span>
+                            <span class="sgd-bspark s5" style="background:<?php echo esc_attr( $br_finisher['trail'] ?? '#38bdf8' ); ?>;"></span>
+                            <span class="sgd-bspark s6" style="background:#ff6b35;"></span>
+                            <span class="sgd-bspark s7" style="background:#ffd700;"></span>
+                            <span class="sgd-bspark s8" style="background:#ffffff;"></span>
+                        </div>
+
+                        <!-- Floating SNES Damage Popup -->
+                        <div class="sgd-battle-dmg-popup sgd-raid-dmg-popup">
+                            <span class="sgd-battle-dmg-crit">RANK <?php echo esc_html( $boss_raid['quest_rank'] ?? 'F' ); ?> HIT!</span>
+                            <span class="sgd-battle-dmg-num">-<?php echo number_format( $br_dmg ); ?> HP!</span>
+                        </div>
+                    </div>
+
+                    <div class="sgd-battle-ground-shadow sgd-raid-boss-shadow"></div>
+                </div>
+
+                <!-- Post-Slash Banner (Boss Defeated OR Construction Stage Upgrade OR Solid Hit) -->
+                <div class="sgd-battle-victory-banner sgd-raid-result-banner">
+                    <?php if ( $br_defeated ): ?>
+                        <div class="sgd-battle-victory-stamp">★ BOSS PROYEK DIKALAHKAN! GEDUNG 100% SELESAI! ★</div>
+                    <?php elseif ( $br_stage_up ): ?>
+                        <div class="sgd-battle-victory-stamp">🏗️ KONSTRUKSI NAIK TAHAP: <?php echo esc_html( strtoupper( $boss_raid['stage_after_lbl'] ?? 'TAHAP BARU' ) ); ?>!</div>
+                    <?php else: ?>
+                        <div class="sgd-battle-victory-stamp">⚔️ TEBASAN BERHASIL! BOSS -<?php echo number_format( $br_dmg ); ?> HP! ⚔️</div>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- Bottom Chrono Trigger Party & Damage Summary HUD -->
+            <div class="sgd-ct-dialog-bar sgd-battle-bottom-hud sgd-raid-bottom-hud">
+                <div class="sgd-raid-party-strip">
+                    <?php foreach ( $br_party as $pm ): ?>
+                        <div class="sgd-raid-party-chip <?php echo ! empty( $pm['is_finisher'] ) ? 'is-finisher' : ''; ?>">
+                            <span class="sgd-pixel-portrait-wrap">
+                                <?php echo sgd_render_pixel_portrait( $pm['avatar'] ?? '⚔️', 34 ); ?>
+                            </span>
+                            <div>
+                                <div class="sgd-raid-party-name">
+                                    <?php echo esc_html( $pm['name'] ?? 'Hero' ); ?>
+                                    <?php if ( ! empty( $pm['is_finisher'] ) ): ?>
+                                        <span class="sgd-raid-fin-star">⚔️</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="sgd-raid-party-lv">LV.<?php echo (int) ( $pm['level'] ?? 1 ); ?></div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <div class="sgd-battle-rewards-strip">
+                    <span class="sgd-battle-reward-chip streak">💥 -<?php echo number_format( $br_dmg ); ?> Boss HP</span>
+                    <span class="sgd-battle-reward-chip xp">❤️ Sisa: <?php echo number_format( $br_hp_after ); ?> HP</span>
+                </div>
+
+                <div class="sgd-battle-controls">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-boss-raid-replay-btn" title="Putar Ulang Animasi Raid">
+                        🔁 Replay
+                    </button>
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold" id="sgd-boss-raid-close-btn">
+                        ⚔️ Lanjutkan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>
 
 <?php if ( ! empty( $slash_battle ) && function_exists( 'sgd_render_pixel_hero_battle_svg' ) ):
     $sb_class = $slash_battle['hero_class'] ?? 'warrior';

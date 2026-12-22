@@ -1938,3 +1938,736 @@ function sgd_render_pixel_slash_arc_svg( $rpg_class = 'warrior' ) {
 
     return $svg;
 }
+
+
+// =====================================================================
+// 16-BIT CHRONO TRIGGER PROJECT BOSS AVATARS (32x32, 2-FRAME ANIMATED)
+// =====================================================================
+
+/**
+ * Available 16-bit Chrono Trigger–style Project Boss avatars.
+ */
+function sgd_get_project_boss_options() {
+    return [
+        'iron_golem' => [
+            'key'     => 'iron_golem',
+            'name'    => 'Golem Konstruksi',
+            'title'   => 'Titan Baja & Beton',
+            'accent'  => '#f59e0b',
+            'aura'    => 'rgba(245, 158, 11, 0.45)',
+            'bg1'     => '#26180f',
+            'bg2'     => '#4a2912',
+        ],
+        'sky_titan' => [
+            'key'     => 'sky_titan',
+            'name'    => 'Titan Menara',
+            'title'   => 'Penjaga Kristal Langit',
+            'accent'  => '#38bdf8',
+            'aura'    => 'rgba(56, 189, 248, 0.45)',
+            'bg1'     => '#0c1d3d',
+            'bg2'     => '#1e3a8a',
+        ],
+        'mecha_crane' => [
+            'key'     => 'mecha_crane',
+            'name'    => 'Mecha Derek',
+            'title'   => 'Automaton Proyek Berat',
+            'accent'  => '#ef4444',
+            'aura'    => 'rgba(239, 68, 68, 0.45)',
+            'bg1'     => '#2b0f16',
+            'bg2'     => '#5c1824',
+        ],
+        'citadel_dragon' => [
+            'key'     => 'citadel_dragon',
+            'name'    => 'Naga Benteng',
+            'title'   => 'Pelindung Kubah Zamrud',
+            'accent'  => '#10b981',
+            'aura'    => 'rgba(16, 185, 129, 0.45)',
+            'bg1'     => '#092920',
+            'bg2'     => '#14533c',
+        ],
+    ];
+}
+
+/**
+ * Normalize a 2D pixel grid array to exact width.
+ */
+function sgd_normalize_pixel_grid( array $rows, $width ) {
+    $out = [];
+    foreach ( $rows as $r ) {
+        $len = strlen( $r );
+        if ( $len < $width ) {
+            $r .= str_repeat( '.', $width - $len );
+        } elseif ( $len > $width ) {
+            $r = substr( $r, 0, $width );
+        }
+        $out[] = $r;
+    }
+    return $out;
+}
+
+/**
+ * 16-bit Chrono Trigger–style Boss Sprite definitions (32x32, 2 frames).
+ */
+function sgd_get_project_boss_sprite_defs() {
+    static $defs = null;
+    if ( $defs !== null ) {
+        return $defs;
+    }
+
+    $k = '#140e1f'; // Deep SNES indigo-black outline
+
+    // 1. IRON GOLEM (Lavos / Golem Twins inspired armored stone-steel construction titan)
+    $golem_pal = [
+        'k' => $k,
+        's' => '#cbd5e1', // steel highlight
+        'S' => '#64748b', // steel mid
+        'd' => '#334155', // steel shadow
+        'g' => '#fde047', // gold highlight
+        'G' => '#d97706', // amber gold
+        'r' => '#ef4444', // glowing red eye
+        'o' => '#fb923c', // core magma glow
+        'w' => '#fffbeb', // specular bright
+        'b' => '#78350f', // bronze shadow
+    ];
+    $golem_f1 = [
+        '..........kkkk....kkkk..........',
+        '.........kgGGgk..kgGGgk.........',
+        '........kGssSSk..kSSssGk........',
+        '........kSddddkkkkddddSk........',
+        '.......kSssSSSSSSSSSSssSk.......',
+        '......kSsdSggggggggggSdsSk......',
+        '......kSddkrrrrrrrrrrkddSk......',
+        '......kSddkrwwkddkwwrkddSk......',
+        '.......kSdkrrrrrrrrrrkdSk.......',
+        '.....kkkSddkkkkkkkkkkddSkkk.....',
+        '...kkggGddddSssssssSddddGggkk...',
+        '..kggGGSddddSSddddSSddddSGGggk..',
+        '.kGGbbSSsSSSSkoooookSSSSsSSbbGk.',
+        '.kGbddSSsSSkkoowwookkSSsSSddbGk.',
+        '.kGdddSSsSSkoowwwwookSSsSSdddGk.',
+        'kSddddSSsSSkkoowwookkSSsSSddddSk',
+        'kSssddSSdSSSkoooookSSSdSSddssSk.',
+        'kSssddSSdSSSSkkkkkkSSSSdSSddssSk',
+        'kSddddSSddSSggggggggSSddSSddddSk',
+        '.kddddkSdddSGGGGGGGGSdddSkddddk.',
+        '.kGGggkSdddSddddddddSdddSkggGGk.',
+        '.kGbbGk.kSSddddddddddSSk.kGbbGk.',
+        '..kkkk..kSSsSSkkkkSSsSSk..kkkk..',
+        '........kSSsSSk..kSSsSSk........',
+        '.......kSSddSSk..kSSddSSk.......',
+        '.......kSdddSSk..kSSdddSk.......',
+        '......kGggddSSk..kSSddggGk......',
+        '......kGbbddSSk..kSSddbbGk......',
+        '.....kSSddddddk..kddddddSSk.....',
+        '.....kddddddddk..kddddddddk.....',
+        '.....kkkkkkkkkk..kkkkkkkkkk.....',
+        '................................',
+    ];
+    $golem_f2 = [
+        '................................',
+        '..........kkkk....kkkk..........',
+        '.........kgGGgk..kgGGgk.........',
+        '........kGssSSk..kSSssGk........',
+        '........kSddddkkkkddddSk........',
+        '.......kSssSSSSSSSSSSssSk.......',
+        '......kSsdSggggggggggSdsSk......',
+        '......kSddkrrrrrrrrrrkddSk......',
+        '......kSddkrwwkddkwwrkddSk......',
+        '.......kSdkrrrrrrrrrrkdSk.......',
+        '....kkkkSddkkkkkkkkkkddSkkkk....',
+        '..kkggGGddddSssssssSddddGGggkk..',
+        '.kggGGSSddddSSddddSSddddSSGGggk.',
+        'kGGbbSSSssSSkoowwookSSssSSSbbGGk',
+        'kGbddSSSssSkowwwwwokSSssSSSddbGk',
+        'kGdddSSSssSSkoowwookSSssSSSdddGk',
+        'kSddddSSdSSSkoooookSSSdSSddddSk.',
+        'kSssddSSdSSSSkkkkkkSSSSdSSddssSk',
+        '.kssddkSddSSggggggggSSddSkddssk.',
+        '.kddddkSdddSGGGGGGGGSdddSkddddk.',
+        '.kGGggkSdddSddddddddSdddSkggGGk.',
+        '..kkkk..kSSddddddddddSSk..kkkk..',
+        '........kSSsSSkkkkSSsSSk........',
+        '.......kSSsSSk....kSSsSSk.......',
+        '.......kSSddSSk..kSSddSSk.......',
+        '......kSddddSSk..kSSddddSk......',
+        '......kGggddSSk..kSSddggGk......',
+        '.....kGGbbddSSk..kSSddbbGGk.....',
+        '.....kSSddddddk..kddddddSSk.....',
+        '.....kddddddddk..kddddddddk.....',
+        '.....kkkkkkkkkk..kkkkkkkkkk.....',
+        '................................',
+    ];
+
+    // 2. SKY TITAN (Giga Gaia / Magus floating fortress guardian with crystal core & energy pylons)
+    $sky_pal = [
+        'k' => $k,
+        'c' => '#67e8f9', // cyan glow
+        'C' => '#0284c7', // deep cyan
+        'b' => '#3b82f6', // royal blue
+        'B' => '#1e3a8a', // navy armor
+        'd' => '#0f172a', // midnight shadow
+        'w' => '#f8fafc', // pure white crystal
+        'g' => '#fde047', // gold trim
+        'G' => '#ca8a04', // dark gold
+        'p' => '#a855f7', // arcane purple
+    ];
+    $sky_f1 = [
+        '..............kkkk..............',
+        '.............kcccck.............',
+        '............kcwwwwck............',
+        '...........kcwccccwck...........',
+        '....kkk....kCCbbbbCCk....kkk....',
+        '...kccck..kBggBBBBggBk..kccck...',
+        '..kcwwwck.kBGBddddBGBk.kcwwwck..',
+        '..kccCcck.kBdkcccckdBk.kccCcck..',
+        '...kCBck..kBdkcwwckdBk..kCBck...',
+        '...kBBBk..kBddkkkkddBk..kBBBk...',
+        '..kBgggBkkBBggggggggBBkkBgggBk..',
+        '.kBGBBBGBBbbBBBBBBBBbbBBGBBBGBk.',
+        '.kBBdBBBbbBBkcccccckBBbbBBBdBBk.',
+        'kBBddBBbbBBkcwwwwwwckBBbbBBddBBk',
+        'kBdddBBbBBBkcwccccwckBBBbBBdddBk',
+        'kBdddBBbBBBkccCwwCcckBBBbBBdddBk',
+        '.kBddBBbbBBkkcccccckkBBbbBBddBk.',
+        '..kBdkBbbbBBBkCCCCkBBBbbbBkdBk..',
+        '...kk.kBbbbBBggggggBBbbbBk.kk...',
+        '......kBBbBBBGGGGGGbbBbBBk......',
+        '.......kBBBBddddddddBBBBk.......',
+        '.......kBppBddccccddBppBk.......',
+        '........kppBBdcwwcdBBppk........',
+        '........kBBpBBccccBBpBBk........',
+        '.........kBBBBkkkkBBBBk.........',
+        '..........kBBk.kk.kBBk..........',
+        '...........kk.kcck.kk...........',
+        '..............kCCk..............',
+        '...............kk...............',
+        '.............kcccck.............',
+        '............kCkkkkCk............',
+        '................................',
+    ];
+    $sky_f2 = [
+        '................................',
+        '..............kkkk..............',
+        '.............kcccck.............',
+        '...kkk......kcwwwwck......kkk...',
+        '..kccck....kcwccccwck....kccck..',
+        '.kcwwwck..kCCbbbbCCk..kcwwwck...',
+        '.kccCcck..kBggBBBBggBk..kccCcck.',
+        '..kCBck...kBGBddddBGBk...kCBck..',
+        '..kBBBk...kBdkcccckdBk...kBBBk..',
+        '.kBgggBk..kBdkcwwckdBk..kBgggBk.',
+        '.kBGBBBGkkBBddkkkkddBBkkGBBBGBk.',
+        'kBBdBBBBBBbbggggggggbbBBBBBBdBBk',
+        'kBdddBBbbBBkcccccccckBBbbBBdddBk',
+        'kBdddBBbBBkcwwwwwwwwckBBbBBdddBk',
+        '.kBddBBbBBkcwccccccwckBBbBBddBk.',
+        '..kBdBBbbBBkccCwwCcckBBbbBBdBk..',
+        '...kk.kBbbBBkkcccckkBBbbBk.kk...',
+        '......kBbbbBBkCCCCkBBbbbBk......',
+        '.......kBBbBBggggggBBbBBk.......',
+        '.......kBBBBGGGGGGGGBBBBk.......',
+        '........kBBBddddddddBBBk........',
+        '........kBppBddccddBppBk........',
+        '.........kppBBcwwcBBppk.........',
+        '.........kBBpBBccBBpBBk.........',
+        '..........kBBBkkkkBBBk..........',
+        '...........kBk.kk.kBk...........',
+        '............k.kcck.k............',
+        '..............kcwk..............',
+        '..............kCCk..............',
+        '...............kk...............',
+        '...........kcccccccck...........',
+        '................................',
+    ];
+
+    // 3. MECHA CRANE (Robo / Black Tyrano steampunk construction mech boss)
+    $mecha_pal = [
+        'k' => $k,
+        'y' => '#facc15', // industrial yellow
+        'Y' => '#ca8a04', // yellow shadow
+        'r' => '#ef4444', // laser red
+        'R' => '#991b1b', // crimson metal
+        's' => '#e2e8f0', // chrome light
+        'S' => '#64748b', // gunmetal
+        'd' => '#1e293b', // dark iron
+        'w' => '#ffffff', // flash white
+        'o' => '#f97316', // warning orange
+    ];
+    $mecha_f1 = [
+        '........kkkk........kkkk........',
+        '.......kyyyyk......kyyyyk.......',
+        '.......kyYkyk......kykYyk.......',
+        '......kSSSkkkkkkkkkkkkSSSk......',
+        '.....kSsssSyyyyyyyyyySsssSk.....',
+        '.....kSdddSyYYYYYYYYySdddSk.....',
+        '.....kSdddkddddddddddkdddSk.....',
+        '.....kSddkdrrrrrrrrrrkdddSk.....',
+        '.....kSddkdrwwrrrrwwrkdddSk.....',
+        '......kSddkddddddddddkddSk......',
+        '..kkkkkSssSkkkkkkkkkkSssSkkkkk..',
+        '.kyYYykSSSSsSyyyyyySsSSSSkyYYyk.',
+        'kyYkkYykSSddSyyyyyySddSSkyYkkYyk',
+        'kYyyyyYkSdddSyRRRRySdddSkYyyyyYk',
+        'kYddddYkSssSyrwwwwrySssSkYddddYk',
+        'kSssssSkSddSyroooorySddSkSssssSk',
+        'kSddddSkSddSyRRRRRRySddSkSddddSk',
+        '.kSddSk.kSSddyyyyyyddSSk.kSddSk.',
+        '.kSssSk.kSSddddddddddSSk.kSssSk.',
+        '.kRRRRk..kSSsSSkkSSsSSk..kRRRRk.',
+        '.kRwwRk..kSSdSSkkSSdSSk..kRwwRk.',
+        '..kkkk...kSdddSkkSdddSk...kkkk..',
+        '........kSddddSkkSddddSk........',
+        '........kyyyyyk..kyyyyyk........',
+        '.......kyYYYYyk..kyYYYYyk.......',
+        '.......kSddddSk..kSddddSk.......',
+        '......kSSddddSk..kSddddSSk......',
+        '......kRddddSSk..kSSddddRk......',
+        '.....kRRddddddk..kddddddRRk.....',
+        '.....kddddddddk..kddddddddk.....',
+        '.....kkkkkkkkkk..kkkkkkkkkk.....',
+        '................................',
+    ];
+    $mecha_f2 = [
+        '................................',
+        '........kkkk........kkkk........',
+        '.......kyyyyk......kyyyyk.......',
+        '.......kyYkyk......kykYyk.......',
+        '......kSSSkkkkkkkkkkkkSSSk......',
+        '.....kSsssSyyyyyyyyyySsssSk.....',
+        '.....kSdddSyYYYYYYYYySdddSk.....',
+        '.....kSdddkddddddddddkdddSk.....',
+        '.....kSddkdrrrrrrrrrrkdddSk.....',
+        '.....kSddkdrrwwrrwwrrkdddSk.....',
+        '.kkkkkkSssSkkkkkkkkkkSssSkkkkkk.',
+        'kyYYyykSSSSsSyyyyyySsSSSSkyyYYyk',
+        'kYkkYykSSdddSyyyyyySdddSSkyYkkYk',
+        'kYyyyykSddddSyRRRRySddddSkYyyyyk',
+        'kYddddkSsssSyrwwwwrySsssSkYddddk',
+        'kSsssskSdddSyroooorySdddSkSssssk',
+        '.kSddSk.kSSdSyRRRRySdSSk.kSddSk.',
+        '.kSssSk.kSSddyyyyyyddSSk.kSssSk.',
+        '.kRRRRk.kSSddddddddddSSk.kRRRRk.',
+        '.kRwwRk..kSSsSSkkSSsSSk..kRwwRk.',
+        '..kkkk...kSSdSSkkSSdSSk...kkkk..',
+        '.........kSdddSkkSdddSk.........',
+        '........kSddddSkkSddddSk........',
+        '.......kyyyyyyk..kyyyyyyk.......',
+        '.......kyYYYYyk..kyYYYYyk.......',
+        '......kSSddddSk..kSddddSSk......',
+        '......kRddddSSk..kSSddddRk......',
+        '.....kRRddddddk..kddddddRRk.....',
+        '.....kddddddddk..kddddddddk.....',
+        '.....kkkkkkkkkk..kkkkkkkkkk.....',
+        '................................',
+        '................................',
+    ];
+
+    // 4. CITADEL DRAGON (Armored emerald & gold fortress wyrm boss)
+    $dragon_pal = [
+        'k' => $k,
+        'e' => '#34d399', // emerald highlight
+        'E' => '#059669', // emerald mid
+        'd' => '#064e3b', // dark jade
+        'g' => '#fde047', // gold horn/crest
+        'G' => '#b45309', // gold shadow
+        'r' => '#fbbf24', // fierce amber eye
+        'w' => '#ffffff', // tooth/fang white
+        's' => '#cbd5e1', // masonry armor
+        'S' => '#475569', // masonry shadow
+    ];
+    $dragon_f1 = [
+        '......kkk..............kkk......',
+        '.....kgggk............kgggk.....',
+        '....kgGGgk....kkkk....kgGGgk....',
+        '....kGddgk..kkeEEekk..kgddGk....',
+        '...keEEEdkkkeEEEEEEekkkdEEEek...',
+        '..keEddddEeEEggggggEEeEddddEek..',
+        '.keEdEEEEeEEgGGGGGGgEEeEEEEdEek.',
+        '.keEdEkkEeEdrwkddkwrdEeEkkEdEek.',
+        '.kEEdE..kEEerrkddkrreEEk..EdEEk.',
+        '..kddk..kEEEddddddddEEEk..kddk..',
+        '........kEEkwkeeeeekwkEk........',
+        '.......kssSEkkkkkkkkESssk.......',
+        '......kssSSSEEEEEEEESSSssk......',
+        '.....ksSSddSEggggggESddSSsk.....',
+        '....keESdddSEgGGGGgESdddSEek....',
+        '...keEESdddSEggggggESdddSEEek...',
+        '..keEEdSssSSEgGGGGgESSssSdEEek..',
+        '..kEEdkSddSSEggggggESSddSkdEEk..',
+        '...kk..kSSdSSEEEEEESSdSSk..kk...',
+        '.......kSSddSEEEEEESddSSk.......',
+        '.......kSdddSddEEddSdddSk.......',
+        '......kEEdddSddEEddSdddEEk......',
+        '......kEEdSSkddEEddkSSdEEk......',
+        '.....kEEdSSk.kddddk.kSSdEEk.....',
+        '.....kddSSk..kggggk..kSSddk.....',
+        '....kggSSk...kGGGGk...kSSggk....',
+        '....kGGSk.....kkkk.....kSGGk....',
+        '....kddSk..............kSddk....',
+        '...kggddk..............kddggk...',
+        '...kddddk..............kddddk...',
+        '...kkkkkk..............kkkkkk...',
+        '................................',
+    ];
+    $dragon_f2 = [
+        '....kkk..................kkk....',
+        '...kgggk................kgggk...',
+        '..kgGGgk......kkkk......kgGGgk..',
+        '..kGddgk....kkeEEekk....kgddGk..',
+        '.keEEEdkkk.keEEEEEEek.kkkdEEEek.',
+        'keEddddEeEkeEggggggEekEeEddddEek',
+        'keEdEEEEeEEegGGGGGGgeEEeEEEEdEek',
+        '.kEEdEkkEeEdrwkddkwrdEeEkkEdEEk.',
+        '..kddk..kEEerrkddkrreEEk..kddk..',
+        '........kEEEddddddddEEEk........',
+        '........kEEkwkeeeeekwkEk........',
+        '.......kssSEkkkkkkkkESssk.......',
+        '......kssSSSEEEEEEEESSSssk......',
+        '.....ksSSddSEggggggESddSSsk.....',
+        '....keESdddSEgGGGGgESdddSEek....',
+        '...keEESdddSEggggggESdddSEEek...',
+        '...kEEdSssSSEgGGGGgESSssSdEEk...',
+        '....kk.kSddSEggggggESddSk.kk....',
+        '.......kSSdSSEEEEEESSdSSk.......',
+        '.......kSSddSEEEEEESddSSk.......',
+        '......kEEdddSddEEddSdddEEk......',
+        '......kEEdSSkddEEddkSSdEEk......',
+        '.....kEEdSSk.kddddk.kSSdEEk.....',
+        '.....kddSSk..kggggk..kSSddk.....',
+        '....kggSSk...kGGGGk...kSSggk....',
+        '....kGGSk....kggggk....kSGGk....',
+        '....kddSk.....kkkk.....kSddk....',
+        '...kggddk..............kddggk...',
+        '...kddddk..............kddddk...',
+        '...kkkkkk..............kkkkkk...',
+        '................................',
+        '................................',
+    ];
+
+    $defs = [
+        'iron_golem'     => [ 'palette' => $golem_pal,  'frame1' => $golem_f1,  'frame2' => $golem_f2 ],
+        'sky_titan'      => [ 'palette' => $sky_pal,    'frame1' => $sky_f1,    'frame2' => $sky_f2 ],
+        'mecha_crane'    => [ 'palette' => $mecha_pal,  'frame1' => $mecha_f1,  'frame2' => $mecha_f2 ],
+        'citadel_dragon' => [ 'palette' => $dragon_pal, 'frame1' => $dragon_f1, 'frame2' => $dragon_f2 ],
+    ];
+
+    return $defs;
+}
+
+/**
+ * Render a 16-bit Chrono Trigger–style Project Boss Sprite SVG (2-frame animated).
+ */
+function sgd_render_project_boss_svg( $boss_style = 'iron_golem', $size = 112, $extra_class = '' ) {
+    $defs = sgd_get_project_boss_sprite_defs();
+    $key  = isset( $defs[ $boss_style ] ) ? $boss_style : 'iron_golem';
+    $def  = $defs[ $key ];
+
+    $f1 = sgd_pixel_rows_to_rects( sgd_normalize_pixel_grid( $def['frame1'], 32 ), $def['palette'], 0, 0 );
+    $f2 = sgd_pixel_rows_to_rects( sgd_normalize_pixel_grid( $def['frame2'], 32 ), $def['palette'], 0, 0 );
+    $size = max( 32, (int) $size );
+    $cls  = trim( 'sgd-pixel-boss-svg ' . $extra_class );
+
+    $svg  = '<svg class="' . esc_attr( $cls ) . '" viewBox="0 0 32 32" width="' . $size . '" height="' . $size . '" shape-rendering="crispEdges" aria-hidden="true">';
+    $svg .= '<g class="sgd-pixel-frame sgd-pixel-frame-1">' . $f1 . '</g>';
+    $svg .= '<g class="sgd-pixel-frame sgd-pixel-frame-2">' . $f2 . '</g>';
+    $svg .= '</svg>';
+
+    return $svg;
+}
+
+
+// =====================================================================
+// 16-BIT RTS CONSTRUCTION BUILDING GRAPHICS (STAGES 0 -> 4)
+// Stage 0: Foundation & Initial Scaffolding
+// Stage 1: Steel Frame & Crane Scaffolding
+// Stage 2: Rising Masonry Walls & Half-Built Structure
+// Stage 3: Roofing, Windows & Final Scaffolding
+// Stage 4: Completed Landmark Building (100% / Boss Vanquished!)
+// =====================================================================
+
+function sgd_get_building_stage_meta( $stage = 0 ) {
+    $stage = max( 0, min( 4, (int) $stage ) );
+    $stages = [
+        0 => [
+            'stage' => 0,
+            'label' => 'Tahap 1: Pondasi & Perancah Awal',
+            'short' => 'Perancah Awal',
+            'badge' => '🚧 Pondasi',
+            'color' => '#d97706',
+        ],
+        1 => [
+            'stage' => 1,
+            'label' => 'Tahap 2: Rangka Baja & Derek',
+            'short' => 'Rangka Baja',
+            'badge' => '🏗️ Rangka',
+            'color' => '#ea580c',
+        ],
+        2 => [
+            'stage' => 2,
+            'label' => 'Tahap 3: Dinding & Struktur Utama',
+            'short' => 'Struktur Dinding',
+            'badge' => '🧱 Struktur',
+            'color' => '#2563eb',
+        ],
+        3 => [
+            'stage' => 3,
+            'label' => 'Tahap 4: Atap & Finishing Fasad',
+            'short' => 'Finishing',
+            'badge' => '🏢 Finishing',
+            'color' => '#0d9488',
+        ],
+        4 => [
+            'stage' => 4,
+            'label' => 'Tahap 5: Gedung Megah Selesai!',
+            'short' => 'Selesai 100%',
+            'badge' => '🏛️ Selesai',
+            'color' => '#16a34a',
+        ],
+    ];
+    return $stages[ $stage ];
+}
+
+/**
+ * Render an RTS-style 16-bit Construction Building SVG (32x32, 2-frame subtle animation).
+ */
+function sgd_render_rts_building_svg( $stage = 0, $size = 88, $extra_class = '' ) {
+    $stage = max( 0, min( 4, (int) $stage ) );
+
+    $pal = [
+        'k' => '#1a1625', // outline
+        'g' => '#65a30d', // grass light
+        'G' => '#3f6212', // grass dark
+        'd' => '#a16207', // dirt light
+        'D' => '#713f12', // dirt dark
+        'c' => '#cbd5e1', // concrete light
+        'C' => '#94a3b8', // concrete mid
+        's' => '#64748b', // concrete shadow / steel
+        'w' => '#f59e0b', // wood scaffold / crane yellow
+        'W' => '#b45309', // dark wood scaffold
+        'o' => '#fb923c', // safety cone orange
+        'r' => '#ef4444', // brick / roof red
+        'R' => '#991b1b', // dark brick / roof shadow
+        'b' => '#f8fafc', // building wall ivory
+        'B' => '#e2e8f0', // wall shadow
+        'n' => '#38bdf8', // glass window cyan
+        'N' => '#0284c7', // window deep blue
+        'y' => '#fde047', // golden sunlight / star
+        't' => '#10b981', // SGD emerald roof/banner
+        'T' => '#047857', // SGD emerald dark
+        'm' => '#ffffff', // sparkle white
+    ];
+
+    if ( $stage === 0 ) {
+        // STAGE 0: Dirt plot, concrete foundation slab, bamboo/wood scaffolding poles, safety cones
+        $f1 = [
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+            '........k..............k........',
+            '........w..............w........',
+            '.......kWkkkkkkkkkkkkkkWk.......',
+            '.......kw..............wk.......',
+            '.......kW..k........k..Wk.......',
+            '.......kw..w........w..wk.......',
+            '......kWWkkWkkkkkkkkWkkWWk......',
+            '......kww..w..cccc..w..wwk......',
+            '.....kWkk..W.cCCCCc.W..kkWk.....',
+            '....kWwk..kwcCCssCCcwk..kwWk....',
+            '...kGkkdkkWkcCCCCCCckWkkdkkGk...',
+            '..kGGddddWkkCCCCCCCCkkWddddGGk..',
+            '.kGGdddDDDDccccccccccccDDDDddGk.',
+            '.kGddDDoodDDDDDDDDDDDDDdooDDdGk.',
+            '.kGddDDoodDDdDdDdDdDdDDdooDDdGk.',
+            '..kGGDDDDDDDDDDDDDDDDDDDDDDGGk..',
+            '...kkGGGGGGGGGGGGGGGGGGGGGGkk...',
+            '.....kkkkkkkkkkkkkkkkkkkkkk.....',
+            '................................',
+            '................................',
+        ];
+        $f2 = $f1;
+        $f2[12] = '........k......y.......k........';
+        $f2[13] = '........w..............w........';
+    } elseif ( $stage === 1 ) {
+        // STAGE 1: Tower crane + steel girder frame + wooden scaffolding platforms
+        $f1 = [
+            '.......................kk.......',
+            '..............kkkkkkkkkwwk......',
+            '.............kwwwwwwwwwwwWk.....',
+            '.............kWkkWkkWkkWkk......',
+            '..............k........kW.......',
+            '..............w........kw.......',
+            '..............k........kW.......',
+            '.......................kw.......',
+            '.......k..k......k..k..kW.......',
+            '.......w..s......s..w..kw.......',
+            '......kWkkskkkkkkskkWk.kW.......',
+            '......kwwksccccccskwwk.kw.......',
+            '......kW.ks..ss..sk.Wk.kW.......',
+            '......kw.ks..ss..sk.wk.kw.......',
+            '.....kWWkkskkkkkkskkWWkkW.......',
+            '.....kww.ksccccccsk.wwkkw.......',
+            '.....kW..ks..ss..sk..WkkW.......',
+            '.....kw..ks..ss..sk..wkkw.......',
+            '....kWWkkskkkkkkskkkWWkkWk......',
+            '....kww.kscCCCCCCcskwwkkwk......',
+            '....kW..ksCCCCCCCCsk.WkkWk......',
+            '...kWwk.ksCCssssCCsk.wkWWk......',
+            '..kGGdkkWkcCCCCCCckWkkdGGk......',
+            '.kGGdddWkkCCCCCCCCkkWdddGGk.....',
+            '.kGddDDDDccccccccccDDDDddGk.....',
+            '.kGddDoodDDDDDDDDDDdooDddGk.....',
+            '..kGGDDDDDDDDDDDDDDDDDDGGk......',
+            '...kkGGGGGGGGGGGGGGGGGGkk.......',
+            '.....kkkkkkkkkkkkkkkkkk.........',
+            '................................',
+            '................................',
+            '................................',
+        ];
+        $f2 = $f1;
+        $f2[5] = '..............w........kw.......';
+        $f2[6] = '..............s........kW.......';
+        $f2[7] = '.............ksk.......kw.......';
+    } elseif ( $stage === 2 ) {
+        // STAGE 2: Half-built masonry walls, lower windows installed, upper scaffolding & crane
+        $f1 = [
+            '........................kk......',
+            '...............kkkkkkkkkwwk.....',
+            '..............kwwwwwwwwwwwWk....',
+            '..............kWkkWkkWkkWkk.....',
+            '...............k........kW......',
+            '...............s........kw......',
+            '......kkkkkkkkkkkkkkkk..kW......',
+            '......kwwssccssccsswwk..kw......',
+            '......kW.s........s.Wk..kW......',
+            '.....kWWkskkkkkkkkskWWk.kw......',
+            '.....kwwkbbbbbbbbbbkwwk.kW......',
+            '.....kW.kbBBBBBBBBbk.Wk.kw......',
+            '.....kw.kbnNbnNbnNbk.wk.kW......',
+            '....kWWkkbNNbNNbNNbkkWWkkw......',
+            '....kww.kbBBBBBBBBbk.wwkkW......',
+            '....kW..kbbbbbbbbbbk..Wkkw......',
+            '....kw..kbnNbnNbnNbk..wkkW......',
+            '...kWWk.kbNNbNNbNNbk.kWWkw......',
+            '...kww..kbBBBBBBBBbk..wwkWk.....',
+            '...kW...kbbBBssBBbbk...WkWk.....',
+            '...kw...kbBBsCCsBBbk...wkwk.....',
+            '..kGGdk.kbBBsCCsBBbk.kdkGGk.....',
+            '.kGGdddkkCCCCCCCCCCkkdddGGk.....',
+            '.kGddDDDDccccccccccDDDDddGk.....',
+            '.kGddDoodDDDDDDDDDDdooDddGk.....',
+            '..kGGDDDDDDDDDDDDDDDDDDGGk......',
+            '...kkGGGGGGGGGGGGGGGGGGkk.......',
+            '.....kkkkkkkkkkkkkkkkkk.........',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+        ];
+        $f2 = $f1;
+        $f2[5] = '...............s........kw......';
+        $f2[6] = '......kkkkkkkkskkkkkkk..kW......';
+    } elseif ( $stage === 3 ) {
+        // STAGE 3: Nearly finished multi-story building with emerald roof, glass windows, tiny corner scaffold
+        $f1 = [
+            '.............kk.................',
+            '............kttk................',
+            '...........ktTTtk...............',
+            '..........kttttttk..............',
+            '........kkTTTTTTTTkk............',
+            '.......kttttttttttttk...........',
+            '......kTTTTTTTTTTTTTTk..........',
+            '.....kkkkkkkkkkkkkkkkkk.........',
+            '.....kbbbbbbbbbbbbbbbbk..k......',
+            '.....kbBBBBBBBBBBBBBBbk..w......',
+            '.....kbnNbnNbnNbnNbnNbk.kWk.....',
+            '.....kbNNbNNbNNbNNbNNbk.kwk.....',
+            '.....kbBBBBBBBBBBBBBBbk.kWk.....',
+            '.....kbbbbbbbbbbbbbbbbk.kwk.....',
+            '.....kbnNbnNbnNbnNbnNbk.kWk.....',
+            '.....kbNNbNNbNNbNNbNNbk.kwk.....',
+            '.....kbBBBBBBBBBBBBBBbk.kWk.....',
+            '.....kbbbbbbbbbbbbbbbbk.kwk.....',
+            '.....kbnNbBBssssBBbnNbk.kWk.....',
+            '.....kbNNbBsCCCCsBbNNbk.kwk.....',
+            '.....kbBBbBsCCCCsBbBBbk.kWk.....',
+            '...kkGbbbbbsCCCCsbbbbbkWWk......',
+            '..kGGgCCCCCCCCCCCCCCCCkkGk......',
+            '.kGGgggccccccccccccccgggGGk.....',
+            '.kGggGGgDDDDDDDDDDDDgGGggGk.....',
+            '..kGGggggggggggggggggggGGk......',
+            '...kkGGGGGGGGGGGGGGGGGGkk.......',
+            '.....kkkkkkkkkkkkkkkkkk.........',
+            '................................',
+            '................................',
+            '................................',
+            '................................',
+        ];
+        $f2 = $f1;
+        $f2[0] = '.............kk..y..............';
+        $f2[10] = '.....kbnmbnNbnNbnNbnmbk.kWk.....';
+    } else {
+        // STAGE 4: 100% COMPLETED LANDMARK BUILDING! Sparkling golden crest, fluttering SGD banner, trees & plaza
+        $f1 = [
+            '.............k.y................',
+            '.............ktttk..............',
+            '.............ktTTtk.............',
+            '.............k....................',
+            '...........kkgyygkk.............',
+            '.........kkttttttttkk...........',
+            '........ktTTTTTTTTTTtk..........',
+            '.......kttttyyyyyyttttk.........',
+            '......kTTTTTTTTTTTTTTTTk........',
+            '.....kkkkkkkkkkkkkkkkkkkk.......',
+            '.....kbbbbbbbbbbbbbbbbbbk.......',
+            '.....kbnmbnNbnNbnNbnNbnmk.......',
+            '.....kbNNbNNbNNbNNbNNbNNk.......',
+            '.....kbBBBBBBBBBBBBBBBBbk.......',
+            '.....kbbbbbbbbbbbbbbbbbbk.......',
+            '.....kbnNbnmbnNbnNbnmbnNk.......',
+            '.....kbNNbNNbNNbNNbNNbNNk.......',
+            '.....kbBBBBBBBBBBBBBBBBbk.......',
+            '....kkbbbbbbbbbbbbbbbbbbkk......',
+            '...kTTkbnNbBgyyyygBbNnbkTTk.....',
+            '..kTttkbNNbBgnNNngBbNNbktTTk....',
+            '..kTTTkbBBbBgNNNNgBbBBbkTTTk....',
+            '...kWkCCCCCCCCCCCCCCCCCCkWk.....',
+            '..kGGgccccccccccccccccccgGGk....',
+            '.kGGgggCCCCccccccccCCCCgggGGk...',
+            '.kGggggggccccccccccccggggggGk...',
+            '..kGGggggggggggggggggggggGGk....',
+            '...kkGGGGGGGGGGGGGGGGGGGGkk.....',
+            '.....kkkkkkkkkkkkkkkkkkkk.......',
+            '................................',
+            '................................',
+            '................................',
+        ];
+        $f2 = $f1;
+        $f2[0] = '.............k....m.............';
+        $f2[1] = '.............ktTTtk.............';
+        $f2[2] = '.............ktttk..............';
+        $f2[7] = '.......kttttmmyymmttttk.........';
+        $f2[11] = '.....kbnNbnmbnNbnNbnmbnNk.......';
+        $f2[15] = '.....kbnmbnNbnNbnNbnNbnmk.......';
+    }
+
+    $r1 = sgd_pixel_rows_to_rects( sgd_normalize_pixel_grid( $f1, 32 ), $pal, 0, 0 );
+    $r2 = sgd_pixel_rows_to_rects( sgd_normalize_pixel_grid( $f2, 32 ), $pal, 0, 0 );
+    $size = max( 32, (int) $size );
+    $cls  = trim( 'sgd-rts-building-svg sgd-rts-stage-' . $stage . ' ' . $extra_class );
+
+    $svg  = '<svg class="' . esc_attr( $cls ) . '" viewBox="0 0 32 32" width="' . $size . '" height="' . $size . '" shape-rendering="crispEdges" aria-hidden="true">';
+    $svg .= '<g class="sgd-pixel-frame sgd-pixel-frame-1">' . $r1 . '</g>';
+    $svg .= '<g class="sgd-pixel-frame sgd-pixel-frame-2">' . $r2 . '</g>';
+    $svg .= '</svg>';
+
+    return $svg;
+}

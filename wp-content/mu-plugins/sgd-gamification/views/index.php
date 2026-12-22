@@ -40,6 +40,10 @@ switch ( $page ) {
     case 'quests':
         require_once __DIR__ . '/quests.php';
         break;
+    case 'project-manager':
+    case 'projects':
+        require_once __DIR__ . '/project-manager.php';
+        break;
     case 'login':
         require_once __DIR__ . '/login.php';
         break;

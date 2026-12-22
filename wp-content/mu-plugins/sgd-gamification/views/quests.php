@@ -499,20 +499,49 @@ $kanban_columns = [
                                         </select>
                                     </div>
                                 </div>
-                                <div class="sgd-inline-meta-row" style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-                                    <div style="flex:1.2; min-width:140px;">
-                                        <label style="font-size:10px; color:var(--sgd-forest, #a55eea); display:block; margin-bottom:2px; font-weight:bold;">👤 Tugaskan Anggota Tim:</label>
-                                        <select name="assigned_user_id" class="sgd-form-select" style="font-size:11px; padding:4px 6px;">
-                                            <option value="<?php echo esc_attr( $current_user_id ?: 1 ); ?>">👤 Saya Sendiri (<?php echo esc_html( wp_get_current_user()->display_name ?: 'Admin' ); ?>)</option>
-                                            <?php foreach ( $team_members_pool as $tmb ): 
-                                                if ( (int) $tmb['id'] !== (int) $current_user_id ):
-                                            ?>
-                                                <option value="<?php echo esc_attr( $tmb['id'] ); ?>">
-                                                    <?php echo $tmb['avatar'] . ' ' . esc_html( $tmb['display_name'] ); ?>
-                                                </option>
-                                            <?php endif; endforeach; ?>
-                                        </select>
+                                <div class="sgd-form-group" style="margin-bottom:8px;">
+                                    <label style="font-size:10px; color:var(--sgd-forest, #a55eea); display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; font-weight:bold;">
+                                        <span>👥 Tugaskan Anggota Tim (Bisa Pilih Banyak):</span>
+                                        <span class="sgd-kanban-member-count-lbl" style="font-size:9.5px; opacity:0.85;">1 dipilih</span>
+                                    </label>
+                                    <div class="sgd-kanban-member-picker">
+                                        <?php
+                                        $inline_members_list = [];
+                                        $seen_inline_ids = [];
+                                        // Put current user first so they are easy to toggle
+                                        $cu_obj = wp_get_current_user();
+                                        if ( $current_user_id && $cu_obj && $cu_obj->ID ) {
+                                            $inline_members_list[] = [
+                                                'id'           => (int) $current_user_id,
+                                                'display_name' => $cu_obj->display_name . ' (Saya)',
+                                                'avatar'       => function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $current_user_id ) : '⚔️',
+                                            ];
+                                            $seen_inline_ids[ (int) $current_user_id ] = true;
+                                        }
+                                        foreach ( $team_members_pool as $tmb ) {
+                                            $tid_m = (int) $tmb['id'];
+                                            if ( ! $tid_m || isset( $seen_inline_ids[ $tid_m ] ) ) {
+                                                continue;
+                                            }
+                                            $inline_members_list[] = [
+                                                'id'           => $tid_m,
+                                                'display_name' => $tmb['display_name'],
+                                                'avatar'       => $tmb['avatar'] ?? '⚔️',
+                                            ];
+                                            $seen_inline_ids[ $tid_m ] = true;
+                                        }
+                                        foreach ( $inline_members_list as $im_idx => $im ):
+                                            $is_def_chk = ( $im_idx === 0 );
+                                        ?>
+                                            <label class="sgd-kanban-member-chip <?php echo $is_def_chk ? 'is-checked' : ''; ?>">
+                                                <input type="checkbox" name="assigned_user_ids[]" value="<?php echo (int) $im['id']; ?>" <?php checked( $is_def_chk ); ?>>
+                                                <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $im['avatar'], 18 ) : $im['avatar']; ?></span>
+                                                <span><?php echo esc_html( $im['display_name'] ); ?></span>
+                                            </label>
+                                        <?php endforeach; ?>
                                     </div>
+                                </div>
+                                <div class="sgd-inline-meta-row" style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
                                     <div style="flex:1; min-width:130px;">
                                         <label style="font-size:10px; color:var(--sgd-forest, #00e5ff); display:block; margin-bottom:2px; font-weight:bold;">📅 Tanggal Dikerjakan:</label>
                                         <input type="date" name="scheduled_date" class="sgd-form-input" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" style="font-size:11px; padding:4px 6px;" title="Tanggal tugas ini mulai dikerjakan dan muncul di Hari Ini">
