@@ -524,7 +524,7 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
 <footer class="sgd-footer">
     <div class="sgd-container">
         <div class="sgd-footer-brand">
-            🌿 SGD (SUNGGIARDI CONSTRUCTION) — PORTAL OPERASIONAL & KINERJA
+            🌿 SUNGGIARDI CONSTRUCTION (SGD) — PORTAL OPERASIONAL & KINERJA
         </div>
         <div class="sgd-footer-sub">
             Hari Ini • Papan Kanban & Verifikasi Kerja • Pelacakan Blokir & Dependensi Part/Vendor • Apresiasi Tim

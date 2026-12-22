@@ -371,15 +371,15 @@ function sgd_install_projects_database() {
         update_option( 'sgd_projects_manager_backfill_v1', 1 );
     }
 
-    // One-time rebrand migration: replace legacy "Sinar Graha" project/team/faction names with "SGD (Sunggiardi Construction)"
-    if ( ! get_option( 'sgd_rebrand_sunggiardi_v1' ) ) {
+    // One-time rebrand migration: standardize company name to "Sunggiardi Construction (SGD)"
+    if ( ! get_option( 'sgd_rebrand_sunggiardi_v2' ) ) {
         $table_teams = $wpdb->prefix . 'sgd_quest_teams';
         $table_tasks = $wpdb->prefix . 'sgd_quest_tasks';
-        $wpdb->query( "UPDATE `$table_projects` SET `name` = REPLACE(REPLACE(`name`, 'Sinar Graha Mandiri', 'SGD (Sunggiardi Construction)'), 'Sinar Graha', 'SGD (Sunggiardi Construction)') WHERE `name` LIKE '%Sinar Graha%'" );
-        $wpdb->query( "UPDATE `$table_teams` SET `name` = REPLACE(REPLACE(`name`, 'Sinar Graha Mandiri', 'SGD (Sunggiardi Construction)'), 'Sinar Graha', 'SGD (Sunggiardi Construction)') WHERE `name` LIKE '%Sinar Graha%'" );
-        $wpdb->query( "UPDATE `$table_tasks` SET `description` = REPLACE(REPLACE(`description`, 'Sinar Graha Mandiri', 'SGD (Sunggiardi Construction)'), 'Sinar Graha', 'SGD (Sunggiardi Construction)') WHERE `description` LIKE '%Sinar Graha%'" );
-        $wpdb->query( "UPDATE `{$wpdb->usermeta}` SET `meta_value` = REPLACE(REPLACE(`meta_value`, 'Sinar Graha Mandiri', 'SGD (Sunggiardi Construction)'), 'Sinar Graha', 'SGD (Sunggiardi Construction)') WHERE `meta_key` = 'sgd_faction' AND `meta_value` LIKE '%Sinar Graha%'" );
-        update_option( 'sgd_rebrand_sunggiardi_v1', 1 );
+        $wpdb->query( "UPDATE `$table_projects` SET `name` = REPLACE(REPLACE(REPLACE(`name`, 'SGD (Sunggiardi Construction)', 'Sunggiardi Construction (SGD)'), 'Sinar Graha Mandiri', 'Sunggiardi Construction (SGD)'), 'Sinar Graha', 'Sunggiardi Construction (SGD)') WHERE `name` LIKE '%Sinar Graha%' OR `name` LIKE '%SGD (Sunggiardi Construction)%'" );
+        $wpdb->query( "UPDATE `$table_teams` SET `name` = REPLACE(REPLACE(REPLACE(`name`, 'SGD (Sunggiardi Construction)', 'Sunggiardi Construction (SGD)'), 'Sinar Graha Mandiri', 'Sunggiardi Construction (SGD)'), 'Sinar Graha', 'Sunggiardi Construction (SGD)') WHERE `name` LIKE '%Sinar Graha%' OR `name` LIKE '%SGD (Sunggiardi Construction)%'" );
+        $wpdb->query( "UPDATE `$table_tasks` SET `description` = REPLACE(REPLACE(REPLACE(`description`, 'SGD (Sunggiardi Construction)', 'Sunggiardi Construction (SGD)'), 'Sinar Graha Mandiri', 'Sunggiardi Construction (SGD)'), 'Sinar Graha', 'Sunggiardi Construction (SGD)') WHERE `description` LIKE '%Sinar Graha%' OR `description` LIKE '%SGD (Sunggiardi Construction)%'" );
+        $wpdb->query( "UPDATE `{$wpdb->usermeta}` SET `meta_value` = REPLACE(REPLACE(REPLACE(`meta_value`, 'SGD (Sunggiardi Construction)', 'Sunggiardi Construction (SGD)'), 'Sinar Graha Mandiri', 'Sunggiardi Construction (SGD)'), 'Sinar Graha', 'Sunggiardi Construction (SGD)') WHERE `meta_key` = 'sgd_faction' AND (`meta_value` LIKE '%Sinar Graha%' OR `meta_value` LIKE '%SGD (Sunggiardi Construction)%')" );
+        update_option( 'sgd_rebrand_sunggiardi_v2', 1 );
     }
 }
 
@@ -455,7 +455,7 @@ function sgd_seed_initial_projects() {
     // Helper to create a seeded project + linked team + tasks
     $seed_defs = [
         [
-            'name'         => 'Menara SGD (Sunggiardi Construction) BSD',
+            'name'         => 'Menara Sunggiardi Construction (SGD) BSD',
             'address'      => 'Jl. BSD Boulevard Utara No. 18, Serpong, Tangerang Selatan',
             'description'  => 'Pembangunan gedung perkantoran & pusat operasional 6 lantai area BSD City.',
             'lat'          => -6.301900,
@@ -483,7 +483,7 @@ function sgd_seed_initial_projects() {
             ],
         ],
         [
-            'name'         => 'Pusat Distribusi SGD (Sunggiardi Construction) Surabaya',
+            'name'         => 'Pusat Distribusi Sunggiardi Construction (SGD) Surabaya',
             'address'      => 'Jl. Basuki Rahmat No. 88, Genteng, Surabaya, Jawa Timur',
             'description'  => 'Renovasi total gedung cabang timur, fasad kaca, dan sistem otomasi HVAC.',
             'lat'          => -7.265400,
@@ -497,7 +497,7 @@ function sgd_seed_initial_projects() {
             ],
         ],
         [
-            'name'         => 'Hub Operasional SGD (Sunggiardi Construction) Bandung',
+            'name'         => 'Hub Operasional Sunggiardi Construction (SGD) Bandung',
             'address'      => 'Jl. Asia Afrika No. 45, Sumur Bandung, Bandung, Jawa Barat',
             'description'  => 'Gedung cabang operasional regional Jawa Barat — siap operasional penuh.',
             'lat'          => -6.921800,

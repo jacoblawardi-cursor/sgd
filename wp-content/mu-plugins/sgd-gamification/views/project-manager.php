@@ -920,7 +920,7 @@ $city_refs = [
                 <div class="sgd-modal-body">
                     <div class="sgd-form-group">
                         <label class="sgd-form-label">Nama Proyek *</label>
-                        <input type="text" name="project_name" class="sgd-form-input" placeholder="Contoh: Gedung Perkantoran SGD (Sunggiardi Construction) Semarang" required maxlength="255">
+                        <input type="text" name="project_name" class="sgd-form-input" placeholder="Contoh: Gedung Perkantoran Sunggiardi Construction (SGD) Semarang" required maxlength="255">
                     </div>
 
                     <div class="sgd-form-group">

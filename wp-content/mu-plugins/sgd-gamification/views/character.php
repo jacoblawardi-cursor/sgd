@@ -72,7 +72,7 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                         <strong>Level <?php echo $xp_data['level']; ?></strong> <?php echo esc_html( $class_meta['race_spec'] ); ?>
                     </span>
                     <span class="sgd-armory-guild-tag">
-                        &lt;SGD (Sunggiardi Construction)&gt;
+                        &lt;Sunggiardi Construction (SGD)&gt;
                     </span>
                     <span class="sgd-armory-realm-tag">
                         <?php echo esc_html( $xp_data['faction'] ); ?>
@@ -483,7 +483,7 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                 🎁 HERO COLLECTIONS & TITLES
             </h2>
             <p style="color:#94a3b8; font-size:13px; margin-bottom:20px;">
-                Item kosmetik, gelar kehormatan, dan lencana yang telah Anda buka di SGD (Sunggiardi Construction).
+                Item kosmetik, gelar kehormatan, dan lencana yang telah Anda buka di Sunggiardi Construction (SGD).
             </p>
 
             <div class="sgd-collections-grid">
@@ -520,7 +520,7 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                 🏰 SPRINT RAID PROGRESSION
             </h2>
             <p style="color:#94a3b8; font-size:13px; margin-bottom:20px;">
-                Catatan penyelesaian target raid sprint tim dan peluncuran proyek besar SGD (Sunggiardi Construction).
+                Catatan penyelesaian target raid sprint tim dan peluncuran proyek besar Sunggiardi Construction (SGD).
             </p>
 
             <div class="sgd-raid-list">
@@ -603,14 +603,14 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                 📜 GUILD FACTIONS & REPUTATION STANDINGS
             </h2>
             <p style="color:#94a3b8; font-size:13px; margin-bottom:20px;">
-                Tingkat reputasi dan kepercayaan hero di setiap divisi internal SGD (Sunggiardi Construction).
+                Tingkat reputasi dan kepercayaan hero di setiap divisi internal Sunggiardi Construction (SGD).
             </p>
 
             <div class="sgd-rep-bars-list">
                 
                 <div class="sgd-rep-row">
                     <div class="sgd-rep-info">
-                        <span class="sgd-rep-faction-name">SGD (Sunggiardi Construction) — High Command</span>
+                        <span class="sgd-rep-faction-name">Sunggiardi Construction (SGD) — High Command</span>
                         <span class="sgd-rep-standing exalted">Exalted (999 / 1,000)</span>
                     </div>
                     <div class="sgd-rep-track">

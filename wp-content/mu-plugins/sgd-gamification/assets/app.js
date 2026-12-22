@@ -354,7 +354,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Update document title dynamically
             const titleThemeMap = {
-                'sgd': 'SGD (Sunggiardi Construction) — Portal Operasional & Kinerja',
+                'sgd': 'Sunggiardi Construction (SGD) — Portal Operasional & Kinerja',
                 'genshin': 'SGD — Teyvat Theme',
                 'hearthstone': 'SGD — Hearthstone Tavern Theme'
             };
