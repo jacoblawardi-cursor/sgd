@@ -2729,9 +2729,9 @@ function sgd_get_flash() {
     return $flash;
 }
 
-// Visual Theme Selector (Genshin Impact default; SGD Corporate Identity or Hearthstone optional)
+// Visual Theme Selector (Bright SGD Corporate Identity default; Genshin or Tavern optional)
 function sgd_get_current_theme() {
-    $allowed_themes = [ 'genshin', 'sgd', 'hearthstone' ];
+    $allowed_themes = [ 'sgd', 'genshin', 'hearthstone' ];
     if ( isset( $_GET['sgd_theme'] ) ) {
         $req = sanitize_text_field( $_GET['sgd_theme'] );
         if ( $req === 'wow' ) $req = 'sgd';
@@ -2753,7 +2753,7 @@ function sgd_get_current_theme() {
             return $meta;
         }
     }
-    return 'genshin';
+    return 'sgd';
 }
 
 // ========================================================
@@ -3530,12 +3530,12 @@ function sgd_handle_form_actions() {
 
     // Theme Switcher Action
     if ( $action === 'sgd_switch_theme' ) {
-        $target_theme = sanitize_text_field( $_POST['target_theme'] ?? 'genshin' );
+        $target_theme = sanitize_text_field( $_POST['target_theme'] ?? 'sgd' );
         if ( $target_theme === 'wow' ) {
             $target_theme = 'sgd';
         }
-        if ( ! in_array( $target_theme, [ 'genshin', 'sgd', 'hearthstone' ], true ) ) {
-            $target_theme = 'genshin';
+        if ( ! in_array( $target_theme, [ 'sgd', 'genshin', 'hearthstone' ], true ) ) {
+            $target_theme = 'sgd';
         }
         setcookie( 'sgd_theme', $target_theme, time() + 31536000, COOKIEPATH, COOKIE_DOMAIN );
         if ( is_user_logged_in() ) {

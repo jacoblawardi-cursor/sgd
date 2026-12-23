@@ -299,11 +299,11 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // ==========================================
-    // THEME SWITCHER CONTROLLER (Genshin default, SGD Identity & Hearthstone optional)
+    // THEME SWITCHER CONTROLLER (Bright SGD Identity default, Genshin & Tavern optional)
     // ==========================================
     const ThemeManager = {
-        currentTheme: 'genshin',
-        defaultVersion: 'genshin_default_v1',
+        currentTheme: 'sgd',
+        defaultVersion: 'sgd_bright_default_v2',
 
         init: function() {
             const cookieMatch = document.cookie.match(/(^|; )sgd_theme=([^;]+)/);
@@ -318,11 +318,11 @@ document.addEventListener('DOMContentLoaded', function() {
             if (cookieTheme === 'wow') cookieTheme = 'sgd';
             if (savedTheme === 'wow') savedTheme = 'sgd';
 
-            let initialTheme = 'genshin';
+            let initialTheme = 'sgd';
             if (savedVer === this.defaultVersion) {
-                let domTheme = 'genshin';
+                let domTheme = 'sgd';
                 if (document.body.classList.contains('sgd-theme-hearthstone')) domTheme = 'hearthstone';
-                else if (document.body.classList.contains('sgd-theme-sgd')) domTheme = 'sgd';
+                else if (document.body.classList.contains('sgd-theme-genshin')) domTheme = 'genshin';
                 initialTheme = savedTheme || cookieTheme || domTheme;
             } else {
                 try {
@@ -345,8 +345,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         setTheme: function(theme, userTriggered = false) {
             if (theme === 'wow') theme = 'sgd';
-            if (!['genshin', 'sgd', 'hearthstone'].includes(theme)) {
-                theme = 'genshin';
+            if (!['sgd', 'genshin', 'hearthstone'].includes(theme)) {
+                theme = 'sgd';
             }
             this.currentTheme = theme;
 

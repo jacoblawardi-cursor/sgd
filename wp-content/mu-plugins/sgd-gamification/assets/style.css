@@ -12255,76 +12255,83 @@ body.sgd-theme-hearthstone .sgd-shop-item-card:hover {
    - Semantic Red (Critical Issues / Overdue / SOS): #B42318 | Tint: #FDECEC
    ========================================================================== */
 :root {
-  --sgd-ivory: #F6F2E9;
-  --sgd-surface: #FFFDF8;
-  --sgd-surface-alt: #EFE9DC;
-  --sgd-border: #DCD3C1;
-  --sgd-border-strong: #C5B9A3;
+  --sgd-ivory: #F8F5EE;
+  --sgd-surface: #FFFFFF;
+  --sgd-surface-alt: #F1ECE0;
+  --sgd-border: #DFD7C6;
+  --sgd-border-strong: #C6BCAA;
   --sgd-charcoal: #1F2421;
   --sgd-charcoal-soft: #2D3430;
-  --sgd-text-muted: #555E58;
+  --sgd-text-muted: #525B55;
   --sgd-forest: #1F4E3D;
   --sgd-forest-hover: #163A2D;
-  --sgd-forest-tint: #E6F0EC;
-  --sgd-forest-border: #8FB8A8;
+  --sgd-forest-tint: #E7F2ED;
+  --sgd-forest-border: #8CB9A8;
   --sgd-gold: #B8860B;
   --sgd-gold-bright: #C89B3C;
-  --sgd-gold-tint: #FBF4E2;
-  --sgd-gold-border: #DEC278;
+  --sgd-gold-tint: #FDF6E3;
+  --sgd-gold-border: #E2C87E;
   --sgd-amber: #B4690E;
   --sgd-amber-tint: #FEF5E6;
-  --sgd-amber-border: #E5B463;
+  --sgd-amber-border: #E7B765;
   --sgd-red: #B42318;
   --sgd-red-tint: #FDECEC;
-  --sgd-red-border: #E89B95;
+  --sgd-red-border: #EAA09A;
   --sgd-font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --sgd-font-display: 'Marcellus', 'Plus Jakarta Sans', Georgia, serif;
   --sgd-font-mono: 'Fira Code', ui-monospace, monospace;
 }
 
+/* Zero dark flash on initial paint when SGD is active */
+html[data-sgd-theme="sgd"],
+html[data-sgd-theme="sgd"] body {
+  background-color: var(--sgd-ivory) !important;
+  color: var(--sgd-charcoal) !important;
+}
+
 body.sgd-theme-sgd {
-  --wow-gold-light: #C89B3C;
+  --wow-gold-light: #B8860B;
   --wow-gold: #1F4E3D;
   --wow-gold-dark: #163A2D;
-  --wow-gold-border: #DCD3C1;
-  --wow-bg-dark: #F6F2E9;
-  --wow-bg-card: #FFFDF8;
-  --wow-bg-card-hover: #FAF6EC;
-  --wow-stone: #EFE9DC;
-  --wow-parchment: #FFFDF8;
-  --wow-parchment-border: #DCD3C1;
+  --wow-gold-border: #DFD7C6;
+  --wow-bg-dark: #F8F5EE;
+  --wow-bg-card: #FFFFFF;
+  --wow-bg-card-hover: #FAF7F0;
+  --wow-stone: #F1ECE0;
+  --wow-parchment: #FFFFFF;
+  --wow-parchment-border: #DFD7C6;
   --wow-parchment-text: #1F2421;
   --font-pixel: var(--sgd-font-sans);
   --font-title: var(--sgd-font-sans);
   --font-parchment: var(--sgd-font-sans);
   --font-body: var(--sgd-font-sans);
-  --pixel-shadow: 0 1px 2px rgba(31, 36, 33, 0.12);
+  --pixel-shadow: 0 1px 2px rgba(31, 36, 33, 0.08);
 
   background-color: var(--sgd-ivory) !important;
-  background-image: none !important;
+  background-image: linear-gradient(180deg, #FCFBF7 0%, #F8F5EE 320px, #F4EFE4 100%) !important;
   color: var(--sgd-charcoal) !important;
   font-family: var(--sgd-font-sans) !important;
   line-height: 1.55;
 }
 
-/* Top HUD: Grounded Charcoal Bar with Forest Green Accent */
+/* Top HUD: Bright Warm Ivory Header with Charcoal Ink & Forest Green Accent */
 body.sgd-theme-sgd .sgd-top-hud {
-  background: var(--sgd-charcoal) !important;
+  background: #FFFDF9 !important;
   border-bottom: 3px solid var(--sgd-forest) !important;
-  box-shadow: 0 2px 12px rgba(31, 36, 33, 0.18) !important;
+  box-shadow: 0 3px 14px rgba(31, 36, 33, 0.08) !important;
 }
 
 body.sgd-theme-sgd .sgd-unit-frame {
-  background: var(--sgd-charcoal-soft) !important;
-  border: 1px solid rgba(246, 242, 233, 0.16) !important;
+  background: var(--sgd-ivory) !important;
+  border: 1.5px solid var(--sgd-border) !important;
   border-radius: 10px;
-  box-shadow: none !important;
+  box-shadow: 0 1px 3px rgba(31, 36, 33, 0.05) !important;
 }
 
 body.sgd-theme-sgd .sgd-portrait,
 body.sgd-theme-sgd .sgd-mobile-portrait {
-  border-color: var(--sgd-forest-border) !important;
-  background: #161A18 !important;
+  border-color: var(--sgd-forest) !important;
+  background: var(--sgd-forest-tint) !important;
   box-shadow: none !important;
 }
 
@@ -12332,31 +12339,36 @@ body.sgd-theme-sgd .sgd-unit-level,
 body.sgd-theme-sgd .sgd-mobile-level-badge {
   background: var(--sgd-gold-bright) !important;
   color: var(--sgd-charcoal) !important;
-  border: 1.5px solid var(--sgd-charcoal) !important;
+  border: 1.5px solid #FFFFFF !important;
   font-weight: 800;
   font-family: var(--sgd-font-sans) !important;
 }
 
 body.sgd-theme-sgd .sgd-unit-name,
 body.sgd-theme-sgd .sgd-mobile-hero-name {
-  color: var(--sgd-ivory) !important;
+  color: var(--sgd-charcoal) !important;
   font-family: var(--sgd-font-sans) !important;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0;
 }
 
 body.sgd-theme-sgd .sgd-unit-role {
-  color: #C2CBC5 !important;
+  color: var(--sgd-text-muted) !important;
   text-transform: none;
   font-size: 11px;
 }
 
+body.sgd-theme-sgd .sgd-unit-role span[style*="#c69b3a"] {
+  color: var(--sgd-forest) !important;
+  font-weight: 700;
+}
+
 body.sgd-theme-sgd .sgd-title-badge-btn {
-  background: rgba(200, 155, 60, 0.16);
-  border-color: rgba(200, 155, 60, 0.45);
-  color: #F3D58A;
+  background: var(--sgd-gold-tint);
+  border: 1px solid var(--sgd-gold-border);
+  color: #7D5D14;
   font-family: var(--sgd-font-sans);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 body.sgd-theme-sgd .sgd-job-class-pill {
@@ -12368,16 +12380,16 @@ body.sgd-theme-sgd .sgd-job-class-pill {
 }
 
 body.sgd-theme-sgd .sgd-job-class-staff {
-  background: rgba(31, 78, 61, 0.35);
-  border: 1px solid #599C83;
-  color: #CFE9DF;
+  background: var(--sgd-forest-tint);
+  border: 1px solid var(--sgd-forest-border);
+  color: var(--sgd-forest-hover);
   box-shadow: none;
 }
 
 body.sgd-theme-sgd .sgd-job-class-manager {
-  background: rgba(200, 155, 60, 0.22);
-  border: 1px solid var(--sgd-gold-bright);
-  color: #F5DCA0;
+  background: var(--sgd-gold-tint);
+  border: 1px solid var(--sgd-gold-border);
+  color: #7D5D14;
   box-shadow: none;
   text-shadow: none;
   animation: none;
@@ -12386,15 +12398,15 @@ body.sgd-theme-sgd .sgd-job-class-manager {
 /* XP Progress Bar inside HUD -> Gold reserved for Achievement/Level Progression */
 body.sgd-theme-sgd .sgd-fancy-xp-bar,
 body.sgd-theme-sgd .sgd-mobile-xp-track {
-  background: #141816;
-  border: 1px solid rgba(200, 155, 60, 0.55);
+  background: var(--sgd-surface-alt);
+  border: 1px solid var(--sgd-gold-border);
   box-shadow: none;
   animation: none;
 }
 
 body.sgd-theme-sgd .sgd-fancy-xp-fill,
 body.sgd-theme-sgd .sgd-mobile-xp-fill {
-  background: linear-gradient(90deg, #A87B1E 0%, #C89B3C 100%) !important;
+  background: linear-gradient(90deg, #B8860B 0%, #D4A738 100%) !important;
   box-shadow: none;
   animation: none;
 }
@@ -12408,16 +12420,39 @@ body.sgd-theme-sgd .sgd-fancy-xp-lvl,
 body.sgd-theme-sgd .sgd-fancy-xp-mid,
 body.sgd-theme-sgd .sgd-fancy-xp-next,
 body.sgd-theme-sgd .sgd-mobile-xp-pct {
-  color: #E7CA80 !important;
+  color: #7D5D14 !important;
   text-shadow: none !important;
   font-family: var(--sgd-font-sans) !important;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-/* Wallet & Streak Badges in HUD -> Subtle Gold/Forest on Charcoal */
+body.sgd-theme-sgd .sgd-fancy-xp-mid strong {
+  color: var(--sgd-charcoal) !important;
+}
+
+/* User HP Bar inside bright HUD */
+body.sgd-theme-sgd .sgd-user-hp-track {
+  background: var(--sgd-surface-alt);
+  border: 1px solid var(--sgd-border-strong);
+}
+
+body.sgd-theme-sgd .sgd-user-hp-text {
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-hud.is-warning .sgd-user-hp-text {
+  color: var(--sgd-amber) !important;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-hud.is-critical .sgd-user-hp-text,
+body.sgd-theme-sgd .sgd-user-hp-hud.is-ko .sgd-user-hp-text {
+  color: var(--sgd-red) !important;
+}
+
+/* Wallet & Streak Badges in Bright HUD -> Gold (Rewards) & Forest (Consistency) */
 body.sgd-theme-sgd .sgd-diamond-wallet {
-  background: var(--sgd-charcoal-soft) !important;
-  border: 1px solid rgba(200, 155, 60, 0.45) !important;
+  background: var(--sgd-gold-tint) !important;
+  border: 1.5px solid var(--sgd-gold-border) !important;
   border-radius: 10px;
   box-shadow: none !important;
   animation: none !important;
@@ -12431,21 +12466,22 @@ body.sgd-theme-sgd .sgd-diamond-icon {
 body.sgd-theme-sgd .sgd-diamond-label {
   font-family: var(--sgd-font-sans);
   font-size: 10px;
-  font-weight: 600;
-  color: #D8C594 !important;
+  font-weight: 700;
+  color: #7D5D14 !important;
   letter-spacing: 0.3px;
 }
 
 body.sgd-theme-sgd .sgd-diamond-count {
   font-family: var(--sgd-font-sans);
   font-size: 14px;
-  color: #F8E3A8 !important;
+  font-weight: 800;
+  color: var(--sgd-charcoal) !important;
   text-shadow: none !important;
 }
 
 body.sgd-theme-sgd .sgd-streak-hud-badge {
-  background: var(--sgd-charcoal-soft) !important;
-  border: 1px solid rgba(143, 184, 168, 0.45) !important;
+  background: var(--sgd-forest-tint) !important;
+  border: 1.5px solid var(--sgd-forest-border) !important;
   border-radius: 10px;
   box-shadow: none !important;
 }
@@ -12453,22 +12489,22 @@ body.sgd-theme-sgd .sgd-streak-hud-badge {
 body.sgd-theme-sgd .sgd-streak-hud-label {
   font-family: var(--sgd-font-sans);
   font-size: 10px;
-  font-weight: 600;
-  color: #A8CEBF !important;
+  font-weight: 700;
+  color: var(--sgd-forest) !important;
   letter-spacing: 0.3px;
 }
 
 body.sgd-theme-sgd .sgd-streak-hud-val {
   font-family: var(--sgd-font-sans);
   font-size: 13px;
-  font-weight: 700;
-  color: var(--sgd-ivory) !important;
+  font-weight: 800;
+  color: var(--sgd-charcoal) !important;
 }
 
 body.sgd-theme-sgd .sgd-mobile-chip-gem {
-  background: var(--sgd-charcoal-soft);
-  border: 1px solid rgba(200, 155, 60, 0.55);
-  color: #F5DCA0;
+  background: var(--sgd-gold-tint);
+  border: 1px solid var(--sgd-gold-border);
+  color: #7D5D14;
   font-family: var(--sgd-font-sans);
   font-weight: 700;
   font-size: 11px;
@@ -12476,33 +12512,52 @@ body.sgd-theme-sgd .sgd-mobile-chip-gem {
 }
 
 body.sgd-theme-sgd .sgd-mobile-chip-streak {
-  background: var(--sgd-charcoal-soft);
-  border: 1px solid rgba(143, 184, 168, 0.5);
-  color: #CFE9DF;
+  background: var(--sgd-forest-tint);
+  border: 1px solid var(--sgd-forest-border);
+  color: var(--sgd-forest-hover);
   font-family: var(--sgd-font-sans);
   font-weight: 700;
   font-size: 11px;
   box-shadow: none;
 }
 
+body.sgd-theme-sgd .sgd-mobile-chip-hp {
+  background: var(--sgd-surface-alt);
+  border: 1px solid var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
+}
+
+body.sgd-theme-sgd .sgd-mobile-chip-hp.is-warning {
+  background: var(--sgd-amber-tint);
+  border-color: var(--sgd-amber-border);
+  color: var(--sgd-amber);
+}
+
+body.sgd-theme-sgd .sgd-mobile-chip-hp.is-critical,
+body.sgd-theme-sgd .sgd-mobile-chip-hp.is-ko {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red-border);
+  color: var(--sgd-red);
+}
+
 body.sgd-theme-sgd .sgd-mobile-hud-toggle {
-  background: var(--sgd-charcoal-soft);
-  border: 1px solid rgba(246, 242, 233, 0.28);
-  color: var(--sgd-ivory);
+  background: var(--sgd-ivory);
+  border: 1.5px solid var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
   box-shadow: none;
 }
 
 body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-mobile-hud-toggle {
   background: var(--sgd-forest);
-  border-color: var(--sgd-forest-border);
+  border-color: var(--sgd-forest);
   color: #fff;
 }
 
 body.sgd-theme-sgd .sgd-theme-switcher-pill,
 body.sgd-theme-sgd .sgd-switch-pill {
-  background: var(--sgd-charcoal-soft) !important;
-  border: 1px solid rgba(246, 242, 233, 0.16) !important;
-  border-radius: 8px;
+  background: var(--sgd-ivory) !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  border-radius: 9px;
   box-shadow: none !important;
 }
 
@@ -12511,34 +12566,103 @@ body.sgd-theme-sgd .sgd-switch-pill span {
   font-family: var(--sgd-font-sans);
   font-size: 10px;
   font-weight: 700;
-  color: #AAB4AE;
+  color: var(--sgd-text-muted);
 }
 
 body.sgd-theme-sgd .sgd-theme-btn,
 body.sgd-theme-sgd .sgd-switch-btn,
 body.sgd-theme-sgd .sgd-sfx-btn {
-  background: #1A1F1C;
-  border: 1px solid rgba(246, 242, 233, 0.18);
-  color: #E3DFD5;
+  background: #FFFFFF;
+  border: 1px solid var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
   font-family: var(--sgd-font-sans);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   border-radius: 6px;
   box-shadow: none;
+}
+
+body.sgd-theme-sgd .sgd-theme-btn:hover,
+body.sgd-theme-sgd .sgd-switch-btn:hover,
+body.sgd-theme-sgd .sgd-sfx-btn:hover {
+  background: var(--sgd-surface-alt);
+  border-color: var(--sgd-forest);
+  color: var(--sgd-forest-hover);
 }
 
 body.sgd-theme-sgd .sgd-theme-btn.active,
 body.sgd-theme-sgd .sgd-switch-btn.active {
   background: var(--sgd-forest) !important;
-  border-color: var(--sgd-forest-border) !important;
-  color: #fff !important;
-  box-shadow: none !important;
+  border-color: var(--sgd-forest) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 4px rgba(31, 78, 61, 0.25) !important;
 }
 
 body.sgd-theme-sgd .sgd-sound-popover {
-  background: var(--sgd-charcoal);
-  border: 1px solid rgba(246, 242, 233, 0.22);
-  color: var(--sgd-ivory);
+  background: #FFFFFF;
+  border: 1.5px solid var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
+  box-shadow: 0 10px 28px rgba(31, 36, 33, 0.14);
+}
+
+body.sgd-theme-sgd .sgd-sound-popover-title {
+  color: var(--sgd-charcoal);
+}
+
+body.sgd-theme-sgd .sgd-sound-preset-btn {
+  background: var(--sgd-ivory);
+  border: 1px solid var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
+}
+
+.sgd-hud-orders-badge {
+  background: radial-gradient(circle, #422d06 0%, #1a1202 100%);
+  border: 2px solid var(--wow-gold);
+  border-radius: 8px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sgd-hud-orders-label {
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  color: #ffd700;
+  letter-spacing: 0.8px;
+}
+
+.sgd-hud-orders-val {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: #fff;
+  font-weight: 700;
+}
+
+body.sgd-theme-sgd .sgd-hud-orders-badge {
+  background: var(--sgd-amber-tint);
+  border: 1.5px solid var(--sgd-amber-border);
+  box-shadow: none;
+}
+
+body.sgd-theme-sgd .sgd-hud-orders-label {
+  font-family: var(--sgd-font-sans);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--sgd-amber);
+}
+
+body.sgd-theme-sgd .sgd-hud-orders-val {
+  font-family: var(--sgd-font-sans);
+  font-size: 12px;
+  color: var(--sgd-charcoal);
+}
+
+body.sgd-theme-sgd .sgd-lvl30-top-beacon {
+  background: var(--sgd-gold-tint) !important;
+  border: 1.5px solid var(--sgd-gold-border) !important;
+  color: #6B4E0C !important;
+  box-shadow: none !important;
 }
 
 /* Primary Navigation Bar on Warm Ivory Canvas */
@@ -12746,19 +12870,19 @@ body.sgd-theme-sgd .sgd-modal-dialog {
 }
 
 body.sgd-theme-sgd .sgd-modal-header {
-  background: var(--sgd-charcoal) !important;
-  border-bottom: 3px solid var(--sgd-forest) !important;
-  color: var(--sgd-ivory);
+  background: var(--sgd-forest) !important;
+  border-bottom: 2px solid var(--sgd-forest-hover) !important;
+  color: #FFFFFF;
 }
 
 body.sgd-theme-sgd .sgd-modal-title {
   font-family: var(--sgd-font-sans) !important;
   font-weight: 700;
-  color: var(--sgd-ivory) !important;
+  color: #FFFFFF !important;
 }
 
 body.sgd-theme-sgd .sgd-modal-close {
-  color: #D2CCC0;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 body.sgd-theme-sgd .sgd-form-label {
@@ -12912,11 +13036,19 @@ body.sgd-theme-sgd .sgd-step-bonus {
 
 body.sgd-theme-sgd .sgd-footer {
   margin-top: 48px;
-  border-top: 2px solid var(--sgd-border);
-  background: var(--sgd-charcoal);
+  border-top: 3px solid var(--sgd-forest);
+  background: var(--sgd-surface-alt);
   padding: 22px 0;
   text-align: center;
-  color: var(--sgd-ivory);
+  color: var(--sgd-charcoal);
+}
+
+body.sgd-theme-sgd .sgd-footer-brand {
+  color: var(--sgd-forest);
+}
+
+body.sgd-theme-sgd .sgd-footer-sub {
+  color: var(--sgd-text-muted);
 }
 
 .sgd-footer-brand {
@@ -18082,17 +18214,26 @@ body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-blue:hover {
   margin-bottom: 4px;
 }
 
-/* SGD Corporate Identity light-surface overrides for To Do List */
+/* SGD Corporate Identity bright-surface overrides for To Do List */
 body.sgd-theme-sgd .sgd-todo-heading {
   color: var(--sgd-charcoal);
 }
 
 body.sgd-theme-sgd .sgd-todo-kicker {
   color: var(--sgd-forest);
+  font-family: var(--sgd-font-sans);
+  font-weight: 800;
+  font-size: 11px;
 }
 
 body.sgd-theme-sgd .sgd-todo-sub {
   color: var(--sgd-text-muted);
+}
+
+body.sgd-theme-sgd .sgd-todo-sos-pill {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red);
+  color: var(--sgd-red);
 }
 
 body.sgd-theme-sgd .sgd-todo-pill {
@@ -18101,15 +18242,26 @@ body.sgd-theme-sgd .sgd-todo-pill {
   color: var(--sgd-charcoal);
 }
 
+body.sgd-theme-sgd .sgd-todo-pill span {
+  background: var(--sgd-surface-alt);
+  color: var(--sgd-charcoal);
+}
+
 body.sgd-theme-sgd .sgd-todo-pill.is-active {
   background: var(--sgd-forest);
-  border-color: var(--sgd-forest-hover);
+  border-color: var(--sgd-forest);
   color: #ffffff;
 }
 
 body.sgd-theme-sgd .sgd-todo-pill.is-active span {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+}
+
+body.sgd-theme-sgd .sgd-todo-pill.has-sos {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red-border);
+  color: var(--sgd-red);
 }
 
 body.sgd-theme-sgd .sgd-todo-search-input {
@@ -18120,34 +18272,603 @@ body.sgd-theme-sgd .sgd-todo-search-input {
 
 body.sgd-theme-sgd .sgd-todo-table-card {
   background: var(--sgd-surface);
-  border-color: var(--sgd-border-strong);
-  box-shadow: 0 4px 16px rgba(31, 36, 33, 0.08);
+  border: 1.5px solid var(--sgd-border-strong);
+  box-shadow: 0 4px 16px rgba(31, 36, 33, 0.06);
 }
 
 body.sgd-theme-sgd .sgd-todo-table thead tr {
-  background: var(--sgd-charcoal);
-  border-bottom-color: var(--sgd-forest);
+  background: var(--sgd-surface-alt);
+  border-bottom: 2px solid var(--sgd-forest);
+}
+
+body.sgd-theme-sgd .sgd-todo-table thead th {
+  font-family: var(--sgd-font-sans);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--sgd-charcoal);
+  letter-spacing: 0.6px;
 }
 
 body.sgd-theme-sgd .sgd-todo-table tbody tr {
   border-bottom-color: var(--sgd-border);
 }
 
+body.sgd-theme-sgd .sgd-todo-table tbody tr:hover {
+  background: #FAF7F0;
+}
+
+body.sgd-theme-sgd .sgd-todo-table tbody tr.is-sos-row {
+  background: var(--sgd-red-tint);
+  border-left: 4px solid var(--sgd-red);
+}
+
 body.sgd-theme-sgd .sgd-todo-title-text {
   color: var(--sgd-charcoal);
 }
 
+body.sgd-theme-sgd .sgd-todo-row.is-closed-row .sgd-todo-title-text {
+  color: var(--sgd-text-muted);
+}
+
+body.sgd-theme-sgd .sgd-todo-assignee-pill {
+  background: var(--sgd-forest-tint);
+  border: 1px solid var(--sgd-forest-border);
+  color: var(--sgd-forest-hover);
+}
+
+body.sgd-theme-sgd .sgd-todo-assignee-all {
+  color: var(--sgd-text-muted);
+}
+
 body.sgd-theme-sgd .sgd-todo-cell-reward {
-  color: #0369a1;
+  font-family: var(--sgd-font-sans);
+  font-size: 12px;
+  color: #7D5D14;
+}
+
+body.sgd-theme-sgd .sgd-todo-status-badge.is-open {
+  background: var(--sgd-forest);
+  border-color: var(--sgd-forest);
+  color: #ffffff;
+}
+
+body.sgd-theme-sgd .sgd-todo-status-badge.is-closed {
+  background: var(--sgd-surface-alt);
+  border-color: var(--sgd-border-strong);
+  color: var(--sgd-text-muted);
+}
+
+body.sgd-theme-sgd .sgd-todo-beacon.is-requested {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red-border);
+  color: var(--sgd-red);
+}
+
+body.sgd-theme-sgd .sgd-todo-beacon.is-dispatched {
+  background: var(--sgd-amber-tint);
+  border: 1px solid var(--sgd-amber-border);
+  color: var(--sgd-amber);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+body.sgd-theme-sgd .sgd-todo-beacon.is-resolved {
+  color: var(--sgd-forest);
 }
 
 body.sgd-theme-sgd .sgd-todo-help-note-inline {
-  color: #991b1b;
-  background: #fee2e2;
+  color: var(--sgd-red);
+  background: var(--sgd-red-tint);
+  border-left-color: var(--sgd-red);
+}
+
+body.sgd-theme-sgd .sgd-todo-empty {
+  color: var(--sgd-text-muted);
 }
 
 body.sgd-theme-sgd .sgd-todo-empty strong {
   color: var(--sgd-charcoal);
+}
+
+/* ==========================================================================
+   BRIGHT SGD CORPORATE IDENTITY — COMPLETE PORTAL COVERAGE (REPLACES WOW SKIN)
+   Warm Ivory (#F8F5EE / #FFFFFF), Charcoal (#1F2421), Forest Green (#1F4E3D)
+   Gold (#C89B3C) = Achievements / Rankings / Rewards ONLY
+   Amber (#B4690E) = Blockers / Pending / Needs Action ONLY
+   Red (#B42318) = Critical Issues / Overdue / SOS / KO ONLY
+   ========================================================================== */
+
+/* HP Low Warning & Manager KO Banners */
+body.sgd-theme-sgd .sgd-hp-warn-banner {
+  background: var(--sgd-amber-tint) !important;
+  border: 1.5px solid var(--sgd-amber-border) !important;
+  border-left: 5px solid var(--sgd-amber) !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 3px 10px rgba(180, 105, 14, 0.1) !important;
+}
+
+body.sgd-theme-sgd .sgd-hp-warn-banner.is-critical,
+body.sgd-theme-sgd .sgd-hp-warn-banner.is-ko,
+body.sgd-theme-sgd .sgd-mgr-ko-banner {
+  background: var(--sgd-red-tint) !important;
+  border: 1.5px solid var(--sgd-red-border) !important;
+  border-left: 5px solid var(--sgd-red) !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 3px 12px rgba(180, 35, 24, 0.12) !important;
+}
+
+body.sgd-theme-sgd .sgd-hp-warn-title {
+  color: var(--sgd-amber) !important;
+  font-family: var(--sgd-font-sans) !important;
+}
+
+body.sgd-theme-sgd .sgd-hp-warn-banner.is-critical .sgd-hp-warn-title,
+body.sgd-theme-sgd .sgd-hp-warn-banner.is-ko .sgd-hp-warn-title,
+body.sgd-theme-sgd .sgd-mgr-ko-title {
+  color: var(--sgd-red) !important;
+  font-family: var(--sgd-font-sans) !important;
+}
+
+body.sgd-theme-sgd .sgd-hp-warn-desc,
+body.sgd-theme-sgd .sgd-mgr-ko-msg {
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-hp-warn-task-chip {
+  background: #FFFFFF !important;
+  border: 1px solid var(--sgd-border-strong) !important;
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-hp-warn-task-chip:hover {
+  border-color: var(--sgd-forest) !important;
+  background: var(--sgd-forest-tint) !important;
+}
+
+/* Achievements Page — Gold Reserved Exclusively for Unlocked Achievements */
+body.sgd-theme-sgd .sgd-ach-card {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  border-radius: 12px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 2px 8px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-ach-card.unlocked {
+  background: linear-gradient(180deg, #FFFFFF 0%, var(--sgd-gold-tint) 100%) !important;
+  border: 1.5px solid var(--sgd-gold-border) !important;
+  border-left: 5px solid var(--sgd-gold-bright) !important;
+}
+
+body.sgd-theme-sgd .sgd-ach-card.locked {
+  background: var(--sgd-surface-alt) !important;
+  border-color: var(--sgd-border) !important;
+  opacity: 0.78;
+}
+
+body.sgd-theme-sgd .sgd-ach-icon {
+  background: var(--sgd-ivory) !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+}
+
+body.sgd-theme-sgd .sgd-ach-card.unlocked .sgd-ach-icon {
+  background: var(--sgd-gold-tint) !important;
+  border-color: var(--sgd-gold-bright) !important;
+}
+
+body.sgd-theme-sgd .sgd-ach-title {
+  color: var(--sgd-charcoal) !important;
+  font-family: var(--sgd-font-sans) !important;
+  font-weight: 800;
+}
+
+body.sgd-theme-sgd .sgd-ach-card.unlocked .sgd-ach-title {
+  color: #6B4E0C !important;
+}
+
+body.sgd-theme-sgd .sgd-ach-desc {
+  color: var(--sgd-text-muted) !important;
+}
+
+body.sgd-theme-sgd .sgd-ach-badge {
+  background: var(--sgd-gold-tint) !important;
+  border: 1px solid var(--sgd-gold-border) !important;
+  color: #7D5D14 !important;
+  font-family: var(--sgd-font-sans) !important;
+  font-weight: 700;
+}
+
+/* Leaderboard & Rankings — Warm Ivory Surfaces + Gold Podium Highlights */
+body.sgd-theme-sgd .sgd-leaderboard-hero {
+  background: linear-gradient(135deg, #FFFFFF 0%, var(--sgd-gold-tint) 100%) !important;
+  border: 1.5px solid var(--sgd-gold-border) !important;
+  border-radius: 14px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 3px 12px rgba(31, 36, 33, 0.06) !important;
+}
+
+body.sgd-theme-sgd .sgd-leaderboard-hero h1,
+body.sgd-theme-sgd .sgd-leaderboard-hero h2 {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-leaderboard-hero p {
+  color: var(--sgd-text-muted) !important;
+}
+
+body.sgd-theme-sgd .sgd-podium-card {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  border-radius: 14px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 4px 14px rgba(31, 36, 33, 0.06) !important;
+}
+
+body.sgd-theme-sgd .sgd-podium-card.rank-1 {
+  background: linear-gradient(180deg, #FFFFFF 0%, var(--sgd-gold-tint) 100%) !important;
+  border: 2px solid var(--sgd-gold-bright) !important;
+}
+
+body.sgd-theme-sgd .sgd-podium-name,
+body.sgd-theme-sgd .sgd-podium-xp {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-podium-faction,
+body.sgd-theme-sgd .sgd-podium-level,
+body.sgd-theme-sgd .sgd-podium-stats {
+  color: var(--sgd-text-muted) !important;
+}
+
+body.sgd-theme-sgd .sgd-leaderboard-table-wrap {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-leaderboard-table th {
+  background: var(--sgd-surface-alt) !important;
+  color: var(--sgd-charcoal) !important;
+  border-bottom: 2px solid var(--sgd-forest) !important;
+  font-family: var(--sgd-font-sans) !important;
+  font-size: 11px !important;
+  font-weight: 800;
+}
+
+body.sgd-theme-sgd .sgd-leaderboard-table td {
+  color: var(--sgd-charcoal) !important;
+  border-bottom: 1px solid var(--sgd-border) !important;
+}
+
+body.sgd-theme-sgd .sgd-leaderboard-table tr:hover td {
+  background: #FAF7F0 !important;
+}
+
+body.sgd-theme-sgd .sgd-faction-card {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  border-radius: 12px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 2px 8px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-faction-title,
+body.sgd-theme-sgd .sgd-fac-stat-val {
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-faction-desc,
+body.sgd-theme-sgd .sgd-fac-stat-label {
+  color: var(--sgd-text-muted) !important;
+}
+
+/* Rewards / Cash Shop — Warm Ivory Cards + Gold Value Badges + Forest CTA */
+body.sgd-theme-sgd .sgd-shop-hero {
+  background: linear-gradient(135deg, #FFFFFF 0%, var(--sgd-gold-tint) 100%) !important;
+  border: 1.5px solid var(--sgd-gold-border) !important;
+  border-radius: 14px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 3px 12px rgba(31, 36, 33, 0.06) !important;
+}
+
+body.sgd-theme-sgd .sgd-shop-hero h2 {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-shop-card {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  border-radius: 12px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 2px 10px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-shop-card.tier-legendary {
+  border-color: var(--sgd-gold-bright) !important;
+}
+
+body.sgd-theme-sgd .sgd-shop-title {
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-shop-desc {
+  color: var(--sgd-text-muted) !important;
+}
+
+body.sgd-theme-sgd .sgd-shop-cost-box {
+  background: var(--sgd-gold-tint) !important;
+  border: 1px solid var(--sgd-gold-border) !important;
+}
+
+body.sgd-theme-sgd .sgd-shop-cost-label,
+body.sgd-theme-sgd .sgd-shop-cost-val {
+  color: #6B4E0C !important;
+}
+
+/* Bounties / Bantuan Tim — Warm Ivory + Amber Pending + Forest Resolved */
+body.sgd-theme-sgd .sgd-bounty-hero {
+  background: linear-gradient(135deg, #FFFFFF 0%, var(--sgd-forest-tint) 100%) !important;
+  border: 1.5px solid var(--sgd-forest-border) !important;
+  border-radius: 14px;
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-bounty-hero h1,
+body.sgd-theme-sgd .sgd-bounty-hero h2,
+body.sgd-theme-sgd .sgd-bounty-title {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-bounty-card {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  border-radius: 12px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 2px 8px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-bounty-desc,
+body.sgd-theme-sgd .sgd-bounty-meta-box {
+  color: var(--sgd-text-muted) !important;
+  background: var(--sgd-ivory) !important;
+  border-color: var(--sgd-border) !important;
+}
+
+body.sgd-theme-sgd .sgd-bounty-badge.open,
+body.sgd-theme-sgd .sgd-bounty-badge.submitted {
+  background: var(--sgd-amber-tint) !important;
+  border: 1px solid var(--sgd-amber-border) !important;
+  color: var(--sgd-amber) !important;
+}
+
+body.sgd-theme-sgd .sgd-bounty-badge.claimed,
+body.sgd-theme-sgd .sgd-bounty-badge.completed {
+  background: var(--sgd-forest-tint) !important;
+  border: 1px solid var(--sgd-forest-border) !important;
+  color: var(--sgd-forest-hover) !important;
+}
+
+body.sgd-theme-sgd .sgd-bounty-badge.cancelled {
+  background: var(--sgd-red-tint) !important;
+  border: 1px solid var(--sgd-red-border) !important;
+  color: var(--sgd-red) !important;
+}
+
+/* Laporan Harian — Bright Warm Ivory Forms & Tables */
+body.sgd-theme-sgd .sgd-date-nav-bar,
+body.sgd-theme-sgd .sgd-laporan-card-box,
+body.sgd-theme-sgd .sgd-report-summary-hud,
+body.sgd-theme-sgd .sgd-editor-block,
+body.sgd-theme-sgd .sgd-empty-report-card,
+body.sgd-theme-sgd .sgd-gallery-card {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 2px 8px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-report-header-title,
+body.sgd-theme-sgd .sgd-date-display-title {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-report-meta-line,
+body.sgd-theme-sgd .sgd-date-report-count {
+  color: var(--sgd-text-muted) !important;
+}
+
+body.sgd-theme-sgd .sgd-editor-block-header {
+  background: var(--sgd-surface-alt) !important;
+  border-bottom: 1px solid var(--sgd-border) !important;
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-dynamic-table th {
+  background: var(--sgd-surface-alt) !important;
+  color: var(--sgd-charcoal) !important;
+  border-bottom: 2px solid var(--sgd-forest) !important;
+}
+
+body.sgd-theme-sgd .sgd-dynamic-table td {
+  background: #FFFFFF !important;
+  color: var(--sgd-charcoal) !important;
+  border-color: var(--sgd-border) !important;
+}
+
+/* Bonus Wheel — Bright Warm Ivory with Gold Prize Accent */
+body.sgd-theme-sgd .sgd-wheel-hero,
+body.sgd-theme-sgd .sgd-wheel-arena,
+body.sgd-theme-sgd .sgd-wheel-controls-box,
+body.sgd-theme-sgd .sgd-wheel-timer-box,
+body.sgd-theme-sgd .sgd-wheel-perk-item {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-gold-border) !important;
+  border-radius: 14px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 3px 12px rgba(31, 36, 33, 0.06) !important;
+}
+
+body.sgd-theme-sgd .sgd-wheel-hero h1,
+body.sgd-theme-sgd .sgd-wheel-hero h2,
+body.sgd-theme-sgd .sgd-wheel-perk-item .perk-val {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-wheel-perk-item .perk-label {
+  color: #7D5D14 !important;
+}
+
+/* Character Profile / Armory — Bright Warm Ivory & Forest Green */
+body.sgd-theme-sgd .sgd-armory-page-wrapper,
+body.sgd-theme-sgd .sgd-armory-header,
+body.sgd-theme-sgd .sgd-armory-subnav,
+body.sgd-theme-sgd .sgd-armory-stage-container,
+body.sgd-theme-sgd .sgd-armory-stats-panel,
+body.sgd-theme-sgd .sgd-gear-slot-item,
+body.sgd-theme-sgd .sgd-col-card,
+body.sgd-theme-sgd .sgd-ach-card-mini {
+  background: var(--sgd-surface) !important;
+  background-image: none !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 2px 8px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-armory-header::before {
+  display: none !important;
+}
+
+body.sgd-theme-sgd .sgd-armory-char-name,
+body.sgd-theme-sgd .sgd-col-card-title,
+body.sgd-theme-sgd .sgd-ach-name-mini {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-armory-pre-title,
+body.sgd-theme-sgd .sgd-armory-sub-info,
+body.sgd-theme-sgd .sgd-armory-level-spec,
+body.sgd-theme-sgd .sgd-col-card-sub,
+body.sgd-theme-sgd .sgd-ach-desc-mini {
+  color: var(--sgd-text-muted) !important;
+}
+
+body.sgd-theme-sgd .sgd-armory-nav-tab {
+  color: var(--sgd-text-muted) !important;
+  background: transparent !important;
+}
+
+body.sgd-theme-sgd .sgd-armory-nav-tab.active {
+  color: #FFFFFF !important;
+  background: var(--sgd-forest) !important;
+  border-radius: 8px;
+}
+
+body.sgd-theme-sgd .sgd-armory-ach-badge,
+body.sgd-theme-sgd .sgd-armory-ilvl-badge {
+  background: var(--sgd-gold-tint) !important;
+  border: 1px solid var(--sgd-gold-border) !important;
+  color: #6B4E0C !important;
+}
+
+/* Admin Panel & Inline-Dark Tables — Bright Warm Ivory Surfaces */
+body.sgd-theme-sgd .sgd-admin-panel,
+body.sgd-theme-sgd .sgd-admin-section {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border) !important;
+  border-radius: 14px;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 3px 12px rgba(31, 36, 33, 0.06) !important;
+}
+
+body.sgd-theme-sgd .sgd-admin-tab-nav {
+  background: var(--sgd-surface-alt) !important;
+  border: 1px solid var(--sgd-border) !important;
+  border-radius: 10px;
+  padding: 6px;
+}
+
+body.sgd-theme-sgd .sgd-admin-subtab {
+  background: transparent !important;
+  color: var(--sgd-text-muted) !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px;
+  font-family: var(--sgd-font-sans) !important;
+  font-weight: 700;
+}
+
+body.sgd-theme-sgd .sgd-admin-subtab.active {
+  background: var(--sgd-forest) !important;
+  color: #FFFFFF !important;
+  border-color: var(--sgd-forest) !important;
+}
+
+body.sgd-theme-sgd .sgd-admin-panel div[style*="#111420"],
+body.sgd-theme-sgd .sgd-admin-panel div[style*="#141724"],
+body.sgd-theme-sgd .sgd-admin-panel div[style*="#090b12"],
+body.sgd-theme-sgd .sgd-admin-panel div[style*="#0c0e14"],
+body.sgd-theme-sgd .sgd-container div[style*="#111420"],
+body.sgd-theme-sgd .sgd-container div[style*="#141724"] {
+  background: var(--sgd-surface) !important;
+  border-color: var(--sgd-border-strong) !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 2px 8px rgba(31, 36, 33, 0.05) !important;
+}
+
+body.sgd-theme-sgd .sgd-container tr[style*="#090b12"],
+body.sgd-theme-sgd .sgd-admin-panel tr[style*="#090b12"] {
+  background: var(--sgd-surface-alt) !important;
+  border-bottom: 2px solid var(--sgd-forest) !important;
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-container tr[style*="#090b12"] th,
+body.sgd-theme-sgd .sgd-admin-panel tr[style*="#090b12"] th {
+  color: var(--sgd-charcoal) !important;
+  font-family: var(--sgd-font-sans) !important;
+  font-size: 11px !important;
+  font-weight: 800;
+}
+
+body.sgd-theme-sgd .sgd-admin-panel table td,
+body.sgd-theme-sgd .sgd-admin-panel .sgd-user-name,
+body.sgd-theme-sgd .sgd-admin-panel div[style*="color:#fff"],
+body.sgd-theme-sgd .sgd-admin-panel div[style*="color:#eee"] {
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-theme-sgd .sgd-admin-panel tr {
+  border-bottom-color: var(--sgd-border) !important;
+}
+
+/* Login Page — Clean Bright Warm Ivory Card */
+body.sgd-theme-sgd .sgd-login-card,
+body.sgd-theme-sgd .sgd-login-box {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  border-top: 4px solid var(--sgd-forest) !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 10px 30px rgba(31, 36, 33, 0.08) !important;
+}
+
+/* Help / SOS Callouts (Semantic Amber & Red) */
+body.sgd-theme-sgd .sgd-help-alert-box {
+  background: var(--sgd-red-tint) !important;
+  border: 1.5px solid var(--sgd-red-border) !important;
+  color: var(--sgd-red) !important;
+}
+
+body.sgd-theme-sgd .sgd-help-dispatched-box {
+  background: var(--sgd-amber-tint) !important;
+  border: 1.5px solid var(--sgd-amber-border) !important;
+  color: var(--sgd-amber) !important;
 }
 
 @media (max-width: 820px) {
