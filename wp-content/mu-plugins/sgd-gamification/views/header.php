@@ -51,9 +51,12 @@ $my_task_counts_hdr = ( $is_logged_in && function_exists( 'sgd_get_user_assigned
 $can_manage_guilds_hdr = ( $is_logged_in && function_exists( 'sgd_user_can_manage_guilds' ) )
     ? sgd_user_can_manage_guilds( $user_id )
     : false;
+$can_access_guild_hdr = ( $is_logged_in && function_exists( 'sgd_user_can_access_guild_page' ) )
+    ? sgd_user_can_access_guild_page( $user_id )
+    : $can_manage_guilds_hdr;
 $guilds_count_hdr = ( $can_manage_guilds_hdr && function_exists( 'sgd_get_guilds_count' ) )
     ? sgd_get_guilds_count()
-    : 0;
+    : ( ( $can_access_guild_hdr && function_exists( 'sgd_get_guilds_led_by_user' ) ) ? count( sgd_get_guilds_led_by_user( $user_id ) ) : 0 );
 
 $flash = sgd_get_flash();
 ?>
@@ -620,7 +623,7 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
             🎰 BONUS HARIAN
         </a>
-        <?php if ( $can_manage_guilds_hdr ): ?>
+        <?php if ( $can_access_guild_hdr ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'guild' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'guild' || $active_tab === 'guilds' ) ? 'active' : ''; ?>">
                 🛡️ GUILD
                 <?php if ( $guilds_count_hdr > 0 ): ?>

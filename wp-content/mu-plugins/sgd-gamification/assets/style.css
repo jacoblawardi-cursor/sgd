@@ -19360,6 +19360,138 @@ body.sgd-theme-sgd .sgd-todo-help-note-inline.is-resolved {
   gap: 14px;
 }
 
+.sgd-guild-form-row-3 {
+  grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.35fr) minmax(200px, 1fr);
+}
+
+/* Guild Leader Bar & Member Custom Title Rows */
+.sgd-guild-leader-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--sgd-gold-tint);
+  border: 1px solid var(--sgd-gold-border);
+}
+
+.sgd-guild-leader-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sgd-guild-leader-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #7D5D14;
+}
+
+.sgd-guild-leader-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--sgd-charcoal);
+}
+
+.sgd-guild-leader-empty {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-guild-leader-quick-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.sgd-guild-leader-select {
+  padding: 5px 8px !important;
+  font-size: 11.5px !important;
+  max-width: 170px;
+}
+
+.sgd-guild-member-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sgd-guild-member-row {
+  background: var(--sgd-ivory);
+  border: 1px solid var(--sgd-border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sgd-guild-member-row.is-leader-row {
+  border-color: var(--sgd-gold-border);
+  background: #FFFDF6;
+}
+
+.sgd-guild-member-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sgd-guild-member-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sgd-guild-member-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--sgd-charcoal);
+}
+
+.sgd-guild-leader-mini-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--sgd-gold-bright);
+  color: var(--sgd-charcoal);
+  letter-spacing: 0.4px;
+}
+
+.sgd-guild-member-current-title {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sgd-gold-tint);
+  border: 1px solid var(--sgd-gold-border);
+  color: #6B4E0C;
+}
+
+.sgd-guild-title-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.sgd-guild-title-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 9px !important;
+  font-size: 12px !important;
+}
+
 /* Visual Icon Picker Grid */
 .sgd-guild-icon-grid {
   display: grid;
