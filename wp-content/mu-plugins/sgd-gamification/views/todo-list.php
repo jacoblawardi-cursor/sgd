@@ -254,11 +254,6 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                             <!-- TITLE -->
                             <td class="sgd-todo-cell-title">
                                 <div class="sgd-todo-title-text"><?php echo esc_html( $item->title ); ?></div>
-                                <?php if ( $help_st === 'requested' && ! empty( $item->help_notes ) ): ?>
-                                    <div class="sgd-todo-help-note-inline">
-                                        🚨 <?php echo esc_html( $help_u ? $help_u->display_name . ': ' : '' ); ?><?php echo esc_html( $item->help_notes ); ?>
-                                    </div>
-                                <?php endif; ?>
                             </td>
 
                             <!-- ASSIGNED TO -->
@@ -311,16 +306,29 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                                 <?php endif; ?>
                             </td>
 
-                            <!-- HELP BEACON -->
-                            <td>
+                            <!-- HELP BEACON (DISPLAYS USER'S REASON FOR NEEDING HELP) -->
+                            <td class="sgd-todo-cell-beacon">
                                 <?php if ( $help_st === 'requested' ): ?>
-                                    <span class="sgd-todo-beacon is-requested" title="<?php echo esc_attr( ( $help_u ? $help_u->display_name . ' — ' : '' ) . ( $item->help_notes ?? '' ) ); ?>">
-                                        🚨 SOS ACTIVE
-                                    </span>
+                                    <div class="sgd-todo-beacon-card is-requested">
+                                        <span class="sgd-todo-beacon-status">🚨 SOS<?php echo $help_u ? ' · ' . esc_html( $help_u->display_name ) : ''; ?></span>
+                                        <div class="sgd-todo-beacon-reason">
+                                            <?php echo esc_html( ! empty( $item->help_notes ) ? $item->help_notes : 'Membutuhkan bantuan' ); ?>
+                                        </div>
+                                    </div>
                                 <?php elseif ( $help_st === 'dispatched' ): ?>
-                                    <span class="sgd-todo-beacon is-dispatched">🛡️ Dispatched</span>
+                                    <div class="sgd-todo-beacon-card is-dispatched">
+                                        <span class="sgd-todo-beacon-status">🛡️ Dispatched<?php echo $help_u ? ' · ' . esc_html( $help_u->display_name ) : ''; ?></span>
+                                        <?php if ( ! empty( $item->help_notes ) ): ?>
+                                            <div class="sgd-todo-beacon-reason"><?php echo esc_html( $item->help_notes ); ?></div>
+                                        <?php endif; ?>
+                                    </div>
                                 <?php elseif ( $help_st === 'resolved' ): ?>
-                                    <span class="sgd-todo-beacon is-resolved">✅ Resolved</span>
+                                    <div class="sgd-todo-beacon-card is-resolved">
+                                        <span class="sgd-todo-beacon-status">✅ Resolved</span>
+                                        <?php if ( ! empty( $item->help_notes ) ): ?>
+                                            <div class="sgd-todo-beacon-reason"><?php echo esc_html( $item->help_notes ); ?></div>
+                                        <?php endif; ?>
+                                    </div>
                                 <?php else: ?>
                                     <span class="sgd-todo-beacon is-none">None</span>
                                 <?php endif; ?>
@@ -403,8 +411,8 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                     Tugas: <strong id="sgd-todo-help-title-display"></strong>
                 </div>
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label" for="sgd-todo-help-notes">Catatan Kendala / Bantuan yang Dibutuhkan (Opsional):</label>
-                    <textarea id="sgd-todo-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="Contoh: Butuh kunci panel / spare part belum datang / perlu bantuan 1 teknisi tambahan..."></textarea>
+                    <label class="sgd-form-label" for="sgd-todo-help-notes">Alasan Butuh Bantuan (Reason) *</label>
+                    <textarea id="sgd-todo-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="Jelaskan kendala atau bantuan yang dibutuhkan (akan tampil di kolom Help Beacon To Do List)..." required></textarea>
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-todo-help-modal').classList.remove('open');">Batal</button>

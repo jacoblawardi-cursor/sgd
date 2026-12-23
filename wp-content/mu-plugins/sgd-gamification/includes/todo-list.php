@@ -444,11 +444,16 @@ function sgd_handle_todo_list_actions() {
             wp_safe_redirect( $todo_url );
             exit;
         }
+        if ( trim( $help_notes ) === '' ) {
+            sgd_set_flash( 'error', '⚠️ Mohon isi alasan mengapa Anda membutuhkan bantuan terlebih dahulu.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
 
         $wpdb->update( $table, [
             'help_status'       => 'requested',
             'help_requested_by' => $current_user_id,
-            'help_notes'        => $help_notes ?: 'Membutuhkan bantuan segera pada tugas ini.',
+            'help_notes'        => trim( $help_notes ),
             'help_requested_at' => $now,
             'updated_at'        => $now,
         ], [ 'id' => $item_id ] );

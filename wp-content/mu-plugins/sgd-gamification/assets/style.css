@@ -19163,6 +19163,79 @@ body.sgd-theme-sgd .sgd-help-dispatched-box {
   margin-bottom: 4px;
 }
 
+/* Help Beacon reason box inside To Do List HELP BEACON column */
+.sgd-todo-cell-beacon {
+  max-width: 290px;
+  min-width: 170px;
+  white-space: normal;
+}
+
+.sgd-todo-beacon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  line-height: 1.38;
+}
+
+.sgd-todo-beacon-card.is-requested {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red-border);
+  border-left: 3px solid var(--sgd-red);
+}
+
+.sgd-todo-beacon-card.is-dispatched {
+  background: var(--sgd-amber-tint);
+  border-color: var(--sgd-amber-border);
+  border-left: 3px solid var(--sgd-amber);
+}
+
+.sgd-todo-beacon-card.is-resolved {
+  background: var(--sgd-forest-tint);
+  border-color: var(--sgd-forest-border);
+  border-left: 3px solid var(--sgd-forest);
+}
+
+.sgd-todo-beacon-status {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.sgd-todo-beacon-card.is-requested .sgd-todo-beacon-status {
+  color: var(--sgd-red);
+}
+
+.sgd-todo-beacon-card.is-dispatched .sgd-todo-beacon-status {
+  color: var(--sgd-amber);
+}
+
+.sgd-todo-beacon-card.is-resolved .sgd-todo-beacon-status {
+  color: var(--sgd-forest-hover);
+}
+
+.sgd-todo-beacon-reason {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sgd-charcoal);
+  word-break: break-word;
+}
+
+body.sgd-theme-sgd .sgd-todo-help-note-inline.is-dispatched {
+  color: var(--sgd-amber);
+  background: var(--sgd-amber-tint);
+  border-left-color: var(--sgd-amber);
+}
+
+body.sgd-theme-sgd .sgd-todo-help-note-inline.is-resolved {
+  color: var(--sgd-forest-hover);
+  background: var(--sgd-forest-tint);
+  border-left-color: var(--sgd-forest);
+}
+
 @media (max-width: 1040px) {
   .sgd-todo-form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

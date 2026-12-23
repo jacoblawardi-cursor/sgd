@@ -181,9 +181,10 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                             <?php endif; ?>
                         </div>
 
-                        <?php if ( $help_st === 'requested' && ! empty( $item->help_notes ) ): ?>
-                            <div class="sgd-todo-help-note-inline">
-                                🚨 Catatan Bantuan: <?php echo esc_html( $item->help_notes ); ?>
+                        <?php if ( $help_st !== 'none' && ! empty( $item->help_notes ) ): ?>
+                            <div class="sgd-todo-help-note-inline is-<?php echo esc_attr( $help_st ); ?>">
+                                <?php echo $help_st === 'requested' ? '🚨' : ( $help_st === 'dispatched' ? '🛡️' : '✅' ); ?>
+                                Alasan Bantuan: <?php echo esc_html( $item->help_notes ); ?>
                             </div>
                         <?php endif; ?>
                     </div>
@@ -226,8 +227,8 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                     Tugas: <strong id="sgd-mytask-help-title-display"></strong>
                 </div>
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label" for="sgd-mytask-help-notes">Catatan Kendala / Bantuan yang Dibutuhkan (Opsional):</label>
-                    <textarea id="sgd-mytask-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="Contoh: Butuh data tambahan / menunggu approval / kendala di lapangan..."></textarea>
+                    <label class="sgd-form-label" for="sgd-mytask-help-notes">Alasan Butuh Bantuan (Reason) *</label>
+                    <textarea id="sgd-mytask-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="Jelaskan kendala atau bantuan yang dibutuhkan (akan langsung tampil di kolom Help Beacon pada To Do List)..." required></textarea>
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-mytask-help-modal').classList.remove('open');">Batal</button>
