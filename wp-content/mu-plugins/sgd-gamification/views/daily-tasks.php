@@ -327,6 +327,13 @@ $page_streak = sgd_get_user_streak( $current_user_id );
                 $wt_has_dl    = ( ! empty( $wt->deadline ) && $wt->deadline !== '0000-00-00 00:00:00' );
                 $wt_dl_ts     = $wt_has_dl ? strtotime( $wt->deadline ) : null;
                 $wt_overdue   = $wt_dl_ts && ( $wt_dl_ts < current_time( 'timestamp' ) );
+                $wt_rank      = function_exists( 'sgd_normalize_quest_rank' ) ? sgd_normalize_quest_rank( $wt->quest_level ?? 'F' ) : 'F';
+                $wt_pen_info  = function_exists( 'sgd_get_task_daily_penalty_info' )
+                    ? sgd_get_task_daily_penalty_info( $wt, $wt->is_mine ? $current_user_id : 0 )
+                    : [ 'daily_damage' => 5, 'is_draining_daily' => false, 'days_penalized' => 0 ];
+                $wt_daily_pen = (int) ( $wt_pen_info['daily_damage'] ?? 5 );
+                $wt_draining  = ! $wt_submitted && ! $wt_verified && ! empty( $wt_pen_info['is_draining_daily'] );
+                $wt_days_pen  = (int) ( $wt_pen_info['days_penalized'] ?? 0 );
                 $wt_chk_total = count( $wt->chk_items );
                 $wt_chk_done  = count( array_filter( $wt->chk_items, fn( $c ) => ! empty( $c['completed'] ) ) );
                 $wt_kanban_url = add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $wt->team_id, 'open_task' => $wt->id ], home_url( '/' ) );
@@ -353,6 +360,15 @@ $page_streak = sgd_get_user_streak( $current_user_id );
                                         <span class="sgd-pill sgd-pill-forest">👤 Ditugaskan ke Anda</span>
                                     <?php elseif ( ! empty( $wt->assignee_names ) ): ?>
                                         <span class="sgd-pill sgd-pill-charcoal">👤 <?php echo esc_html( implode( ', ', $wt->assignee_names ) ); ?></span>
+                                    <?php endif; ?>
+                                    <?php if ( $wt_draining ): ?>
+                                        <span class="sgd-pill" style="background:#fee2e2; color:#991b1b; border:1px solid #ef4444; font-weight:800;" title="Tugas Rank <?php echo esc_attr( $wt_rank ); ?> belum selesai — HP berkurang -<?php echo $wt_daily_pen; ?> setiap hari sampai diselesaikan!">
+                                            👹 Rank <?php echo esc_html( $wt_rank ); ?> · -<?php echo $wt_daily_pen; ?> HP/hari<?php echo $wt_days_pen > 0 ? ' (Hari ke-' . $wt_days_pen . ')' : ''; ?>
+                                        </span>
+                                    <?php elseif ( ! $wt_submitted && ! $wt_verified ): ?>
+                                        <span class="sgd-pill sgd-pill-charcoal" title="Penalti HP harian jika tugas Rank <?php echo esc_attr( $wt_rank ); ?> tidak diselesaikan: -<?php echo $wt_daily_pen; ?> HP/hari">
+                                            ⚔️ Rank <?php echo esc_html( $wt_rank ); ?> · 💔 -<?php echo $wt_daily_pen; ?> HP/hari
+                                        </span>
                                     <?php endif; ?>
                                 </div>
 

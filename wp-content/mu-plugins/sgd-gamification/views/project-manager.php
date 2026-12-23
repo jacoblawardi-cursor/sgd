@@ -668,14 +668,15 @@ $city_refs = [
                     <?php endif; ?>
                 </div>
 
-                <!-- HP PER RANK LEGEND -->
+                <!-- HP PER RANK LEGEND (BOSS HP + DAILY USER PENALTY) -->
                 <div class="sgd-pm-rank-hp-strip">
-                    <span class="sgd-pm-rank-hp-caption">👹 Skala HP Boss per Level Tugas:</span>
+                    <span class="sgd-pm-rank-hp-caption">👹 Skala Boss HP &amp; Penalti HP User/Hari:</span>
                     <?php foreach ( $hp_map as $rk_code => $rk_hp ):
                         $rk_info = $quest_ranks[ $rk_code ] ?? [ 'icon' => '⚔️', 'color' => '#94a3b8' ];
+                        $rk_pen  = function_exists( 'sgd_get_deadline_penalty_damage' ) ? sgd_get_deadline_penalty_damage( $rk_code ) : 10;
                     ?>
-                        <span class="sgd-pm-rank-hp-pill" style="border-color:<?php echo esc_attr( $rk_info['color'] ); ?>;">
-                            <?php echo esc_html( $rk_info['icon'] . ' ' . $rk_code ); ?>: <strong>+<?php echo number_format( $rk_hp ); ?> HP</strong>
+                        <span class="sgd-pm-rank-hp-pill" style="border-color:<?php echo esc_attr( $rk_info['color'] ); ?>;" title="Rank <?php echo esc_attr( $rk_code ); ?>: +<?php echo number_format( $rk_hp ); ?> HP Boss • Jika belum selesai, kurangi -<?php echo (int) $rk_pen; ?> HP user setiap hari">
+                            <?php echo esc_html( $rk_info['icon'] . ' ' . $rk_code ); ?>: <strong>+<?php echo number_format( $rk_hp ); ?> Boss</strong> · <span style="color:#dc2626; font-weight:800;">-<?php echo (int) $rk_pen; ?>/hari</span>
                         </span>
                     <?php endforeach; ?>
                 </div>
@@ -696,13 +697,14 @@ $city_refs = [
                                     <input type="text" name="task_title" class="sgd-form-input" placeholder="Contoh: Pemasangan Panel Induk Lantai 3" required maxlength="255">
                                 </div>
                                 <div class="sgd-form-group" style="margin-bottom:10px;">
-                                    <label class="sgd-form-label">⚔️ Level / Rank Tugas (Menentukan +HP Boss) *</label>
+                                    <label class="sgd-form-label">⚔️ Level / Rank Tugas (+HP Boss &amp; Penalti HP/Hari) *</label>
                                     <select name="quest_level" class="sgd-form-select" id="sgd-pm-task-rank-select">
                                         <?php foreach ( $quest_ranks as $rk => $rdata ):
-                                            $r_hp = $hp_map[ $rk ] ?? 100;
+                                            $r_hp  = $hp_map[ $rk ] ?? 100;
+                                            $r_pen = function_exists( 'sgd_get_deadline_penalty_damage' ) ? sgd_get_deadline_penalty_damage( $rk ) : 10;
                                         ?>
-                                            <option value="<?php echo esc_attr( $rk ); ?>" data-hp="<?php echo (int) $r_hp; ?>" <?php selected( $rk, 'D' ); ?>>
-                                                <?php echo esc_html( $rdata['icon'] . ' Rank ' . $rk . ' — +' . number_format( $r_hp ) . ' HP Boss (' . $rdata['scope'] . ')' ); ?>
+                                            <option value="<?php echo esc_attr( $rk ); ?>" data-hp="<?php echo (int) $r_hp; ?>" data-penalty="<?php echo (int) $r_pen; ?>" <?php selected( $rk, 'D' ); ?>>
+                                                <?php echo esc_html( $rdata['icon'] . ' Rank ' . $rk . ' — +' . number_format( $r_hp ) . ' HP Boss | -' . $r_pen . ' HP/hari (' . $rdata['scope'] . ')' ); ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -743,7 +745,7 @@ $city_refs = [
                                     <input type="date" name="scheduled_date" class="sgd-form-input" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>">
                                 </div>
                                 <div class="sgd-form-group" style="margin-bottom:10px;">
-                                    <label class="sgd-form-label">⏰ Deadline (Lewat = Boss Menyerang &amp; Kurangi HP User!)</label>
+                                    <label class="sgd-form-label">⏰ Deadline (Lewat = Kurangi HP User Setiap Hari sesuai Rank!)</label>
                                     <input type="datetime-local" name="deadline" class="sgd-form-input" value="<?php echo esc_attr( date( 'Y-m-d\T17:00', strtotime( '+2 days', current_time( 'timestamp' ) ) ) ); ?>">
                                 </div>
                             </div>
@@ -823,17 +825,27 @@ $city_refs = [
                                         <?php endif; ?>
 
                                         <?php
-                                            $dl_raw = (string) ( $tk->deadline ?? '' );
-                                            $has_dl = ( $dl_raw !== '' && $dl_raw !== '0000-00-00 00:00:00' );
+                                            $dl_raw        = (string) ( $tk->deadline ?? '' );
+                                            $has_dl        = ( $dl_raw !== '' && $dl_raw !== '0000-00-00 00:00:00' );
+                                            $pen_info      = function_exists( 'sgd_get_task_daily_penalty_info' )
+                                                ? sgd_get_task_daily_penalty_info( $tk, $is_assigned ? $current_user_id : 0 )
+                                                : [ 'daily_damage' => 15, 'is_draining_daily' => false, 'days_penalized' => 0 ];
+                                            $tk_daily_pen  = (int) ( $pen_info['daily_damage'] ?? 15 );
+                                            $is_draining   = ! $is_hit && ! empty( $pen_info['is_draining_daily'] );
+                                            $days_pen      = (int) ( $pen_info['days_penalized'] ?? 0 );
                                             $is_overdue_tk = $has_dl && ! $is_hit && ( strtotime( $dl_raw ) < current_time( 'timestamp' ) );
                                         ?>
-                                        <?php if ( $is_overdue_tk ): ?>
-                                            <span class="sgd-pm-deadline-chip is-overdue" title="Deadline terlewat! Boss Proyek menyerang &amp; mengurangi HP anggota.">
-                                                👹 TERLAMBAT (<?php echo esc_html( date_i18n( 'd M H:i', strtotime( $dl_raw ) ) ); ?>)
+                                        <?php if ( $is_draining ): ?>
+                                            <span class="sgd-pm-deadline-chip is-overdue" title="Tugas Rank <?php echo esc_attr( $tk_rank ); ?> belum selesai! Mengurangi -<?php echo $tk_daily_pen; ?> HP/hari setiap hari sampai selesai.">
+                                                👹 -<?php echo $tk_daily_pen; ?> HP/hari<?php echo $days_pen > 0 ? ' (Hari ke-' . $days_pen . ')' : ''; ?><?php echo $has_dl ? ' • ' . esc_html( date_i18n( 'd M H:i', strtotime( $dl_raw ) ) ) : ''; ?>
                                             </span>
                                         <?php elseif ( $has_dl ): ?>
-                                            <span class="sgd-pm-deadline-chip" title="Batas waktu penyelesaian tugas">
-                                                ⏰ <?php echo esc_html( date_i18n( 'd M H:i', strtotime( $dl_raw ) ) ); ?>
+                                            <span class="sgd-pm-deadline-chip" title="Batas waktu penyelesaian tugas • Jika lewat, penalti Rank <?php echo esc_attr( $tk_rank ); ?>: -<?php echo $tk_daily_pen; ?> HP/hari">
+                                                ⏰ <?php echo esc_html( date_i18n( 'd M H:i', strtotime( $dl_raw ) ) ); ?> · 💔 -<?php echo $tk_daily_pen; ?> HP/hari
+                                            </span>
+                                        <?php elseif ( ! $is_hit ): ?>
+                                            <span class="sgd-pm-deadline-chip" title="Jika tidak diselesaikan, penalti Rank <?php echo esc_attr( $tk_rank ); ?>: -<?php echo $tk_daily_pen; ?> HP setiap hari">
+                                                💔 Rank <?php echo esc_html( $tk_rank ); ?>: -<?php echo $tk_daily_pen; ?> HP/hari
                                             </span>
                                         <?php endif; ?>
                                     </div>

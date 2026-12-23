@@ -1613,6 +1613,12 @@ function sgd_run_daily_reset() {
     );
 
     update_option( 'sgd_last_daily_reset', current_time( 'mysql' ) );
+
+    // Also run daily HP penalties for unfinished assigned tasks (scaled by Quest Rank)
+    if ( function_exists( 'sgd_process_overdue_task_penalties' ) ) {
+        sgd_process_overdue_task_penalties( true );
+    }
+
     return (int) $affected;
 }
 
@@ -7352,11 +7358,17 @@ function sgd_handle_form_actions() {
                 $project = sgd_get_project_by_team_id( (int) $task->team_id, false );
             }
             if ( function_exists( 'sgd_queue_boss_attack_animation' ) && $current_user_id ) {
-                $hp_now = function_exists( 'sgd_get_user_hp_data' ) ? sgd_get_user_hp_data( $current_user_id ) : [ 'hp' => 100, 'max_hp' => 100 ];
-                $dmg    = function_exists( 'sgd_get_deadline_penalty_damage' ) ? sgd_get_deadline_penalty_damage( $task ? ( $task->quest_level ?? 'D' ) : 'D' ) : 25;
+                $hp_now     = function_exists( 'sgd_get_user_hp_data' ) ? sgd_get_user_hp_data( $current_user_id ) : [ 'hp' => 100, 'max_hp' => 100 ];
+                $q_rank     = function_exists( 'sgd_normalize_quest_rank' ) ? sgd_normalize_quest_rank( $task ? ( $task->quest_level ?? 'D' ) : 'D' ) : 'D';
+                $dmg        = function_exists( 'sgd_get_deadline_penalty_damage' ) ? sgd_get_deadline_penalty_damage( $q_rank ) : 15;
                 $sim_before = max( $dmg, (int) $hp_now['hp'] );
                 $sim_after  = max( 0, $sim_before - $dmg );
-                sgd_queue_boss_attack_animation( $current_user_id, $project, $task, $dmg, $sim_before, $sim_after, (int) $hp_now['max_hp'], true );
+                sgd_queue_boss_attack_animation( $current_user_id, $project, $task, $dmg, $sim_before, $sim_after, (int) $hp_now['max_hp'], true, [
+                    'quest_rank'         => $q_rank,
+                    'daily_damage'       => $dmg,
+                    'days_charged'       => 1,
+                    'total_days_overdue' => 1,
+                ] );
             }
             $pm_args = [ 'sgd_page' => 'project-manager' ];
             if ( $project_id > 0 ) {

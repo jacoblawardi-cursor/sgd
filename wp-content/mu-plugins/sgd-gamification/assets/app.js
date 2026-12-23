@@ -4290,7 +4290,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const syncHpPreview = function() {
                 const opt = rankSel.options[rankSel.selectedIndex];
                 const hp = opt ? parseInt(opt.getAttribute('data-hp') || '100', 10) : 100;
-                hpPreview.textContent = '👹 Menambah +' + hp.toLocaleString() + ' HP ke Boss Proyek';
+                const pen = opt ? parseInt(opt.getAttribute('data-penalty') || '15', 10) : 15;
+                hpPreview.textContent = '👹 +' + hp.toLocaleString() + ' HP Boss  •  💔 -' + pen + ' HP/hari jika belum selesai';
             };
             rankSel.addEventListener('change', syncHpPreview);
             syncHpPreview();

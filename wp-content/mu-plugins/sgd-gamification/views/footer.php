@@ -249,10 +249,15 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
     $ba_pct_before = max( 0, min( 100, round( ( $ba_hp_before / $ba_max_hp ) * 100, 1 ) ) );
     $ba_pct_after  = max( 0, min( 100, round( ( $ba_hp_after / $ba_max_hp ) * 100, 1 ) ) );
     $ba_dmg        = max( 1, (int) ( $boss_attack['damage'] ?? 25 ) );
+    $ba_rank       = strtoupper( trim( (string) ( $boss_attack['quest_rank'] ?? 'D' ) ) );
+    $ba_daily_dmg  = max( 1, (int) ( $boss_attack['daily_damage'] ?? $ba_dmg ) );
+    $ba_days_hit   = max( 1, (int) ( $boss_attack['days_charged'] ?? 1 ) );
+    $ba_total_days = max( $ba_days_hit, (int) ( $boss_attack['total_days_overdue'] ?? $ba_days_hit ) );
+    $ba_task_cnt   = max( 1, (int) ( $boss_attack['task_count'] ?? 1 ) );
     $ba_is_ko      = ! empty( $boss_attack['is_ko'] );
     $ba_is_preview = ! empty( $boss_attack['is_preview'] );
 ?>
-    <!-- 16-BIT PROJECT BOSS COUNTER-ATTACK (DEADLINE MISSED -> USER HP REDUCED!) -->
+    <!-- 16-BIT PROJECT BOSS COUNTER-ATTACK (DAILY UNFINISHED TASK PENALTY SCALED BY QUEST RANK -> USER HP REDUCED!) -->
     <div class="sgd-battle-slash-backdrop sgd-boss-attack-backdrop is-playing"
          id="sgd-boss-attack-overlay"
          role="dialog"
@@ -268,7 +273,9 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
             <!-- Top Crimson SNES Warning Bar -->
             <div class="sgd-ct-dialog-bar sgd-battle-tech-header sgd-boss-atk-header">
                 <div class="sgd-battle-tech-kicker" style="color:#fca5a5;">
-                    👹 <?php echo $ba_is_preview ? 'PREVIEW SERANGAN BOSS • SIMULASI PENALTI DEADLINE' : 'DEADLINE TERLEWAT! BOSS PROYEK MENYERANG BALIK!'; ?>
+                    👹 <?php echo $ba_is_preview
+                        ? 'PREVIEW SERANGAN BOSS • PENALTI HARIAN RANK ' . esc_html( $ba_rank ) . ' (-' . $ba_daily_dmg . ' HP/HARI)'
+                        : 'TUGAS BELUM SELESAI (HARI KE-' . $ba_total_days . ' • RANK ' . esc_html( $ba_rank ) . ') — BOSS PROYEK MENYERANG!'; ?>
                 </div>
                 <div class="sgd-battle-tech-title" style="color:#fecaca; text-shadow:0 0 14px rgba(239,68,68,0.85);">
                     <?php echo esc_html( $boss_attack['boss_name'] ?? 'Boss Proyek' ); ?> melancarkan <span>« <?php echo esc_html( $boss_attack['boss_tech'] ?? 'PENALTY STRIKE' ); ?> »</span> pada <?php echo esc_html( $ba_hero['name'] ?? 'Teknisi' ); ?>!
@@ -322,7 +329,7 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
                         </div>
                         <!-- Floating Red Damage Number -->
                         <div class="sgd-batk-dmg-popup">
-                            <span class="sgd-batk-dmg-tag">⏰ DEADLINE MISSED!</span>
+                            <span class="sgd-batk-dmg-tag">⚔️ RANK <?php echo esc_html( $ba_rank ); ?> • <?php echo $ba_days_hit > 1 ? $ba_days_hit . ' HARI TERLEWAT!' : 'HARI KE-' . $ba_total_days . ' BELUM SELESAI!'; ?></span>
                             <span class="sgd-batk-dmg-num">-<?php echo (int) $ba_dmg; ?> HP!</span>
                         </div>
                     </div>
@@ -362,15 +369,18 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
                     </span>
                     <div style="min-width:0;">
                         <div style="font-size:12px; font-weight:800; color:#fecaca;">
-                            Tugas: <?php echo esc_html( wp_html_excerpt( $boss_attack['task_title'] ?? 'Tugas', 42, '…' ) ); ?>
+                            Tugas (Rank <?php echo esc_html( $ba_rank ); ?>): <?php echo esc_html( wp_html_excerpt( $boss_attack['task_title'] ?? 'Tugas', 42, '…' ) ); ?><?php echo $ba_task_cnt > 1 ? ' (+' . ( $ba_task_cnt - 1 ) . ' tugas lainnya)' : ''; ?>
                         </div>
                         <div style="font-size:11px; color:#cbd5e1;">
-                            <?php echo $ba_is_preview ? 'Mode Preview — HP asli Anda tidak dikurangi.' : 'Selesaikan tugas tepat waktu agar Boss tidak menyerang HP Anda!'; ?>
+                            <?php echo $ba_is_preview
+                                ? 'Mode Preview — Rank ' . esc_html( $ba_rank ) . ' mengurangi -' . $ba_daily_dmg . ' HP setiap hari belum selesai (HP asli tidak dikurangi).'
+                                : 'Rank ' . esc_html( $ba_rank ) . ' mengurangi -' . $ba_daily_dmg . ' HP setiap hari hingga tugas selesai/disubmit!'; ?>
                         </div>
                     </div>
                 </div>
 
                 <div class="sgd-battle-rewards-strip">
+                    <span class="sgd-battle-reward-chip" style="background:rgba(127,29,29,0.55); border-color:#f87171; color:#fecaca;">⚔️ Rank <?php echo esc_html( $ba_rank ); ?> (-<?php echo (int) $ba_daily_dmg; ?>/hari)</span>
                     <span class="sgd-battle-reward-chip" style="background:rgba(220,38,38,0.28); border-color:#ef4444; color:#fecaca;">💥 -<?php echo (int) $ba_dmg; ?> User HP</span>
                     <span class="sgd-battle-reward-chip" style="background:rgba(15,23,42,0.7); border-color:#f87171; color:#ffffff;"><?php echo $ba_is_ko ? '💀 0 HP (KO)' : '❤️ Sisa: ' . (int) $ba_hp_after . '/' . (int) $ba_max_hp . ' HP'; ?></span>
                 </div>
