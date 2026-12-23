@@ -19236,7 +19236,390 @@ body.sgd-theme-sgd .sgd-todo-help-note-inline.is-resolved {
   border-left-color: var(--sgd-forest);
 }
 
+/* ==========================================================================
+   GUILD & DEPARTMENT MANAGEMENT PAGE (DIRECTOR ONLY — BRIGHT SGD IDENTITY)
+   ========================================================================== */
+.sgd-guild-page-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 32px;
+}
+
+.sgd-guild-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sgd-guild-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  color: var(--sgd-forest);
+  margin-bottom: 4px;
+}
+
+.sgd-guild-heading {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--sgd-charcoal);
+  margin: 0 0 4px 0;
+  line-height: 1.2;
+}
+
+.sgd-guild-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sgd-text-muted);
+  max-width: 720px;
+}
+
+.sgd-guild-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sgd-guild-count-pill {
+  background: var(--sgd-forest-tint);
+  border: 1px solid var(--sgd-forest-border);
+  color: var(--sgd-forest-hover);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sgd-guild-editor-panel {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-forest) !important;
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 6px 20px rgba(31, 78, 61, 0.08);
+}
+
+.sgd-guild-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--sgd-border);
+  font-size: 15px;
+  color: var(--sgd-charcoal);
+}
+
+.sgd-guild-form-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.5fr);
+  gap: 14px;
+}
+
+/* Visual Icon Picker Grid */
+.sgd-guild-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.sgd-guild-icon-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--sgd-border);
+  background: var(--sgd-ivory);
+  color: var(--sgd-charcoal);
+  cursor: pointer;
+  transition: all 0.14s ease;
+  user-select: none;
+}
+
+.sgd-guild-icon-opt input[type="radio"] {
+  display: none;
+}
+
+.sgd-guild-icon-opt:hover {
+  border-color: var(--sgd-forest);
+  background: var(--sgd-forest-tint);
+}
+
+.sgd-guild-icon-opt.is-selected {
+  border-color: var(--sgd-forest);
+  background: var(--sgd-forest-tint);
+  box-shadow: 0 0 0 2px rgba(31, 78, 61, 0.18);
+}
+
+.sgd-guild-icon-glyph {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.sgd-guild-icon-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sgd-charcoal);
+  line-height: 1.2;
+}
+
+/* Member Checkbox Grid */
+.sgd-guild-member-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--sgd-ivory);
+  border: 1.5px solid var(--sgd-border);
+  margin-top: 6px;
+}
+
+.sgd-guild-member-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--sgd-border);
+  background: #FFFFFF;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.sgd-guild-member-opt input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--sgd-forest);
+}
+
+.sgd-guild-member-opt.is-checked {
+  border-color: var(--sgd-forest);
+  background: var(--sgd-forest-tint);
+}
+
+.sgd-guild-member-opt-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sgd-guild-member-opt-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sgd-charcoal);
+}
+
+.sgd-guild-member-opt-meta {
+  font-size: 10.5px;
+  color: var(--sgd-text-muted);
+}
+
+/* Guild Cards Grid */
+.sgd-guild-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.sgd-guild-card {
+  background: var(--sgd-surface);
+  border: 1.5px solid var(--sgd-border-strong);
+  border-top: 4px solid var(--sgd-forest);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 3px 12px rgba(31, 36, 33, 0.05);
+}
+
+.sgd-guild-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sgd-guild-card-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--sgd-forest-tint);
+  border: 1.5px solid var(--sgd-forest-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.sgd-guild-card-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sgd-guild-card-title {
+  margin: 0 0 3px 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--sgd-charcoal);
+  line-height: 1.25;
+}
+
+.sgd-guild-card-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sgd-text-muted);
+  line-height: 1.4;
+}
+
+.sgd-guild-card-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sgd-guild-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--sgd-ivory);
+  border: 1px solid var(--sgd-border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  text-align: center;
+}
+
+.sgd-guild-stat-lbl {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-guild-stat-val {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sgd-charcoal);
+}
+
+.sgd-guild-stat-val.is-gold {
+  color: #7D5D14;
+}
+
+.sgd-guild-stat-val.is-forest {
+  color: var(--sgd-forest);
+}
+
+.sgd-guild-members-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--sgd-text-muted);
+  margin-bottom: 6px;
+}
+
+.sgd-guild-members-empty {
+  font-size: 12px;
+  color: var(--sgd-text-muted);
+  font-style: italic;
+}
+
+.sgd-guild-member-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sgd-guild-member-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--sgd-forest-tint);
+  border: 1px solid var(--sgd-forest-border);
+  color: var(--sgd-forest-hover);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.sgd-guild-remove-x {
+  border: none;
+  background: rgba(180, 35, 24, 0.14);
+  color: var(--sgd-red);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.sgd-guild-remove-x:hover {
+  background: var(--sgd-red);
+  color: #FFFFFF;
+}
+
+.sgd-guild-quick-assign {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sgd-border);
+}
+
+.sgd-guild-quick-select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px !important;
+  font-size: 12px !important;
+}
+
+/* Ensure Leaderboard Squad Vault cards & inner stat boxes are also bright in SGD theme */
+body.sgd-theme-sgd .sgd-faction-card {
+  background: var(--sgd-surface) !important;
+  background-image: none !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  border-top: 4px solid var(--sgd-forest) !important;
+}
+
+body.sgd-theme-sgd .sgd-faction-stats {
+  background: var(--sgd-ivory) !important;
+  border: 1px solid var(--sgd-border) !important;
+}
+
+body.sgd-theme-sgd .sgd-fac-stat-val[style*="#00e5ff"] {
+  color: #7D5D14 !important;
+}
+
+body.sgd-theme-sgd .sgd-fac-stat-val[style*="#2ecc71"] {
+  color: var(--sgd-forest) !important;
+}
+
+body.sgd-theme-sgd .sgd-fac-stat-val[style*="#ffd700"] {
+  color: #8C650A !important;
+}
+
 @media (max-width: 1040px) {
+  .sgd-guild-form-row {
+    grid-template-columns: 1fr;
+  }
   .sgd-todo-form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -48,6 +48,12 @@ $todo_counts_hdr = function_exists( 'sgd_get_todo_list_counts' ) ? sgd_get_todo_
 $my_task_counts_hdr = ( $is_logged_in && function_exists( 'sgd_get_user_assigned_todo_counts' ) )
     ? sgd_get_user_assigned_todo_counts( $user_id )
     : [ 'open' => 0, 'overdue' => 0, 'total' => 0 ];
+$can_manage_guilds_hdr = ( $is_logged_in && function_exists( 'sgd_user_can_manage_guilds' ) )
+    ? sgd_user_can_manage_guilds( $user_id )
+    : false;
+$guilds_count_hdr = ( $can_manage_guilds_hdr && function_exists( 'sgd_get_guilds_count' ) )
+    ? sgd_get_guilds_count()
+    : 0;
 
 $flash = sgd_get_flash();
 ?>
@@ -614,6 +620,14 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
             🎰 BONUS HARIAN
         </a>
+        <?php if ( $can_manage_guilds_hdr ): ?>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'guild' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'guild' || $active_tab === 'guilds' ) ? 'active' : ''; ?>">
+                🛡️ GUILD
+                <?php if ( $guilds_count_hdr > 0 ): ?>
+                    <span class="sgd-badge-count"><?php echo (int) $guilds_count_hdr; ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
         <?php if ( $is_admin ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'admin' ) ? 'active' : ''; ?>">
                 🛡️ ADMIN

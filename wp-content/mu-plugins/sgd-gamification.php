@@ -38,6 +38,11 @@ if ( file_exists( SGD_PLUGIN_DIR . '/includes/todo-list.php' ) ) {
     require_once SGD_PLUGIN_DIR . '/includes/todo-list.php';
 }
 
+// Load Guild & Department Management Engine (Director Only)
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/guilds.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/guilds.php';
+}
+
 // 1. Database & Role Setup
 function sgd_install_database() {
     global $wpdb;
@@ -1503,6 +1508,14 @@ add_action( 'init', function() {
         sgd_handle_todo_list_actions();
     }
 
+    // Ensure Guilds table exists & handle Director-only Guild actions
+    if ( function_exists( 'sgd_install_guilds_table' ) ) {
+        sgd_install_guilds_table();
+    }
+    if ( function_exists( 'sgd_handle_guild_actions' ) ) {
+        sgd_handle_guild_actions();
+    }
+
     // Handle Form Submissions
     sgd_handle_form_actions();
 
@@ -2472,42 +2485,63 @@ function sgd_get_leaderboard_data() {
 // Guild Department Factions Summary
 function sgd_get_faction_summary() {
     $leaderboard = sgd_get_leaderboard_data();
-    $factions = [
-        'Alliance Vanguard' => [
-            'name'       => 'Alliance Vanguard',
-            'crest'      => '🦁',
-            'desc'       => 'Engineering, DevOps & Site Reliability Defenders',
-            'members'    => 0,
-            'diamonds'   => 0,
-            'total_xp'   => 0,
-            'quests'     => 0,
-        ],
-        'Kirin Tor Operations' => [
-            'name'       => 'Kirin Tor Operations',
-            'crest'      => '🔮',
-            'desc'       => 'Architecture, QA Automation & Arcane Specialists',
-            'members'    => 0,
-            'diamonds'   => 0,
-            'total_xp'   => 0,
-            'quests'     => 0,
-        ],
-        'High Command' => [
-            'name'       => 'High Command',
-            'crest'      => '👑',
-            'desc'       => 'Guild Administration, Dispatch & Leadership Hall',
-            'members'    => 0,
-            'diamonds'   => 0,
-            'total_xp'   => 0,
-            'quests'     => 0,
-        ],
-    ];
+    $factions = [];
+
+    // Prefer Director-managed guilds from wp_sgd_guilds when present
+    $custom_guilds = function_exists( 'sgd_get_guilds' ) ? sgd_get_guilds() : [];
+    if ( ! empty( $custom_guilds ) ) {
+        foreach ( $custom_guilds as $cg ) {
+            $factions[ $cg->title ] = [
+                'name'       => $cg->title,
+                'crest'      => $cg->icon ?: '🛡️',
+                'desc'       => $cg->description !== '' ? $cg->description : 'SGD Guild',
+                'members'    => 0,
+                'diamonds'   => 0,
+                'total_xp'   => 0,
+                'quests'     => 0,
+            ];
+        }
+    } else {
+        $factions = [
+            'Alliance Vanguard' => [
+                'name'       => 'Alliance Vanguard',
+                'crest'      => '🦁',
+                'desc'       => 'Engineering, DevOps & Site Reliability Defenders',
+                'members'    => 0,
+                'diamonds'   => 0,
+                'total_xp'   => 0,
+                'quests'     => 0,
+            ],
+            'Kirin Tor Operations' => [
+                'name'       => 'Kirin Tor Operations',
+                'crest'      => '🔮',
+                'desc'       => 'Architecture, QA Automation & Arcane Specialists',
+                'members'    => 0,
+                'diamonds'   => 0,
+                'total_xp'   => 0,
+                'quests'     => 0,
+            ],
+            'High Command' => [
+                'name'       => 'High Command',
+                'crest'      => '👑',
+                'desc'       => 'Guild Administration, Dispatch & Leadership Hall',
+                'members'    => 0,
+                'diamonds'   => 0,
+                'total_xp'   => 0,
+                'quests'     => 0,
+            ],
+        ];
+    }
 
     foreach ( $leaderboard as $entry ) {
-        $fac_name = $entry['faction'];
+        $fac_name = trim( (string) ( $entry['faction'] ?? '' ) );
+        if ( $fac_name === '' ) {
+            continue;
+        }
         if ( ! isset( $factions[ $fac_name ] ) ) {
             $factions[ $fac_name ] = [
                 'name'     => $fac_name,
-                'crest'    => '⚔️',
+                'crest'    => '🛡️',
                 'desc'     => 'Guild Division',
                 'members'  => 0,
                 'diamonds' => 0,

@@ -48,6 +48,10 @@ switch ( $page ) {
     case 'my-tasks':
         require_once __DIR__ . '/my-tasks.php';
         break;
+    case 'guild':
+    case 'guilds':
+        require_once __DIR__ . '/guilds.php';
+        break;
     case 'project-manager':
     case 'projects':
         require_once __DIR__ . '/project-manager.php';
