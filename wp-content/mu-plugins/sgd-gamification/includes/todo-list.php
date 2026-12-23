@@ -27,6 +27,10 @@ function sgd_install_todo_list_table() {
         assigned_to BIGINT UNSIGNED NOT NULL DEFAULT 0,
         reward INT NOT NULL DEFAULT 200,
         deadline DATE DEFAULT NULL,
+        is_urgent TINYINT(1) NOT NULL DEFAULT 0,
+        min_level INT UNSIGNED NOT NULL DEFAULT 1,
+        completed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        completed_at DATETIME DEFAULT NULL,
         status VARCHAR(20) NOT NULL DEFAULT 'open',
         help_status VARCHAR(20) NOT NULL DEFAULT 'none',
         help_requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -40,14 +44,15 @@ function sgd_install_todo_list_table() {
         KEY assigned_idx (assigned_to),
         KEY help_idx (help_status),
         KEY deadline_idx (deadline),
-        KEY project_idx (project_id)
+        KEY project_idx (project_id),
+        KEY urgent_idx (is_urgent)
     ) $charset_collate;";
     $wpdb->query( $sql );
     sgd_ensure_todo_list_schema();
 }
 
 /**
- * Idempotent migration: ensure `deadline` and `project_id` columns exist on wp_sgd_todo_list.
+ * Idempotent migration: ensure `deadline`, `project_id`, `is_urgent`, `min_level`, `completed_by`, `completed_at` exist.
  */
 function sgd_ensure_todo_list_schema() {
     static $checked = false;
@@ -61,14 +66,58 @@ function sgd_ensure_todo_list_schema() {
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
         return;
     }
-    $col_dl = $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'deadline'" );
-    if ( ! $col_dl ) {
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'deadline'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN deadline DATE DEFAULT NULL AFTER reward, ADD KEY deadline_idx (deadline)" );
     }
-    $col_proj = $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'project_id'" );
-    if ( ! $col_proj ) {
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'project_id'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN project_id BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER title, ADD KEY project_idx (project_id)" );
     }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'is_urgent'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN is_urgent TINYINT(1) NOT NULL DEFAULT 0 AFTER deadline, ADD KEY urgent_idx (is_urgent)" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'min_level'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN min_level INT UNSIGNED NOT NULL DEFAULT 1 AFTER is_urgent" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'completed_by'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN completed_by BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER min_level" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'completed_at'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN completed_at DATETIME DEFAULT NULL AFTER completed_by" );
+    }
+}
+
+/**
+ * Resolve a user's current Hero Level (defaults to 1).
+ */
+function sgd_get_todo_user_level( $user_id = 0 ) {
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 ) {
+        return 1;
+    }
+    if ( function_exists( 'sgd_get_user_xp_data' ) ) {
+        $xp = sgd_get_user_xp_data( $user_id );
+        return max( 1, (int) ( $xp['level'] ?? 1 ) );
+    }
+    return 1;
+}
+
+/**
+ * Check whether $user_id is eligible to finish an Urgent Quest To Do item.
+ * Urgent quests can be read and finished by anyone who meets the minimum level limit.
+ */
+function sgd_user_can_finish_urgent_todo( $item, $user_id = 0 ) {
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 || ! $item ) {
+        return false;
+    }
+    $is_urgent = is_object( $item ) ? ! empty( $item->is_urgent ) : ! empty( $item['is_urgent'] );
+    $status    = is_object( $item ) ? (string) ( $item->status ?? 'open' ) : (string) ( $item['status'] ?? 'open' );
+    $min_level = max( 1, is_object( $item ) ? (int) ( $item->min_level ?? 1 ) : (int) ( $item['min_level'] ?? 1 ) );
+
+    if ( ! $is_urgent || $status !== 'open' ) {
+        return false;
+    }
+    return sgd_get_todo_user_level( $user_id ) >= $min_level;
 }
 
 /**
@@ -208,12 +257,13 @@ function sgd_get_todo_list_items( $args = [] ) {
         $where[]  = 'assigned_to = %d';
         $params[] = $assigned_exact;
     } elseif ( $assigned_for > 0 ) {
-        $where[]  = '(assigned_to = 0 OR assigned_to = %d)';
+        // Urgent quests are open to be read and finished by anyone
+        $where[]  = '(assigned_to = 0 OR assigned_to = %d OR is_urgent = 1)';
         $params[] = $assigned_for;
     }
 
     $where_sql = implode( ' AND ', $where );
-    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (status = 'open') DESC, (help_status = 'requested') DESC, (deadline IS NULL) ASC, deadline ASC, id DESC";
+    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (status = 'open') DESC, (is_urgent = 1) DESC, (help_status = 'requested') DESC, (deadline IS NULL) ASC, deadline ASC, id DESC";
 
     if ( ! empty( $params ) ) {
         $sql = $wpdb->prepare( $sql, $params );
@@ -238,7 +288,7 @@ function sgd_get_todo_list_counts() {
 }
 
 /**
- * Return open & overdue counts for tasks assigned to a specific user (including All Heroes).
+ * Return open & overdue counts for tasks assigned to a specific user (including All Heroes & Urgent Quests).
  */
 function sgd_get_user_assigned_todo_counts( $user_id = 0 ) {
     $user_id = (int) ( $user_id ?: get_current_user_id() );
@@ -253,16 +303,16 @@ function sgd_get_user_assigned_todo_counts( $user_id = 0 ) {
     sgd_ensure_todo_list_schema();
     $today   = current_time( 'Y-m-d' );
     $open    = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0)",
+        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0 OR is_urgent = 1)",
         $user_id
     ) );
     $overdue = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0) AND deadline IS NOT NULL AND deadline < %s",
+        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0 OR is_urgent = 1) AND deadline IS NOT NULL AND deadline < %s",
         $user_id,
         $today
     ) );
     $total   = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM `$table` WHERE assigned_to = %d OR assigned_to = 0",
+        "SELECT COUNT(*) FROM `$table` WHERE assigned_to = %d OR assigned_to = 0 OR is_urgent = 1",
         $user_id
     ) );
     return [ 'open' => $open, 'overdue' => $overdue, 'total' => $total ];
@@ -283,6 +333,7 @@ function sgd_handle_todo_list_actions() {
         'sgd_todo_toggle_status',
         'sgd_todo_ask_help',
         'sgd_todo_update_help',
+        'sgd_todo_complete_urgent',
     ];
     if ( ! in_array( $action, $todo_actions, true ) ) {
         return;
@@ -335,7 +386,9 @@ function sgd_handle_todo_list_actions() {
         $item_id     = (int) ( $_POST['todo_id'] ?? 0 );
         $title       = sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) );
         $project_id  = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
-        $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
+        $is_urgent   = ! empty( $_POST['is_urgent'] ) ? 1 : 0;
+        $min_level   = $is_urgent ? max( 1, min( 60, (int) ( $_POST['min_level'] ?? 1 ) ) ) : 1;
+        $assigned_to = $is_urgent ? 0 : max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
         $reward      = max( 0, (int) ( $_POST['reward'] ?? 200 ) );
         $deadline    = sgd_sanitize_todo_deadline( $_POST['deadline'] ?? '' );
         $status_raw  = strtolower( sanitize_text_field( $_POST['status'] ?? 'open' ) );
@@ -368,6 +421,8 @@ function sgd_handle_todo_list_actions() {
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
                 'deadline'    => $deadline,
+                'is_urgent'   => $is_urgent,
+                'min_level'   => $min_level,
                 'status'      => $status,
                 'updated_at'  => $now,
             ];
@@ -375,7 +430,8 @@ function sgd_handle_todo_list_actions() {
                 $update_data['help_status'] = 'resolved';
             }
             $wpdb->update( $table, $update_data, [ 'id' => $item_id ] );
-            sgd_set_flash( 'celebration', "✅ To Do \"{$title}\" berhasil diperbarui!" );
+            $tag_lbl = $is_urgent ? " ⚡ Urgent Quest (Min. Lv.{$min_level})" : '';
+            sgd_set_flash( 'celebration', "✅ To Do \"{$title}\"{$tag_lbl} berhasil diperbarui!" );
         } else {
             $wpdb->insert( $table, [
                 'title'       => $title,
@@ -383,13 +439,16 @@ function sgd_handle_todo_list_actions() {
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
                 'deadline'    => $deadline,
+                'is_urgent'   => $is_urgent,
+                'min_level'   => $min_level,
                 'status'      => $status,
                 'help_status' => 'none',
                 'created_by'  => $current_user_id,
                 'created_at'  => $now,
                 'updated_at'  => $now,
             ] );
-            sgd_set_flash( 'celebration', "✅ To Do baru \"{$title}\" berhasil ditambahkan!" );
+            $tag_lbl = $is_urgent ? " ⚡ Urgent Quest (Min. Lv.{$min_level})" : '';
+            sgd_set_flash( 'celebration', "✅ To Do baru \"{$title}\"{$tag_lbl} berhasil ditambahkan!" );
         }
 
         wp_safe_redirect( $todo_url );
@@ -452,8 +511,8 @@ function sgd_handle_todo_list_actions() {
             wp_safe_redirect( $todo_url );
             exit;
         }
-        if ( ! $can_manage && (int) $item->assigned_to > 0 && (int) $item->assigned_to !== (int) $current_user_id ) {
-            sgd_set_flash( 'error', '⛔ Anda hanya dapat mengirim Help Beacon pada tugas yang ditugaskan kepada Anda atau All Heroes.' );
+        if ( ! $can_manage && empty( $item->is_urgent ) && (int) $item->assigned_to > 0 && (int) $item->assigned_to !== (int) $current_user_id ) {
+            sgd_set_flash( 'error', '⛔ Anda hanya dapat mengirim Help Beacon pada tugas yang ditugaskan kepada Anda, Urgent Quest, atau All Heroes.' );
             wp_safe_redirect( $todo_url );
             exit;
         }
@@ -503,6 +562,68 @@ function sgd_handle_todo_list_actions() {
             ];
             sgd_set_flash( 'success', "Help Beacon untuk \"{$item->title}\" diperbarui ke: " . ( $labels[ $new_help ] ?? $new_help ) );
         }
+        wp_safe_redirect( $todo_url );
+        exit;
+    }
+
+    // 6. Anyone Meeting Min Level Can Finish an Open Urgent Quest
+    if ( $action === 'sgd_todo_complete_urgent' ) {
+        $item_id = (int) ( $_POST['todo_id'] ?? 0 );
+        $item    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
+
+        if ( ! $item ) {
+            sgd_set_flash( 'error', '⚠️ Urgent Quest tidak ditemukan.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( empty( $item->is_urgent ) ) {
+            sgd_set_flash( 'error', '⛔ Tugas ini bukan Urgent Quest. Hanya Direktur atau Manager yang dapat menutup tugas biasa.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( $item->status !== 'open' ) {
+            sgd_set_flash( 'error', '⚠️ Urgent Quest ini sudah diselesaikan sebelumnya.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        $min_level  = max( 1, (int) ( $item->min_level ?? 1 ) );
+        $user_level = sgd_get_todo_user_level( $current_user_id );
+        if ( $user_level < $min_level ) {
+            sgd_set_flash( 'error', "🔒 Level Anda (Lv.{$user_level}) belum memenuhi syarat minimum (Min. Lv.{$min_level}) untuk menyelesaikan Urgent Quest \"{$item->title}\"." );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        // Atomic guarded update so rewards cannot be double-claimed concurrently
+        $updated = $wpdb->query( $wpdb->prepare(
+            "UPDATE `$table`
+             SET status = 'closed',
+                 completed_by = %d,
+                 completed_at = %s,
+                 help_status = CASE WHEN help_status = 'requested' THEN 'resolved' ELSE help_status END,
+                 updated_at = %s
+             WHERE id = %d AND status = 'open' AND is_urgent = 1",
+            $current_user_id,
+            $now,
+            $now,
+            $item_id
+        ) );
+
+        if ( $updated > 0 ) {
+            $reward_diamonds = max( 0, (int) ( $item->reward ?? 0 ) );
+            if ( $reward_diamonds > 0 && function_exists( 'sgd_add_diamonds' ) ) {
+                sgd_add_diamonds( $current_user_id, $reward_diamonds );
+            }
+            $reward_xp = max( 50, $reward_diamonds );
+            if ( function_exists( 'sgd_add_xp' ) ) {
+                sgd_add_xp( $current_user_id, $reward_xp );
+            }
+            sgd_set_flash( 'celebration', "⚡ Urgent Quest \"{$item->title}\" berhasil diselesaikan! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!" );
+        } else {
+            sgd_set_flash( 'error', '⚠️ Urgent Quest ini baru saja diselesaikan oleh anggota lain.' );
+        }
+
         wp_safe_redirect( $todo_url );
         exit;
     }

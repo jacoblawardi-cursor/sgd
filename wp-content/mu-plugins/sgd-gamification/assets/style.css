@@ -19788,6 +19788,198 @@ body.sgd-theme-sgd .sgd-fac-stat-val[style*="#ffd700"] {
   color: #8C650A !important;
 }
 
+/* Urgent Quest Toggle & Min Level Limit on To Do List & Task */
+.sgd-todo-urgent-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--sgd-surface-alt);
+  border: 1.5px solid var(--sgd-border-strong);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sgd-todo-urgent-box.is-active {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red-border);
+  border-left: 4px solid var(--sgd-red);
+}
+
+.sgd-todo-urgent-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sgd-todo-urgent-switch input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.sgd-todo-switch-slider {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--sgd-border-strong);
+  flex-shrink: 0;
+  transition: background 0.18s ease;
+}
+
+.sgd-todo-switch-slider::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease;
+}
+
+.sgd-todo-urgent-switch input:checked + .sgd-todo-switch-slider {
+  background: var(--sgd-red);
+}
+
+.sgd-todo-urgent-switch input:checked + .sgd-todo-switch-slider::after {
+  transform: translateX(18px);
+}
+
+.sgd-todo-urgent-switch-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.sgd-todo-urgent-switch-text strong {
+  font-size: 13px;
+  color: var(--sgd-charcoal);
+}
+
+.sgd-todo-urgent-box.is-active .sgd-todo-urgent-switch-text strong {
+  color: var(--sgd-red);
+}
+
+.sgd-todo-urgent-switch-text small {
+  font-size: 11.5px;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-todo-min-level-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sgd-todo-min-level-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sgd-todo-min-level-input {
+  width: 80px !important;
+  padding: 5px 8px !important;
+  font-weight: 800;
+  text-align: center;
+}
+
+.sgd-todo-lv-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.sgd-todo-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sgd-mytask-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.sgd-mytask-title-row .sgd-mytask-title {
+  margin-bottom: 0;
+}
+
+.sgd-todo-urgent-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sgd-red);
+  color: #FFFFFF;
+  white-space: nowrap;
+}
+
+.sgd-todo-assignee-urgent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--sgd-red-tint);
+  border: 1px solid var(--sgd-red-border);
+  color: var(--sgd-red);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.sgd-todo-level-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--sgd-amber-tint);
+  border: 1px solid var(--sgd-amber-border);
+  color: var(--sgd-amber);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sgd-todo-finished-by {
+  font-size: 11.5px;
+  color: var(--sgd-forest-hover);
+  margin-top: 3px;
+}
+
+body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
+  background: #FFF9F8;
+  border-left: 4px solid var(--sgd-red);
+}
+
+.sgd-mytask-card.is-urgent {
+  border-color: var(--sgd-red-border);
+  border-left: 4px solid var(--sgd-red);
+  background: #FFFDFB;
+}
+
 @media (max-width: 1040px) {
   .sgd-guild-form-row {
     grid-template-columns: 1fr;
