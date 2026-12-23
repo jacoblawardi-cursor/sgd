@@ -507,9 +507,12 @@ $page_streak = sgd_get_user_streak( $current_user_id );
                         ℹ️ Status akan berubah menjadi <strong>Submitted</strong> (menunggu verifikasi supervisor — belum dihitung selesai).
                     </div>
                 </div>
+                <?php $is_teknisi_daily = ( function_exists( 'sgd_get_user_role_tier' ) ? sgd_get_user_role_tier( $current_user_id ) : 'teknisi' ) === 'teknisi'; ?>
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label" for="sgd-qsub-photo">📷 Foto Bukti Pengerjaan (Opsional / Dianjurkan)</label>
-                    <input type="file" name="evidence_photo" id="sgd-qsub-photo" class="sgd-form-input" accept="image/*">
+                    <label class="sgd-form-label" for="sgd-qsub-photo">
+                        📷 Foto Bukti Pengerjaan <?php echo $is_teknisi_daily ? '<span style="color:#dc2626;">* (Wajib untuk Teknisi — akan diperiksa Manager)</span>' : '(Opsional / Dianjurkan)'; ?>
+                    </label>
+                    <input type="file" name="evidence_photo" id="sgd-qsub-photo" class="sgd-form-input" accept="image/*" <?php echo $is_teknisi_daily ? 'required' : ''; ?>>
                 </div>
                 <div class="sgd-form-group">
                     <label class="sgd-form-label" for="sgd-qsub-notes">📝 Catatan Hasil Pekerjaan</label>

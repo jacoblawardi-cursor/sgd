@@ -2975,7 +2975,12 @@ document.addEventListener('DOMContentLoaded', function() {
         if (btnSubmitWork) {
             btnSubmitWork.addEventListener('click', function() {
                 const notes = document.getElementById('modal-wf-submit-notes')?.value.trim() || '';
-                postWorkflowAction('sgd_submit_quest_task', { submission_notes: notes }, this);
+                const photoInput = document.getElementById('modal-wf-submit-photo');
+                const payload = { submission_notes: notes };
+                if (photoInput && photoInput.files && photoInput.files[0]) {
+                    payload.evidence_photo = photoInput.files[0];
+                }
+                postWorkflowAction('sgd_submit_quest_task', payload, this);
             });
         }
 
@@ -3651,12 +3656,38 @@ document.addEventListener('DOMContentLoaded', function() {
             const bname = document.getElementById('sgd-pm-atk-boss-name');
             const ttitle = document.getElementById('sgd-pm-atk-task-title');
             const dmgEl = document.getElementById('sgd-pm-atk-dmg');
+            const photoEl = document.getElementById('sgd-pm-atk-photo');
+            const previewWrap = document.getElementById('sgd-pm-atk-preview-wrap');
+            const previewImg = document.getElementById('sgd-pm-atk-photo-preview');
             if (tid) tid.value = String(taskId || 0);
             if (pid) pid.value = String(projectId || 0);
             if (bname) bname.textContent = bossName || 'Proyek';
             if (ttitle) ttitle.textContent = taskTitle || 'Tugas';
             if (dmgEl) dmgEl.textContent = '-' + parseInt(bossDmg || 100, 10).toLocaleString() + ' HP';
+            if (photoEl) photoEl.value = '';
+            if (previewWrap) previewWrap.style.display = 'none';
+            if (previewImg) previewImg.removeAttribute('src');
             openPmModal(attackModal);
+        }
+
+        const atkPhotoInput = document.getElementById('sgd-pm-atk-photo');
+        if (atkPhotoInput) {
+            atkPhotoInput.addEventListener('change', function() {
+                const wrap = document.getElementById('sgd-pm-atk-preview-wrap');
+                const img = document.getElementById('sgd-pm-atk-photo-preview');
+                if (!wrap || !img) return;
+                if (this.files && this.files[0]) {
+                    const reader = new FileReader();
+                    reader.onload = function(ev) {
+                        img.src = ev.target.result;
+                        wrap.style.display = 'block';
+                    };
+                    reader.readAsDataURL(this.files[0]);
+                } else {
+                    wrap.style.display = 'none';
+                    img.removeAttribute('src');
+                }
+            });
         }
 
         function switchDetailModalTab(tabName) {
@@ -3734,18 +3765,26 @@ document.addEventListener('DOMContentLoaded', function() {
             if (taskListEl) {
                 const tasks = Array.isArray(p.tasks) ? p.tasks : [];
                 if (tasks.length === 0) {
-                    taskListEl.innerHTML = '<div class="sgd-pm-dmodal-empty">🚧 Belum ada tugas pada proyek ini. Klik <strong>📌 Fokus di Papan Utama</strong> untuk menambahkan tugas &amp; meningkatkan HP Boss!</div>';
+                    taskListEl.innerHTML = p.is_teknisi_view
+                        ? '<div class="sgd-pm-dmodal-empty">🔧 Belum ada tugas yang ditugaskan kepada Anda pada proyek ini.</div>'
+                        : '<div class="sgd-pm-dmodal-empty">🚧 Belum ada tugas pada proyek ini. Klik <strong>📌 Fokus di Papan Utama</strong> untuk menambahkan tugas &amp; meningkatkan HP Boss!</div>';
                 } else {
                     taskListEl.innerHTML = tasks.map(function(tk) {
+                        const isNeedsRev = !tk.is_hit && tk.verification_status === 'needs_revision';
                         const statusPill = tk.is_done
-                            ? '<span class="sgd-pm-dt-pill is-done">✅ Selesai</span>'
-                            : (tk.is_sub ? '<span class="sgd-pm-dt-pill is-sub">📤 Submitted</span>' : '<span class="sgd-pm-dt-pill">' + escapeHtml(tk.column) + '</span>');
+                            ? '<span class="sgd-pm-dt-pill is-done">✅ Disetujui</span>'
+                            : (tk.is_sub
+                                ? '<span class="sgd-pm-dt-pill is-sub">⏳ Menunggu Approval</span>'
+                                : (isNeedsRev
+                                    ? '<span class="sgd-pm-dt-pill is-sub">↩️ Revisi</span>'
+                                    : '<span class="sgd-pm-dt-pill">' + escapeHtml(tk.column) + '</span>'));
                         const hpChip = tk.is_hit
                             ? '<span class="sgd-pm-dt-hp is-dealt">💥 -' + Number(tk.boss_hp).toLocaleString() + ' HP</span>'
                             : '<span class="sgd-pm-dt-hp is-alive">❤️ +' + Number(tk.boss_hp).toLocaleString() + ' HP</span>';
                         const membersTxt = (tk.members && tk.members.length) ? '👥 ' + escapeHtml(tk.members.join(', ')) : '👥 Tim Proyek';
+                        const atkLabel = p.is_teknisi_view ? '📤 Kirim Bukti' : '⚔️ Tebas Boss';
                         const atkBtn = tk.can_attack
-                            ? '<button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold sgd-pm-dmodal-atk-btn" data-task-id="' + tk.id + '" data-project-id="' + p.id + '" data-boss-name="' + escapeHtml(p.name) + '" data-task-title="' + escapeHtml(tk.title) + '" data-boss-dmg="' + tk.boss_hp + '">⚔️ Tebas Boss</button>'
+                            ? '<button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold sgd-pm-dmodal-atk-btn" data-task-id="' + tk.id + '" data-project-id="' + p.id + '" data-boss-name="' + escapeHtml(p.name) + '" data-task-title="' + escapeHtml(tk.title) + '" data-boss-dmg="' + tk.boss_hp + '">' + atkLabel + '</button>'
                             : '';
                         const approveForm = tk.can_approve
                             ? '<form method="post" style="display:inline;">' +
@@ -3754,7 +3793,15 @@ document.addEventListener('DOMContentLoaded', function() {
                                 '<input type="hidden" name="project_id" value="' + p.id + '">' +
                                 '<input type="hidden" name="verify_mode" value="verify_and_close">' +
                                 '<input type="hidden" name="redirect_to" value="project-manager">' +
-                                '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Setujui</button>' +
+                                '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Setujui Bukti</button>' +
+                              '</form>' +
+                              '<form method="post" style="display:inline;" onsubmit="var n=prompt(\'Catatan revisi untuk teknisi:\',\'Mohon perbaiki dan lengkapi foto bukti pekerjaan.\'); if(!n){return false;} this.querySelector(\'[name=revision_notes]\').value=n;">' +
+                                '<input type="hidden" name="sgd_action" value="sgd_request_quest_revision">' +
+                                '<input type="hidden" name="task_id" value="' + tk.id + '">' +
+                                '<input type="hidden" name="project_id" value="' + p.id + '">' +
+                                '<input type="hidden" name="revision_notes" value="">' +
+                                '<input type="hidden" name="redirect_to" value="project-manager">' +
+                                '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue">↩️ Revisi</button>' +
                               '</form>'
                             : '';
                         const previewForm =
@@ -3773,6 +3820,32 @@ document.addEventListener('DOMContentLoaded', function() {
                                 '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red" title="Hapus tugas">🗑️</button>' +
                               '</form>'
                             : '';
+                        const proofs = Array.isArray(tk.proof_attachments) ? tk.proof_attachments : [];
+                        let proofHtml = '';
+                        if ((tk.is_sub || tk.is_done) && (proofs.length > 0 || tk.submission_notes)) {
+                            const thumbs = proofs.map(function(pf) {
+                                const url = pf && pf.file_url ? String(pf.file_url) : '';
+                                const name = pf && pf.file_name ? String(pf.file_name) : 'Bukti';
+                                const ftype = pf && pf.file_type ? String(pf.file_type) : '';
+                                if (!url) return '';
+                                const isImg = ftype.indexOf('image/') === 0 || /\.(jpe?g|png|gif|webp)$/i.test(url);
+                                if (isImg) {
+                                    return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" title="Buka foto bukti">' +
+                                        '<img src="' + escapeHtml(url) + '" alt="' + escapeHtml(name) + '" class="sgd-pm-dmodal-proof-thumb">' +
+                                    '</a>';
+                                }
+                                return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="sgd-pm-proof-file-pill">📎 ' + escapeHtml(name) + '</a>';
+                            }).join('');
+                            const noteStr = tk.submission_notes ? '<div class="sgd-pm-dmodal-proof-note">📝 ' + escapeHtml(tk.submission_notes) + '</div>' : '';
+                            const subBy = tk.submitted_by_name ? ('📷 Bukti oleh ' + escapeHtml(tk.submitted_by_name)) : '📷 Bukti Pekerjaan';
+                            proofHtml = '<div class="sgd-pm-dmodal-proof-row">' +
+                                '<div class="sgd-pm-dmodal-proof-lbl">' + subBy + '</div>' +
+                                (thumbs ? '<div class="sgd-pm-dmodal-proof-thumbs">' + thumbs + '</div>' : '') +
+                                noteStr +
+                            '</div>';
+                        } else if (isNeedsRev && tk.verification_notes) {
+                            proofHtml = '<div class="sgd-pm-dmodal-rev-note">↩️ Catatan Revisi: ' + escapeHtml(tk.verification_notes) + '</div>';
+                        }
                         return '<div class="sgd-pm-dmodal-task-row ' + (tk.is_hit ? 'is-hit' : '') + '">' +
                             '<div class="sgd-pm-dmodal-task-main">' +
                                 '<div class="sgd-pm-dmodal-task-meta">' +
@@ -3782,6 +3855,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 '</div>' +
                                 '<div class="sgd-pm-dmodal-task-title">' + escapeHtml(tk.title) + '</div>' +
                                 '<div class="sgd-pm-dmodal-task-members">' + membersTxt + '</div>' +
+                                proofHtml +
                             '</div>' +
                             '<div class="sgd-pm-dmodal-task-btns">' + atkBtn + approveForm + previewForm + deleteForm + '</div>' +
                         '</div>';

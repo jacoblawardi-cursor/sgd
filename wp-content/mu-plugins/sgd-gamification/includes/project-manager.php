@@ -637,6 +637,21 @@ function sgd_compute_project_boss_stats( $team_id, $include_tasks = false ) {
                     ];
                 }
             }
+            // Attach uploaded proof photos/files so Manager can inspect proof before approving
+            $att_table = $wpdb->prefix . 'sgd_quest_attachments';
+            $att_rows  = $wpdb->get_results( $wpdb->prepare(
+                "SELECT id, file_url, file_name, file_type, user_id, created_at FROM `$att_table` WHERE task_id = %d ORDER BY id DESC LIMIT 4",
+                (int) $row->id
+            ) );
+            $row->proof_attachments = [];
+            foreach ( (array) $att_rows as $ar ) {
+                $row->proof_attachments[] = [
+                    'file_url'   => (string) $ar->file_url,
+                    'file_name'  => (string) $ar->file_name,
+                    'file_type'  => (string) ( $ar->file_type ?? '' ),
+                    'created_at' => (string) ( $ar->created_at ?? '' ),
+                ];
+            }
             $hydrated_tasks[] = $row;
         }
     }

@@ -1390,11 +1390,13 @@ $kanban_columns = [
 
                             <!-- A. TECHNICIAN SUBMIT WORK ACTION -->
                             <div id="modal-wf-submit-box" style="padding-top:8px; border-top:1px solid var(--sgd-border); margin-top:8px;">
-                                <label class="sgd-form-label" for="modal-wf-submit-notes" style="margin-bottom:4px;">📤 Kirim Pekerjaan untuk Verifikasi (Submitted ≠ Selesai):</label>
-                                <textarea id="modal-wf-submit-notes" rows="2" class="sgd-form-textarea" placeholder="Ringkasan hasil pekerjaan & bukti foto yang sudah diunggah..." style="font-size:12px;"></textarea>
+                                <label class="sgd-form-label" for="modal-wf-submit-photo" style="margin-bottom:4px;">📷 Foto Bukti Pekerjaan Selesai (Wajib untuk Teknisi — diperiksa Manager):</label>
+                                <input type="file" id="modal-wf-submit-photo" accept="image/*" class="sgd-form-input" style="font-size:12px; margin-bottom:8px;">
+                                <label class="sgd-form-label" for="modal-wf-submit-notes" style="margin-bottom:4px;">📤 Catatan Pekerjaan untuk Approval Manager (Submitted ≠ Selesai):</label>
+                                <textarea id="modal-wf-submit-notes" rows="2" class="sgd-form-textarea" placeholder="Ringkasan hasil pekerjaan & kondisi lapangan..." style="font-size:12px;"></textarea>
                                 <div class="sgd-wf-actions-row">
                                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-amber" id="modal-btn-submit-work">
-                                        📤 Submit Pekerjaan (Menunggu Verifikasi)
+                                        📤 Kirim Bukti ke Manager (Menunggu Approval)
                                     </button>
                                 </div>
                             </div>

@@ -89,30 +89,39 @@ foreach ( $projects as $p ) {
 
     $p_tasks_payload = [];
     foreach ( (array) ( $p->tasks ?? [] ) as $tk ) {
+        $is_asgn = in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true );
+        if ( $is_teknisi_view && ! $is_asgn ) {
+            continue;
+        }
         $tk_rank = function_exists( 'sgd_normalize_quest_rank' ) ? sgd_normalize_quest_rank( $tk->quest_level ?? 'F' ) : 'F';
         $tk_hp   = (int) ( $tk->boss_hp ?? sgd_get_task_boss_hp( $tk_rank ) );
         $is_done = ( $tk->column_name === 'Selesai' );
         $is_sub  = ( $tk->column_name === 'Submitted' );
         $is_hit  = ( $is_done || $is_sub );
-        $is_asgn = in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true );
         $m_names = [];
         foreach ( (array) ( $tk->members_detail ?? [] ) as $md ) {
             $m_names[] = $md['display_name'];
         }
         $p_tasks_payload[] = [
-            'id'         => (int) $tk->id,
-            'title'      => (string) $tk->title,
-            'rank'       => (string) $tk_rank,
-            'boss_hp'    => $tk_hp,
-            'column'     => (string) $tk->column_name,
-            'is_done'    => $is_done,
-            'is_sub'     => $is_sub,
-            'is_hit'     => $is_hit,
-            'can_attack' => ! $is_hit && ( $is_asgn || $p_can_manage ),
-            'can_approve'=> $is_sub && $p_can_manage,
-            'can_delete' => $p_can_manage,
-            'members'    => $m_names,
-            'reward_xp'  => (int) ( $tk->reward_xp ?: 200 ),
+            'id'                  => (int) $tk->id,
+            'title'               => (string) $tk->title,
+            'rank'                => (string) $tk_rank,
+            'boss_hp'             => $tk_hp,
+            'column'              => (string) $tk->column_name,
+            'is_done'             => $is_done,
+            'is_sub'              => $is_sub,
+            'is_hit'              => $is_hit,
+            'can_attack'          => ! $is_hit && ( $is_asgn || $p_can_manage ),
+            'can_approve'         => $is_sub && $p_can_manage,
+            'can_delete'          => $p_can_manage,
+            'members'             => $m_names,
+            'reward_xp'           => (int) ( $tk->reward_xp ?: 200 ),
+            'proof_attachments'   => array_values( (array) ( $tk->proof_attachments ?? [] ) ),
+            'submission_notes'    => (string) ( $tk->submission_notes ?? '' ),
+            'submitted_by_name'   => (string) ( $tk->submitted_by_name ?? '' ),
+            'submitted_at'        => (string) ( $tk->submitted_at ?? '' ),
+            'verification_status' => (string) ( $tk->verification_status ?? '' ),
+            'verification_notes'  => (string) ( $tk->verification_notes ?? '' ),
         ];
     }
 
@@ -156,6 +165,7 @@ foreach ( $projects as $p ) {
         'active_tasks'    => (int) $p->active_tasks,
         'url'             => add_query_arg( [ 'sgd_page' => 'project-manager', 'project_id' => $p->id ], home_url( '/' ) ) . '#sgd-pm-detail-section',
         'kanban_url'      => add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $p->team_id ], home_url( '/' ) ),
+        'is_teknisi_view' => $is_teknisi_view,
         'tasks'           => $p_tasks_payload,
     ];
 }
@@ -382,7 +392,12 @@ $city_refs = [
     <?php if ( $selected_proj ):
         $sp = $selected_proj;
         $sp_stage = (int) $sp->building_stage;
-        $sp_tasks = (array) ( $sp->tasks ?? [] );
+        $sp_all_tasks = (array) ( $sp->tasks ?? [] );
+        $sp_tasks = $is_teknisi_view
+            ? array_values( array_filter( $sp_all_tasks, function( $tk_item ) use ( $current_user_id ) {
+                return in_array( $current_user_id, (array) ( $tk_item->assigned_ids ?? [] ), true );
+            } ) )
+            : $sp_all_tasks;
         $sp_can_manage = function_exists( 'sgd_user_can_manage_project_team' )
             ? sgd_user_can_manage_project_team( $sp, $current_user_id )
             : $can_manage_proj;
@@ -590,13 +605,21 @@ $city_refs = [
                 <div class="sgd-pm-tasks-header">
                     <div>
                         <h3 class="sgd-pm-tasks-title">
-                            <?php echo $is_teknisi_view ? '⚔️ Daftar Serangan (Tugas Proyek)' : '📋 Tugas Proyek & Kontribusi HP Boss'; ?>
+                            <?php echo $is_teknisi_view ? '⚔️ Tugas Proyek yang Ditugaskan kepada Anda' : '📋 Tugas Proyek & Kontribusi HP Boss'; ?>
                         </h3>
                         <p class="sgd-pm-tasks-sub">
-                            Setiap tugas baru menambah HP Boss sesuai Rank. Saat teknisi menyelesaikan tugas, seluruh anggota tugas akan mengepung Boss &amp; pelaksana menebas Boss!
+                            <?php if ( $is_teknisi_view ): ?>
+                                Anda hanya melihat tugas yang ditugaskan kepada Anda. Unggah <strong>foto bukti pekerjaan selesai</strong> untuk menebas Boss &amp; menunggu persetujuan (approval) Manager.
+                            <?php else: ?>
+                                Setiap tugas baru menambah HP Boss sesuai Rank. Periksa <strong>foto bukti kerja</strong> dari Teknisi lalu setujui (Approve) atau minta revisi.
+                            <?php endif; ?>
                         </p>
                     </div>
-                    <?php if ( $sp_can_manage ): ?>
+                    <?php if ( $is_teknisi_view ): ?>
+                        <span class="sgd-pm-teknisi-scope-pill">
+                            🔧 <?php echo count( $sp_tasks ); ?> Tugas Anda
+                        </span>
+                    <?php elseif ( $sp_can_manage ): ?>
                         <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" id="sgd-pm-toggle-add-task">
                             ➕ Tambah Tugas (+HP Boss)
                         </button>
@@ -705,9 +728,9 @@ $city_refs = [
                 <!-- TASK LIST -->
                 <?php if ( empty( $sp_tasks ) ): ?>
                     <div class="sgd-pm-empty-tasks">
-                        <div style="font-size:36px; margin-bottom:8px;">🚧</div>
-                        <strong>Belum ada tugas pada proyek ini.</strong>
-                        <p>Tambahkan tugas proyek untuk memunculkan HP Boss dan memulai tahap pembangunan dari perancah!</p>
+                        <div style="font-size:36px; margin-bottom:8px;"><?php echo $is_teknisi_view ? '🔧' : '🚧'; ?></div>
+                        <strong><?php echo $is_teknisi_view ? 'Belum ada tugas yang ditugaskan kepada Anda di proyek ini.' : 'Belum ada tugas pada proyek ini.'; ?></strong>
+                        <p><?php echo $is_teknisi_view ? 'Pilih proyek lain di peta atau tunggu Manager menugaskan pekerjaan lapangan kepada Anda.' : 'Tambahkan tugas proyek untuk memunculkan HP Boss dan memulai tahap pembangunan dari perancah!'; ?></p>
                     </div>
                 <?php else: ?>
                     <div class="sgd-pm-task-list">
@@ -720,8 +743,15 @@ $city_refs = [
                             $is_hit      = ( $is_done || $is_sub );
                             $is_assigned = in_array( $current_user_id, (array) ( $tk->assigned_ids ?? [] ), true );
                             $can_attack  = ! $is_hit && ( $is_assigned || $sp_can_manage );
+                            $ver_status  = (string) ( $tk->verification_status ?? '' );
+                            $ver_notes   = trim( (string) ( $tk->verification_notes ?? '' ) );
+                            $sub_notes   = trim( (string) ( $tk->submission_notes ?? '' ) );
+                            $sub_by      = (string) ( $tk->submitted_by_name ?? '' );
+                            $sub_at      = (string) ( $tk->submitted_at ?? '' );
+                            $proofs      = (array) ( $tk->proof_attachments ?? [] );
+                            $is_needs_rev = ( ! $is_hit && $ver_status === 'needs_revision' );
                         ?>
-                            <div class="sgd-pm-task-item <?php echo $is_hit ? 'is-completed' : 'is-active'; ?> <?php echo $is_assigned && ! $is_hit ? 'is-mine' : ''; ?>">
+                            <div class="sgd-pm-task-item <?php echo $is_hit ? 'is-completed' : 'is-active'; ?> <?php echo $is_assigned && ! $is_hit ? 'is-mine' : ''; ?> <?php echo $is_sub ? 'is-pending-approval' : ''; ?>">
                                 <div class="sgd-pm-task-top">
                                     <div class="sgd-pm-task-badges">
                                         <span class="sgd-pm-task-rank" style="border-color:<?php echo esc_attr( $tk_rk_info['color'] ); ?>; color:<?php echo esc_attr( $tk_rk_info['color'] ); ?>;">
@@ -734,9 +764,11 @@ $city_refs = [
                                         <?php endif; ?>
 
                                         <?php if ( $is_done ): ?>
-                                            <span class="sgd-pill sgd-pill-forest">✅ Selesai (Terverifikasi)</span>
+                                            <span class="sgd-pill sgd-pill-forest">✅ Selesai (Disetujui Manager)</span>
                                         <?php elseif ( $is_sub ): ?>
-                                            <span class="sgd-pill sgd-pill-amber">📤 Submitted (Menunggu Verifikasi)</span>
+                                            <span class="sgd-pill sgd-pill-amber">⏳ Bukti Terkirim — Menunggu Approval Manager</span>
+                                        <?php elseif ( $is_needs_rev ): ?>
+                                            <span class="sgd-pill sgd-pill-amber">↩️ Perlu Revisi Manager</span>
                                         <?php else: ?>
                                             <span class="sgd-pill sgd-pill-charcoal"><?php echo esc_html( $tk->column_name ); ?></span>
                                         <?php endif; ?>
@@ -752,6 +784,55 @@ $city_refs = [
                                 <div class="sgd-pm-task-title-row">
                                     <h4 class="sgd-pm-task-name"><?php echo esc_html( $tk->title ); ?></h4>
                                 </div>
+
+                                <?php if ( $is_needs_rev && $ver_notes !== '' ): ?>
+                                    <div class="sgd-pm-revision-callout">
+                                        <strong>↩️ Catatan Revisi Manager:</strong>
+                                        <span><?php echo esc_html( $ver_notes ); ?></span>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if ( ( $is_sub || $is_done ) && ( ! empty( $proofs ) || $sub_notes !== '' ) ): ?>
+                                    <div class="sgd-pm-proof-box <?php echo $is_sub ? 'is-awaiting' : 'is-approved'; ?>">
+                                        <div class="sgd-pm-proof-head">
+                                            <span>📷 Bukti Pekerjaan Teknisi</span>
+                                            <?php if ( $is_sub ): ?>
+                                                <span class="sgd-pm-proof-pending-tag">⏳ Menunggu Approval Manager</span>
+                                            <?php else: ?>
+                                                <span class="sgd-pm-proof-ok-tag">✅ Terverifikasi</span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <?php if ( $sub_by !== '' || $sub_at !== '' ): ?>
+                                            <div class="sgd-pm-proof-meta">
+                                                Dikirim oleh <strong><?php echo esc_html( $sub_by ?: 'Teknisi' ); ?></strong>
+                                                <?php if ( $sub_at !== '' ): ?>
+                                                    • <?php echo esc_html( date_i18n( 'd M Y H:i', strtotime( $sub_at ) ) ); ?>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                        <?php if ( ! empty( $proofs ) ): ?>
+                                            <div class="sgd-pm-proof-thumbs">
+                                                <?php foreach ( $proofs as $pf ):
+                                                    $pf_url  = (string) ( $pf['file_url'] ?? '' );
+                                                    $pf_name = (string) ( $pf['file_name'] ?? 'Bukti Foto' );
+                                                    $pf_type = (string) ( $pf['file_type'] ?? '' );
+                                                    $is_img  = ( strpos( $pf_type, 'image/' ) === 0 ) || preg_match( '/\.(jpe?g|png|gif|webp)$/i', $pf_url );
+                                                ?>
+                                                    <?php if ( $pf_url !== '' && $is_img ): ?>
+                                                        <a href="<?php echo esc_url( $pf_url ); ?>" target="_blank" rel="noopener" class="sgd-pm-proof-thumb-link" title="Klik untuk melihat foto bukti penuh: <?php echo esc_attr( $pf_name ); ?>">
+                                                            <img src="<?php echo esc_url( $pf_url ); ?>" alt="<?php echo esc_attr( $pf_name ); ?>" class="sgd-pm-proof-thumb">
+                                                        </a>
+                                                    <?php elseif ( $pf_url !== '' ): ?>
+                                                        <a href="<?php echo esc_url( $pf_url ); ?>" target="_blank" rel="noopener" class="sgd-pm-proof-file-pill">📎 <?php echo esc_html( $pf_name ); ?></a>
+                                                    <?php endif; ?>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                        <?php if ( $sub_notes !== '' ): ?>
+                                            <div class="sgd-pm-proof-notes">📝 <?php echo esc_html( $sub_notes ); ?></div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
 
                                 <div class="sgd-pm-task-bottom">
                                     <!-- Assigned Party Members who will surround the Boss -->
@@ -776,7 +857,11 @@ $city_refs = [
                                                     data-task-title="<?php echo esc_attr( $tk->title ); ?>"
                                                     data-boss-dmg="<?php echo (int) $tk_hp; ?>"
                                                     data-boss-name="<?php echo esc_attr( $sp->name ); ?>">
-                                                ⚔️ Selesaikan &amp; Tebas Boss (-<?php echo number_format( $tk_hp ); ?> HP)
+                                                <?php if ( $is_teknisi_view ): ?>
+                                                    <?php echo $is_needs_rev ? '📤 Perbaiki &amp; Kirim Bukti Ulang' : '📤 Kirim Bukti &amp; Tebas Boss'; ?> (-<?php echo number_format( $tk_hp ); ?> HP)
+                                                <?php else: ?>
+                                                    ⚔️ Selesaikan &amp; Tebas Boss (-<?php echo number_format( $tk_hp ); ?> HP)
+                                                <?php endif; ?>
                                             </button>
                                         <?php elseif ( $is_sub && $sp_can_manage ): ?>
                                             <form method="post" style="display:inline;">
@@ -785,15 +870,15 @@ $city_refs = [
                                                 <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
                                                 <input type="hidden" name="verify_mode" value="verify_and_close">
                                                 <input type="hidden" name="redirect_to" value="project-manager">
-                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Setujui (Approve)</button>
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Setujui Bukti (Approve)</button>
                                             </form>
-                                            <form method="post" style="display:inline;" onsubmit="var n=prompt('Catatan revisi untuk teknisi:','Mohon perbaiki dan lengkapi bukti pekerjaan.'); if(!n){return false;} this.querySelector('[name=revision_notes]').value=n;">
+                                            <form method="post" style="display:inline;" onsubmit="var n=prompt('Catatan revisi untuk teknisi:','Mohon perbaiki dan lengkapi foto bukti pekerjaan.'); if(!n){return false;} this.querySelector('[name=revision_notes]').value=n;">
                                                 <input type="hidden" name="sgd_action" value="sgd_request_quest_revision">
                                                 <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
                                                 <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
                                                 <input type="hidden" name="revision_notes" value="">
                                                 <input type="hidden" name="redirect_to" value="project-manager">
-                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue" title="Kembalikan untuk revisi">↩️ Revisi</button>
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue" title="Kembalikan untuk revisi">↩️ Minta Revisi</button>
                                             </form>
                                         <?php endif; ?>
 
@@ -1159,9 +1244,11 @@ $city_refs = [
 <!-- MODAL: FINISH TASK & SLASH BOSS                              -->
 <!-- ============================================================ -->
 <div class="sgd-modal-backdrop" id="sgd-pm-attack-modal">
-    <div class="sgd-modal-box" style="max-width:500px;">
+    <div class="sgd-modal-box" style="max-width:520px;">
         <div class="sgd-modal-header">
-            <h3 class="sgd-modal-title">⚔️ Selesaikan Tugas &amp; Tebas Boss Proyek!</h3>
+            <h3 class="sgd-modal-title">
+                <?php echo $is_teknisi_view ? '📤 Kirim Bukti Kerja Selesai (Approval Manager)' : '⚔️ Selesaikan Tugas &amp; Tebas Boss Proyek!'; ?>
+            </h3>
             <button type="button" class="sgd-modal-close sgd-pm-modal-close">&times;</button>
         </div>
         <form method="post" enctype="multipart/form-data">
@@ -1178,19 +1265,32 @@ $city_refs = [
                     </div>
                 </div>
 
+                <?php if ( $is_teknisi_view ): ?>
+                    <div class="sgd-pm-proof-notice">
+                        🛡️ <strong>Alur Approval Teknisi → Manager:</strong> Bukti foto pekerjaan Anda akan dikirim ke <strong>Manager Proyek</strong>. Tugas baru dinyatakan <em>Selesai</em> dan hadiah XP/Diamonds diberikan setelah Manager menyetujui bukti Anda.
+                    </div>
+                <?php endif; ?>
+
                 <div class="sgd-form-group" style="margin-top:12px;">
-                    <label class="sgd-form-label">Catatan Pengerjaan (Opsional)</label>
-                    <textarea name="submission_notes" rows="2" class="sgd-form-textarea" placeholder="Contoh: Pemasangan selesai, uji fungsi normal..."></textarea>
+                    <label class="sgd-form-label" for="sgd-pm-atk-photo">
+                        📷 Foto Bukti Pekerjaan Selesai <?php echo $is_teknisi_view ? '<span style="color:#dc2626;">* (Wajib untuk Teknisi)</span>' : '(Opsional)'; ?>
+                    </label>
+                    <input type="file" name="evidence_photo" id="sgd-pm-atk-photo" accept="image/*" class="sgd-form-input" <?php echo $is_teknisi_view ? 'required' : ''; ?>>
+                    <div class="sgd-pm-atk-preview-wrap" id="sgd-pm-atk-preview-wrap" style="display:none;">
+                        <img id="sgd-pm-atk-photo-preview" alt="Preview foto bukti pekerjaan">
+                    </div>
                 </div>
 
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label">Foto Bukti Pengerjaan (Opsional)</label>
-                    <input type="file" name="evidence_photo" accept="image/*" class="sgd-form-input">
+                    <label class="sgd-form-label">📝 Catatan Hasil Pekerjaan <?php echo $is_teknisi_view ? '(Dianjurkan)' : '(Opsional)'; ?></label>
+                    <textarea name="submission_notes" rows="2" class="sgd-form-textarea" placeholder="Contoh: Pemasangan panel selesai, uji beban normal, area bersih..."></textarea>
                 </div>
 
                 <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue sgd-pm-modal-close">Batal</button>
-                    <button type="submit" class="sgd-btn sgd-btn-gold">⚔️ Selesaikan &amp; Tebas Boss!</button>
+                    <button type="submit" class="sgd-btn sgd-btn-gold">
+                        <?php echo $is_teknisi_view ? '📤 Kirim Bukti ke Manager &amp; Tebas Boss!' : '⚔️ Selesaikan &amp; Tebas Boss!'; ?>
+                    </button>
                 </div>
             </div>
         </form>

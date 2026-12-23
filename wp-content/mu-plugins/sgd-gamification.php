@@ -1839,7 +1839,7 @@ function sgd_get_user_role_tier( $user_id = null ) {
     if ( in_array( 'manager', $roles, true ) ) {
         return 'manager';
     }
-    if ( in_array( 'teknisi', $roles, true ) ) {
+    if ( in_array( 'teknisi', $roles, true ) || in_array( 'technician', $roles, true ) ) {
         return 'teknisi';
     }
     $job_class = strtolower( trim( (string) sgd_get_user_job_class( $user_id ) ) );
@@ -3254,11 +3254,17 @@ function sgd_get_quest_tasks( $team_id, $column_name = '' ) {
     if ( empty( $tasks ) ) return [];
 
     $current_uid = get_current_user_id();
+    $is_teknisi_only = ( $current_uid && function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $current_uid ) === 'teknisi' );
 
     $visible_tasks = [];
     foreach ( $tasks as $t ) {
         $assigned_ids = array_filter( array_map( 'intval', explode( ',', $t->assigned_members ?? '' ) ) );
         $is_secret = ! empty( $t->is_secret );
+
+        // Technicians can only read tasks assigned to them
+        if ( $is_teknisi_only && ! in_array( (int) $current_uid, $assigned_ids, true ) ) {
+            continue;
+        }
 
         // If task is secret, only visible to assigned members (and creator) or administrators
         if ( $is_secret && ! current_user_can( 'administrator' ) ) {
@@ -3348,6 +3354,13 @@ function sgd_get_quest_task( $task_id ) {
 
     $current_uid = get_current_user_id();
     $assigned_ids = array_filter( array_map( 'intval', explode( ',', $task->assigned_members ?? '' ) ) );
+
+    // Technicians can only read tasks assigned to them
+    if ( $current_uid && function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $current_uid ) === 'teknisi' ) {
+        if ( ! in_array( (int) $current_uid, $assigned_ids, true ) ) {
+            return null;
+        }
+    }
 
     // If task is secret, verify current user is a task member or creator (administrators can view all)
     if ( ! empty( $task->is_secret ) && ! current_user_can( 'administrator' ) ) {
@@ -6298,13 +6311,23 @@ function sgd_handle_form_actions() {
             }
         }
 
-        // 23. Technician Submit Work -> Moves to Submitted (NOT Done yet!)
+        // 23. Technician Submit Proof of Finished Work -> Moves to Submitted (Awaiting Manager Approval!)
         if ( $action === 'sgd_submit_quest_task' ) {
             $task_id = (int) ( $_POST['task_id'] ?? 0 );
             $task = sgd_get_quest_task( $task_id );
             if ( ! $task ) {
-                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan.' ] );
-                sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan.' );
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => 'Tugas tidak ditemukan atau bukan tugas Anda.' ] );
+                sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan atau bukan tugas yang ditugaskan kepada Anda.' );
+                wp_safe_redirect( sgd_get_portal_url() );
+                exit;
+            }
+
+            $team_sub = sgd_get_quest_team( (int) $task->team_id );
+            $is_mgr_sub = sgd_user_can_manage_quest( $team_sub, $current_user_id );
+            $assigned_ids_sub = array_filter( array_map( 'intval', explode( ',', (string) ( $task->assigned_members ?? '' ) ) ) );
+            if ( ! $is_mgr_sub && ! in_array( (int) $current_user_id, $assigned_ids_sub, true ) ) {
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => '⛔ Anda hanya dapat mengirim bukti untuk tugas yang ditugaskan kepada Anda.' ] );
+                sgd_set_flash( 'error', '⛔ Anda hanya dapat mengirim bukti untuk tugas yang ditugaskan kepada Anda.' );
                 wp_safe_redirect( sgd_get_portal_url() );
                 exit;
             }
@@ -6312,8 +6335,25 @@ function sgd_handle_form_actions() {
             $submission_notes = sanitize_textarea_field( wp_unslash( $_POST['submission_notes'] ?? '' ) );
             $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'quests' );
 
-            // Optional photo evidence upload attached directly during submission
-            if ( ! empty( $_FILES['evidence_photo'] ) && ! empty( $_FILES['evidence_photo']['name'] ) && ( $_FILES['evidence_photo']['error'] ?? 1 ) === UPLOAD_ERR_OK ) {
+            // Require photo proof when a Technician submits finished work (unless already attached)
+            $has_new_photo = ! empty( $_FILES['evidence_photo'] ) && ! empty( $_FILES['evidence_photo']['name'] ) && ( $_FILES['evidence_photo']['error'] ?? 1 ) === UPLOAD_ERR_OK;
+            $existing_att_cnt = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}sgd_quest_attachments WHERE task_id = %d", $task_id ) );
+            if ( ! $is_mgr_sub && ! $has_new_photo && $existing_att_cnt === 0 ) {
+                $err_proof = '📷 Wajib melampirkan foto bukti pekerjaan selesai agar dapat disetujui oleh Manager!';
+                if ( ! empty( $_POST['is_ajax'] ) ) wp_send_json_error( [ 'message' => $err_proof ] );
+                sgd_set_flash( 'error', $err_proof );
+                if ( $redirect_to === 'daily' ) {
+                    wp_safe_redirect( sgd_get_portal_url( 'daily' ) );
+                } elseif ( $redirect_to === 'home' ) {
+                    wp_safe_redirect( sgd_get_portal_url( 'home' ) );
+                } else {
+                    wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $task->team_id, 'open_task' => $task_id ], home_url( '/' ) ) );
+                }
+                exit;
+            }
+
+            // Photo evidence upload attached directly during submission
+            if ( $has_new_photo ) {
                 require_once ABSPATH . 'wp-admin/includes/file.php';
                 require_once ABSPATH . 'wp-admin/includes/media.php';
                 $uploaded = wp_handle_upload( $_FILES['evidence_photo'], [ 'test_form' => false ] );
@@ -6988,13 +7028,13 @@ function sgd_handle_form_actions() {
             exit;
         }
 
-        // 33. Finish Project Task (Teknisi -> Submitted + Boss Raid Slash; Coordinator/Pimpinan -> Selesai + Boss Raid Slash)
+        // 33. Finish Project Task (Teknisi -> Must upload proof -> Submitted awaiting Manager approval + Boss Raid Slash; Assigned Manager/Director -> Selesai)
         if ( $action === 'sgd_finish_project_task' ) {
             $task_id = (int) ( $_POST['task_id'] ?? 0 );
             $project_id = (int) ( $_POST['project_id'] ?? 0 );
             $task = sgd_get_quest_task( $task_id );
             if ( ! $task ) {
-                sgd_set_flash( 'error', '⚠️ Tugas proyek tidak ditemukan.' );
+                sgd_set_flash( 'error', '⚠️ Tugas proyek tidak ditemukan atau bukan tugas Anda.' );
                 wp_safe_redirect( sgd_get_portal_url( 'project-manager' ) );
                 exit;
             }
@@ -7002,10 +7042,32 @@ function sgd_handle_form_actions() {
             $project_before = function_exists( 'sgd_get_project_by_team_id' )
                 ? sgd_get_project_by_team_id( (int) $task->team_id, false )
                 : null;
+            $team_for_finish = sgd_get_quest_team( (int) $task->team_id );
+            $is_sup = sgd_user_can_manage_quest( $team_for_finish, $current_user_id );
+            $assigned_ids_fin = array_filter( array_map( 'intval', explode( ',', (string) ( $task->assigned_members ?? '' ) ) ) );
+
+            if ( ! $is_sup && ! in_array( (int) $current_user_id, $assigned_ids_fin, true ) ) {
+                sgd_set_flash( 'error', '⛔ Anda hanya dapat mengirim bukti kerja untuk tugas yang ditugaskan kepada Anda.' );
+                $pm_err = [ 'sgd_page' => 'project-manager' ];
+                if ( $project_id > 0 ) $pm_err['project_id'] = $project_id;
+                wp_safe_redirect( add_query_arg( $pm_err, home_url( '/' ) ) );
+                exit;
+            }
+
             $notes = sanitize_textarea_field( wp_unslash( $_POST['submission_notes'] ?? '' ) );
 
-            // Optional photo proof upload
-            if ( ! empty( $_FILES['evidence_photo'] ) && ! empty( $_FILES['evidence_photo']['name'] ) && ( $_FILES['evidence_photo']['error'] ?? 1 ) === UPLOAD_ERR_OK ) {
+            // Require proof photo from Technicians (unless task already has an uploaded proof attachment)
+            $has_proof_upload = ! empty( $_FILES['evidence_photo'] ) && ! empty( $_FILES['evidence_photo']['name'] ) && ( $_FILES['evidence_photo']['error'] ?? 1 ) === UPLOAD_ERR_OK;
+            $existing_proofs  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}sgd_quest_attachments WHERE task_id = %d", $task_id ) );
+            if ( ! $is_sup && ! $has_proof_upload && $existing_proofs === 0 ) {
+                sgd_set_flash( 'error', '📷 Wajib melampirkan foto bukti pekerjaan selesai! Bukti akan ditinjau & disetujui oleh Manager proyek.' );
+                $pm_err = [ 'sgd_page' => 'project-manager' ];
+                if ( $project_id > 0 ) $pm_err['project_id'] = $project_id;
+                wp_safe_redirect( add_query_arg( $pm_err, home_url( '/' ) ) );
+                exit;
+            }
+
+            if ( $has_proof_upload ) {
                 require_once ABSPATH . 'wp-admin/includes/file.php';
                 require_once ABSPATH . 'wp-admin/includes/media.php';
                 $uploaded = wp_handle_upload( $_FILES['evidence_photo'], [ 'test_form' => false ] );
@@ -7022,8 +7084,6 @@ function sgd_handle_form_actions() {
                 }
             }
 
-            $team_for_finish = sgd_get_quest_team( (int) $task->team_id );
-            $is_sup = sgd_user_can_manage_quest( $team_for_finish, $current_user_id );
             $now = current_time( 'mysql' );
             if ( $is_sup ) {
                 $wpdb->update(
