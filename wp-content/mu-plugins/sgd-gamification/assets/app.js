@@ -3760,6 +3760,59 @@ document.addEventListener('DOMContentLoaded', function() {
             if (boardLink) boardLink.href = p.url;
             if (kanbanLink) kanbanLink.href = p.kanban_url;
 
+            // Populate Team Member Management Box inside Detail Tab (Assigned Manager & Director can add/remove!)
+            const teamBoxEl = document.getElementById('sgd-pm-dmodal-team-box');
+            if (teamBoxEl) {
+                const members = Array.isArray(p.team_members) ? p.team_members : [];
+                const addable = Array.isArray(p.addable_users) ? p.addable_users : [];
+                const chipsHtml = members.map(function(m) {
+                    const mgrTag = m.is_manager ? '<small class="sgd-pm-chip-role">MGR</small>' : '';
+                    const remForm = (!m.is_manager && p.can_manage_this)
+                        ? '<form method="post" style="display:inline;" onsubmit="return confirm(\'Hapus ' + escapeHtml(m.display_name).replace(/'/g, "\\'") + ' dari tim proyek ini?\');">' +
+                            '<input type="hidden" name="sgd_action" value="sgd_remove_project_member">' +
+                            '<input type="hidden" name="project_id" value="' + p.id + '">' +
+                            '<input type="hidden" name="member_id" value="' + m.id + '">' +
+                            '<input type="hidden" name="redirect_to" value="project-manager">' +
+                            '<button type="submit" class="sgd-pm-chip-remove" title="Hapus anggota dari proyek">✕</button>' +
+                          '</form>'
+                        : '';
+                    return '<span class="sgd-pm-team-chip ' + (m.is_manager ? 'is-mgr' : '') + '">' +
+                        '<span>' + escapeHtml(m.display_name) + '</span>' +
+                        mgrTag +
+                        remForm +
+                    '</span>';
+                }).join('');
+
+                let addHtml = '';
+                if (p.can_manage_this) {
+                    if (addable.length > 0) {
+                        const opts = addable.map(function(u) {
+                            return '<option value="' + u.id + '">' + escapeHtml(u.display_name + ' [' + u.role_tier + ']') + '</option>';
+                        }).join('');
+                        addHtml = '<form method="post" class="sgd-pm-add-member-form">' +
+                            '<input type="hidden" name="sgd_action" value="sgd_add_project_member">' +
+                            '<input type="hidden" name="project_id" value="' + p.id + '">' +
+                            '<input type="hidden" name="redirect_to" value="project-manager">' +
+                            '<select name="member_id" class="sgd-form-select" required style="flex:1; font-size:12px; padding:5px 8px;">' +
+                                '<option value="">+ Pilih anggota untuk ditambahkan ke proyek...</option>' +
+                                opts +
+                            '</select>' +
+                            '<button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">+ Tambah</button>' +
+                        '</form>';
+                    } else {
+                        addHtml = '<div class="sgd-pm-dmodal-all-note">✅ Semua pengguna sudah tergabung di tim proyek ini. Klik <strong>✕</strong> untuk menghapus anggota.</div>';
+                    }
+                }
+
+                teamBoxEl.innerHTML =
+                    '<div class="sgd-pm-dmodal-team-head">' +
+                        '<strong>👥 Anggota Tim Proyek (' + members.length + ')</strong>' +
+                        (p.can_manage_this ? '<span class="sgd-pm-dmodal-team-badge">✓ Dapat Tambah / Hapus Anggota</span>' : '') +
+                    '</div>' +
+                    '<div class="sgd-pm-team-chips">' + (chipsHtml || '<span style="font-size:11.5px; color:#94a3b8;">Belum ada anggota.</span>') + '</div>' +
+                    addHtml;
+            }
+
             // Populate Task List inside Detail Tab
             const taskListEl = document.getElementById('sgd-pm-dmodal-task-list');
             if (taskListEl) {

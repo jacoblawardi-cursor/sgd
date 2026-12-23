@@ -200,15 +200,26 @@ $kanban_columns = [
                                     </span>
                                 <?php endif; ?>
                             </div>
+                            <?php
+                                $card_is_dir = function_exists( 'sgd_user_can_create_project' ) ? sgd_user_can_create_project( $current_user_id ) : current_user_can( 'administrator' );
+                                $card_can_manage = function_exists( 'sgd_user_can_manage_quest' ) ? sgd_user_can_manage_quest( $t, $current_user_id ) : $card_is_dir;
+                            ?>
                             <div class="sgd-team-card-actions">
-                                <button type="button" class="sgd-team-edit-btn" data-team-id="<?php echo esc_attr( $t->id ); ?>" data-team-name="<?php echo esc_attr( $t->name ); ?>" data-team-type="<?php echo esc_attr( $t->type ); ?>" data-team-desc="<?php echo esc_attr( $t->description ); ?>" data-team-mgr="<?php echo esc_attr( $t->manager_id ); ?>" data-team-members="<?php echo esc_attr( $t->member_ids ); ?>" title="Edit Pengaturan Tim">
-                                    ⚙️
-                                </button>
-                                <form method="post" style="display:inline;" onsubmit="return confirm('Apakah Anda yakin ingin menghapus Task Group \'<?php echo esc_js( $t->name ); ?>\' beserta seluruh tugas di dalamnya?');">
-                                    <input type="hidden" name="sgd_action" value="sgd_delete_quest_team">
-                                    <input type="hidden" name="team_id" value="<?php echo esc_attr( $t->id ); ?>">
-                                    <button type="submit" class="sgd-team-del-btn" title="Hapus Task Group">🗑️</button>
-                                </form>
+                                <?php if ( $card_can_manage ): ?>
+                                    <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $t->id, 'open_members' => 1 ], home_url( '/' ) ) ); ?>" class="sgd-team-edit-btn" title="Kelola Anggota Tim Proyek (Tambah / Hapus Anggota)" style="text-decoration:none;">
+                                        👥
+                                    </a>
+                                <?php endif; ?>
+                                <?php if ( $card_is_dir ): ?>
+                                    <button type="button" class="sgd-team-edit-btn" data-team-id="<?php echo esc_attr( $t->id ); ?>" data-team-name="<?php echo esc_attr( $t->name ); ?>" data-team-type="<?php echo esc_attr( $t->type ); ?>" data-team-desc="<?php echo esc_attr( $t->description ); ?>" data-team-mgr="<?php echo esc_attr( $t->manager_id ); ?>" data-team-members="<?php echo esc_attr( $t->member_ids ); ?>" title="Edit Pengaturan Tim (Direktur/Admin)">
+                                        ⚙️
+                                    </button>
+                                    <form method="post" style="display:inline;" onsubmit="return confirm('Apakah Anda yakin ingin menghapus Task Group \'<?php echo esc_js( $t->name ); ?>\' beserta seluruh tugas di dalamnya?');">
+                                        <input type="hidden" name="sgd_action" value="sgd_delete_quest_team">
+                                        <input type="hidden" name="team_id" value="<?php echo esc_attr( $t->id ); ?>">
+                                        <button type="submit" class="sgd-team-del-btn" title="Hapus Task Group">🗑️</button>
+                                    </form>
+                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -366,7 +377,7 @@ $kanban_columns = [
             } );
         ?>
             <!-- MODAL: KELOLA ANGGOTA TIM PROYEK (ASSIGNED MANAGER & DIREKTUR) -->
-            <div class="sgd-modal-backdrop" id="sgd-kanban-members-modal" onclick="if(event.target===this)this.classList.remove('open');">
+            <div class="sgd-modal-backdrop <?php echo ! empty( $_GET['open_members'] ) ? 'open' : ''; ?>" id="sgd-kanban-members-modal" onclick="if(event.target===this)this.classList.remove('open');">
                 <div class="sgd-modal-box" style="max-width:520px;">
                     <div class="sgd-modal-header">
                         <h3 class="sgd-modal-title">👥 Kelola Anggota Tim — <?php echo esc_html( $current_team->name ); ?></h3>

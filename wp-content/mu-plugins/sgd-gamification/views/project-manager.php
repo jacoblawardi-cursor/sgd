@@ -126,8 +126,26 @@ foreach ( $projects as $p ) {
     }
 
     $p_team_names = [];
+    $p_team_members_json = [];
+    $p_member_id_list = (array) ( $p->team_member_ids ?? [] );
     foreach ( (array) ( $p->team_members ?? [] ) as $tm_p ) {
         $p_team_names[] = $tm_p['display_name'] . ( ! empty( $tm_p['is_manager'] ) ? ' (Manager)' : '' );
+        $p_team_members_json[] = [
+            'id'           => (int) $tm_p['id'],
+            'display_name' => (string) $tm_p['display_name'],
+            'role_tier'    => (string) ( $tm_p['role_tier'] ?? 'teknisi' ),
+            'is_manager'   => ! empty( $tm_p['is_manager'] ),
+        ];
+    }
+    $p_addable_json = [];
+    foreach ( $all_users as $au_m ) {
+        if ( ! in_array( (int) $au_m->ID, $p_member_id_list, true ) ) {
+            $p_addable_json[] = [
+                'id'           => (int) $au_m->ID,
+                'display_name' => (string) $au_m->display_name,
+                'role_tier'    => function_exists( 'sgd_get_user_role_tier' ) ? ucfirst( sgd_get_user_role_tier( $au_m->ID ) ) : 'Teknisi',
+            ];
+        }
     }
 
     $map_projects_json[] = [
@@ -138,6 +156,8 @@ foreach ( $projects as $p ) {
         'is_my_managed'   => ( (int) ( $p->manager_id ?? 0 ) === $current_user_id ),
         'can_manage_this' => $p_can_manage,
         'team_names'      => $p_team_names,
+        'team_members'    => $p_team_members_json,
+        'addable_users'   => $p_addable_json,
         'name'            => (string) $p->name,
         'address'         => (string) $p->address,
         'description'     => (string) ( $p->description ?? '' ),
@@ -469,7 +489,9 @@ $city_refs = [
 
                     <div class="sgd-pm-team-members-head">
                         <span>👥 Anggota Tim Proyek (<?php echo count( $sp_team_members ); ?>)</span>
-                        <?php if ( ! $sp_can_manage && $role_tier === 'manager' ): ?>
+                        <?php if ( $sp_can_manage ): ?>
+                            <span style="font-size:10.5px; color:#15803d; font-weight:800;">✓ Dapat Tambah / Hapus Anggota</span>
+                        <?php elseif ( $role_tier === 'manager' ): ?>
                             <span style="font-size:10.5px; color:#b45309; font-weight:700;">🔒 Dikelola Manager Lain</span>
                         <?php endif; ?>
                     </div>
@@ -516,6 +538,10 @@ $city_refs = [
                                 </select>
                                 <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">+ Tambah</button>
                             </form>
+                        <?php else: ?>
+                            <div class="sgd-pm-all-members-note">
+                                ✅ Semua pengguna terdaftar sudah tergabung di tim proyek ini. Klik <strong>✕</strong> pada anggota di atas untuk menghapus dari tim.
+                            </div>
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
@@ -1134,6 +1160,8 @@ $city_refs = [
                     </div>
                 </div>
             </div>
+
+            <div class="sgd-pm-dmodal-team-box" id="sgd-pm-dmodal-team-box"></div>
 
             <div class="sgd-pm-dmodal-tasks-head">
                 <strong>📋 Daftar Tugas Proyek</strong>

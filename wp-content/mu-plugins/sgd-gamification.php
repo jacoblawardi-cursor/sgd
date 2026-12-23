@@ -5011,8 +5011,9 @@ function sgd_handle_form_actions() {
 
         // 6. Create Task Group (HQ, Tim, Proyek)
         if ( $action === 'sgd_create_quest_team' ) {
-            if ( ! current_user_can( 'administrator' ) ) {
-                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Administrator yang dapat membuat Task Group.' );
+            $is_dir_or_admin = current_user_can( 'administrator' ) || ( function_exists( 'sgd_user_can_create_project' ) && sgd_user_can_create_project( $current_user_id ) );
+            if ( ! $is_dir_or_admin ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Direktur atau Administrator yang dapat membuat Task Group.' );
                 wp_safe_redirect( add_query_arg( 'sgd_page', 'quests', home_url( '/' ) ) );
                 exit;
             }
@@ -5061,62 +5062,96 @@ function sgd_handle_form_actions() {
             exit;
         }
 
-        // 7. Update Task Group
+        // 7. Update Task Group (Director/Admin: full edit; Assigned Manager: can add/remove team members!)
         if ( $action === 'sgd_update_quest_team' ) {
-            if ( ! current_user_can( 'administrator' ) ) {
-                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Administrator yang dapat mengubah Task Group.' );
+            $team_id = (int) ( $_POST['team_id'] ?? 0 );
+            $existing_team = $team_id > 0 ? sgd_get_quest_team( $team_id ) : null;
+            $is_dir_or_admin = current_user_can( 'administrator' ) || ( function_exists( 'sgd_user_can_create_project' ) && sgd_user_can_create_project( $current_user_id ) );
+            $is_assigned_mgr = $existing_team && sgd_user_can_manage_quest( $existing_team, $current_user_id );
+
+            if ( ! $is_dir_or_admin && ! $is_assigned_mgr ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Direktur atau Manager yang ditugaskan pada proyek ini yang dapat mengubah anggota tim.' );
                 wp_safe_redirect( add_query_arg( 'sgd_page', 'quests', home_url( '/' ) ) );
                 exit;
             }
 
-            $team_id = (int) ( $_POST['team_id'] ?? 0 );
-            $name = sanitize_text_field( $_POST['team_name'] ?? '' );
-            $type = sanitize_text_field( $_POST['team_type'] ?? 'tim' );
-            if ( ! in_array( $type, [ 'hq', 'tim', 'proyek' ], true ) ) {
-                $type = 'tim';
-            }
-            $description = sanitize_textarea_field( $_POST['team_description'] ?? '' );
-            $manager_id = (int) ( $_POST['manager_id'] ?? $current_user_id );
-            
             $raw_members = $_POST['member_ids'] ?? [];
             if ( is_string( $raw_members ) ) {
                 $raw_members = explode( ',', $raw_members );
             }
-            $clean_members = array_filter( array_map( 'intval', (array) $raw_members ) );
-            if ( $manager_id && ! in_array( $manager_id, $clean_members, true ) ) {
-                $clean_members[] = $manager_id;
-            }
-            $member_ids_str = implode( ',', $clean_members );
-
-            if ( empty( $name ) ) {
-                sgd_set_flash( 'error', '⚠️ Nama Tim tidak boleh kosong!' );
-                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $team_id ], home_url( '/' ) ) );
-                exit;
-            }
+            $clean_members = array_values( array_unique( array_filter( array_map( 'intval', (array) $raw_members ) ) ) );
 
             $table_quest_teams = $wpdb->prefix . 'sgd_quest_teams';
-            $wpdb->update(
-                $table_quest_teams,
-                [
-                    'name'        => $name,
-                    'type'        => $type,
-                    'description' => $description,
-                    'manager_id'  => $manager_id,
-                    'member_ids'  => $member_ids_str,
-                    'updated_at'  => current_time( 'mysql' ),
-                ],
-                [ 'id' => $team_id ]
-            );
 
-            sgd_set_flash( 'celebration', "✅ Pengaturan Task Group '{$name}' berhasil diperbarui!" );
+            if ( $is_dir_or_admin ) {
+                $name = sanitize_text_field( $_POST['team_name'] ?? '' );
+                $type = sanitize_text_field( $_POST['team_type'] ?? 'tim' );
+                if ( ! in_array( $type, [ 'hq', 'tim', 'proyek' ], true ) ) {
+                    $type = 'tim';
+                }
+                $description = sanitize_textarea_field( $_POST['team_description'] ?? '' );
+                $manager_id = (int) ( $_POST['manager_id'] ?? $current_user_id );
+
+                if ( $manager_id && ! in_array( $manager_id, $clean_members, true ) ) {
+                    $clean_members[] = $manager_id;
+                }
+                $member_ids_str = implode( ',', $clean_members );
+
+                if ( empty( $name ) ) {
+                    sgd_set_flash( 'error', '⚠️ Nama Tim tidak boleh kosong!' );
+                    wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $team_id ], home_url( '/' ) ) );
+                    exit;
+                }
+
+                $wpdb->update(
+                    $table_quest_teams,
+                    [
+                        'name'        => $name,
+                        'type'        => $type,
+                        'description' => $description,
+                        'manager_id'  => $manager_id,
+                        'member_ids'  => $member_ids_str,
+                        'updated_at'  => current_time( 'mysql' ),
+                    ],
+                    [ 'id' => $team_id ]
+                );
+                // Sync assigned manager back to linked project if any
+                $wpdb->update(
+                    $wpdb->prefix . 'sgd_projects',
+                    [
+                        'manager_id' => $manager_id,
+                        'updated_at' => current_time( 'mysql' ),
+                    ],
+                    [ 'team_id' => $team_id ]
+                );
+
+                sgd_set_flash( 'celebration', "✅ Pengaturan Task Group '{$name}' berhasil diperbarui!" );
+            } else {
+                // Assigned Manager: update team members only (keep assigned manager always included)
+                $assigned_mgr_id = (int) ( $existing_team->manager_id ?? $current_user_id );
+                if ( $assigned_mgr_id > 0 && ! in_array( $assigned_mgr_id, $clean_members, true ) ) {
+                    $clean_members[] = $assigned_mgr_id;
+                }
+                $wpdb->update(
+                    $table_quest_teams,
+                    [
+                        'member_ids' => implode( ',', $clean_members ),
+                        'updated_at' => current_time( 'mysql' ),
+                    ],
+                    [ 'id' => $team_id ]
+                );
+                sgd_set_flash( 'celebration', "👥 Anggota tim proyek '{$existing_team->name}' berhasil diperbarui!" );
+            }
+
             wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $team_id ], home_url( '/' ) ) );
             exit;
         }
 
         // 8. Delete Task Group
         if ( $action === 'sgd_delete_quest_team' ) {
-            if ( ! current_user_can( 'administrator' ) ) {
-                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Administrator yang dapat menghapus Task Group.' );
+            $is_dir_or_admin = current_user_can( 'administrator' ) || ( function_exists( 'sgd_user_can_create_project' ) && sgd_user_can_create_project( $current_user_id ) );
+            if ( ! $is_dir_or_admin ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Direktur atau Administrator yang dapat menghapus Task Group.' );
                 wp_safe_redirect( add_query_arg( 'sgd_page', 'quests', home_url( '/' ) ) );
                 exit;
             }
