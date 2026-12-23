@@ -9,6 +9,11 @@ if ( ! is_user_logged_in() ) {
 $current_user_id = get_current_user_id();
 $can_manage      = function_exists( 'sgd_user_can_manage_todo_list' ) ? sgd_user_can_manage_todo_list( $current_user_id ) : current_user_can( 'administrator' );
 $all_users       = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
+$all_projects    = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [];
+$projects_by_id  = [];
+foreach ( $all_projects as $pr ) {
+    $projects_by_id[ (int) $pr->id ] = $pr;
+}
 $todo_items      = function_exists( 'sgd_get_todo_list_items' ) ? sgd_get_todo_list_items() : [];
 
 // Optional edit target (?edit_todo=ID) for Director / Manager / Admin
@@ -116,6 +121,18 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                                maxlength="255">
                     </div>
 
+                    <div class="sgd-form-group sgd-todo-col-project">
+                        <label class="sgd-form-label" for="sgd-todo-project">Project (Proyek)</label>
+                        <select id="sgd-todo-project" name="project_id" class="sgd-form-select">
+                            <option value="0" <?php selected( $edit_item ? (int) ( $edit_item->project_id ?? 0 ) : 0, 0 ); ?>>🏢 Umum / Tanpa Proyek</option>
+                            <?php foreach ( $all_projects as $pr ): ?>
+                                <option value="<?php echo (int) $pr->id; ?>" <?php selected( $edit_item ? (int) ( $edit_item->project_id ?? 0 ) : 0, (int) $pr->id ); ?>>
+                                    🏗️ <?php echo esc_html( $pr->name ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
                     <div class="sgd-form-group">
                         <label class="sgd-form-label" for="sgd-todo-assigned">Assigned To</label>
                         <select id="sgd-todo-assigned" name="assigned_to" class="sgd-form-select">
@@ -200,11 +217,22 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             </button>
         </div>
 
-        <input type="text"
-               id="sgd-todo-search"
-               class="sgd-todo-search-input"
-               placeholder="🔍 Cari judul atau assignee..."
-               autocomplete="off">
+        <div class="sgd-todo-search-controls">
+            <?php if ( ! empty( $all_projects ) ): ?>
+                <select id="sgd-todo-project-filter" class="sgd-todo-search-input sgd-todo-project-filter" title="Filter berdasarkan Proyek">
+                    <option value="">🏗️ Semua Proyek</option>
+                    <option value="0">🏢 Umum / Tanpa Proyek</option>
+                    <?php foreach ( $all_projects as $pr ): ?>
+                        <option value="<?php echo (int) $pr->id; ?>">🏗️ <?php echo esc_html( $pr->name ); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
+            <input type="text"
+                   id="sgd-todo-search"
+                   class="sgd-todo-search-input"
+                   placeholder="🔍 Cari judul, proyek, atau assignee..."
+                   autocomplete="off">
+        </div>
     </div>
 
     <!-- CLEAN TABLE CARD (MATCHING ALL ACTIVE & HISTORICAL QUESTS STYLE) -->
@@ -213,6 +241,7 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             <thead>
                 <tr>
                     <th>TITLE</th>
+                    <th>PROJECT</th>
                     <th>ASSIGNED TO</th>
                     <th>DEADLINE</th>
                     <th>REWARD</th>
@@ -224,7 +253,7 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             <tbody>
                 <?php if ( empty( $todo_items ) ): ?>
                     <tr class="sgd-todo-empty-row">
-                        <td colspan="7">
+                        <td colspan="8">
                             <div class="sgd-todo-empty">
                                 <span style="font-size:32px; display:block; margin-bottom:6px;">📋</span>
                                 <strong>Belum ada item di To Do List.</strong>
@@ -236,17 +265,21 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                     <?php foreach ( $todo_items as $item ):
                         $assigned_u   = ( (int) $item->assigned_to > 0 ) ? get_user_by( 'id', (int) $item->assigned_to ) : null;
                         $assigned_lbl = $assigned_u ? $assigned_u->display_name : 'All Heroes';
+                        $proj_id_row  = (int) ( $item->project_id ?? 0 );
+                        $proj_obj     = ( $proj_id_row > 0 && isset( $projects_by_id[ $proj_id_row ] ) ) ? $projects_by_id[ $proj_id_row ] : null;
+                        $proj_lbl     = $proj_obj ? $proj_obj->name : 'Umum';
                         $is_mine_row  = ( (int) $item->assigned_to === 0 || (int) $item->assigned_to === $current_user_id );
                         $is_open      = ( $item->status !== 'closed' );
                         $help_st      = (string) ( $item->help_status ?: 'none' );
                         $help_u       = ( (int) $item->help_requested_by > 0 ) ? get_user_by( 'id', (int) $item->help_requested_by ) : null;
                         $can_ask_help = $is_open && ( $can_manage || $is_mine_row );
                         $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
-                        $search_blob  = strtolower( $item->title . ' ' . $assigned_lbl . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
+                        $search_blob  = strtolower( $item->title . ' ' . $proj_lbl . ' ' . $assigned_lbl . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
                     ?>
                         <tr class="sgd-todo-row <?php echo $help_st === 'requested' && $is_open ? 'is-sos-row' : ''; ?> <?php echo ! $is_open ? 'is-closed-row' : ''; ?>"
                             data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
                             data-mine="<?php echo $is_mine_row ? '1' : '0'; ?>"
+                            data-project="<?php echo (int) $proj_id_row; ?>"
                             data-overdue="<?php echo ! empty( $dl_meta['is_overdue'] ) ? '1' : '0'; ?>"
                             data-sos="<?php echo ( $is_open && $help_st === 'requested' ) ? '1' : '0'; ?>"
                             data-search="<?php echo esc_attr( $search_blob ); ?>">
@@ -254,6 +287,15 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                             <!-- TITLE -->
                             <td class="sgd-todo-cell-title">
                                 <div class="sgd-todo-title-text"><?php echo esc_html( $item->title ); ?></div>
+                            </td>
+
+                            <!-- PROJECT -->
+                            <td>
+                                <?php if ( $proj_obj ): ?>
+                                    <span class="sgd-todo-project-pill">🏗️ <?php echo esc_html( $proj_obj->name ); ?></span>
+                                <?php else: ?>
+                                    <span class="sgd-todo-project-none">🏢 Umum</span>
+                                <?php endif; ?>
                             </td>
 
                             <!-- ASSIGNED TO -->
@@ -427,14 +469,17 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
 (function() {
     var activeFilter = 'all';
     var searchInput = document.getElementById('sgd-todo-search');
+    var projectFilter = document.getElementById('sgd-todo-project-filter');
     var rows = document.querySelectorAll('#sgd-todo-table tbody tr.sgd-todo-row');
     var pills = document.querySelectorAll('#sgd-todo-filter-pills .sgd-todo-pill');
 
     function applyTodoFilters() {
         var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        var pSel = projectFilter ? projectFilter.value : '';
         rows.forEach(function(row) {
             var st = row.getAttribute('data-status');
             var mine = row.getAttribute('data-mine') === '1';
+            var proj = row.getAttribute('data-project') || '0';
             var overdue = row.getAttribute('data-overdue') === '1';
             var sos = row.getAttribute('data-sos') === '1';
             var txt = row.getAttribute('data-search') || '';
@@ -444,9 +489,14 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             else if (activeFilter === 'mine' && !mine) ok = false;
             else if (activeFilter === 'overdue' && !overdue) ok = false;
             else if (activeFilter === 'sos' && !sos) ok = false;
+            if (ok && pSel !== '' && proj !== pSel) ok = false;
             if (ok && q && txt.indexOf(q) === -1) ok = false;
             row.style.display = ok ? '' : 'none';
         });
+    }
+
+    if (projectFilter) {
+        projectFilter.addEventListener('change', applyTodoFilters);
     }
 
     pills.forEach(function(p) {

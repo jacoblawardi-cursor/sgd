@@ -23,6 +23,7 @@ function sgd_install_todo_list_table() {
     $sql = "CREATE TABLE IF NOT EXISTS `$table` (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         title VARCHAR(255) NOT NULL,
+        project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
         assigned_to BIGINT UNSIGNED NOT NULL DEFAULT 0,
         reward INT NOT NULL DEFAULT 200,
         deadline DATE DEFAULT NULL,
@@ -38,14 +39,15 @@ function sgd_install_todo_list_table() {
         KEY status_idx (status),
         KEY assigned_idx (assigned_to),
         KEY help_idx (help_status),
-        KEY deadline_idx (deadline)
+        KEY deadline_idx (deadline),
+        KEY project_idx (project_id)
     ) $charset_collate;";
     $wpdb->query( $sql );
     sgd_ensure_todo_list_schema();
 }
 
 /**
- * Idempotent migration: add `deadline` column to existing wp_sgd_todo_list tables.
+ * Idempotent migration: ensure `deadline` and `project_id` columns exist on wp_sgd_todo_list.
  */
 function sgd_ensure_todo_list_schema() {
     static $checked = false;
@@ -59,9 +61,13 @@ function sgd_ensure_todo_list_schema() {
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
         return;
     }
-    $col = $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'deadline'" );
-    if ( ! $col ) {
+    $col_dl = $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'deadline'" );
+    if ( ! $col_dl ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN deadline DATE DEFAULT NULL AFTER reward, ADD KEY deadline_idx (deadline)" );
+    }
+    $col_proj = $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'project_id'" );
+    if ( ! $col_proj ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN project_id BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER title, ADD KEY project_idx (project_id)" );
     }
 }
 
@@ -328,6 +334,7 @@ function sgd_handle_todo_list_actions() {
 
         $item_id     = (int) ( $_POST['todo_id'] ?? 0 );
         $title       = sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) );
+        $project_id  = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
         $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
         $reward      = max( 0, (int) ( $_POST['reward'] ?? 200 ) );
         $deadline    = sgd_sanitize_todo_deadline( $_POST['deadline'] ?? '' );
@@ -338,6 +345,10 @@ function sgd_handle_todo_list_actions() {
             sgd_set_flash( 'error', '⚠️ Judul tugas (Title) wajib diisi!' );
             wp_safe_redirect( $todo_url );
             exit;
+        }
+
+        if ( $project_id > 0 && function_exists( 'sgd_get_project' ) && ! sgd_get_project( $project_id, false ) ) {
+            $project_id = 0;
         }
 
         if ( $assigned_to > 0 && ! get_user_by( 'id', $assigned_to ) ) {
@@ -353,6 +364,7 @@ function sgd_handle_todo_list_actions() {
             }
             $update_data = [
                 'title'       => $title,
+                'project_id'  => $project_id,
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
                 'deadline'    => $deadline,
@@ -367,6 +379,7 @@ function sgd_handle_todo_list_actions() {
         } else {
             $wpdb->insert( $table, [
                 'title'       => $title,
+                'project_id'  => $project_id,
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
                 'deadline'    => $deadline,

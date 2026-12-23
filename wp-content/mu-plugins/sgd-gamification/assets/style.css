@@ -17950,8 +17950,48 @@ body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-blue:hover {
 
 .sgd-todo-form-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 2.1fr) minmax(165px, 1.15fr) minmax(145px, 1fr) minmax(100px, 0.7fr) minmax(115px, 0.8fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+}
+
+.sgd-todo-col-title {
+  grid-column: span 2;
+}
+
+.sgd-todo-col-project {
+  grid-column: span 2;
+}
+
+.sgd-todo-search-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sgd-todo-project-filter {
+  min-width: 175px;
+  cursor: pointer;
+}
+
+.sgd-todo-project-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--sgd-surface-alt);
+  border: 1px solid var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.sgd-todo-project-none {
+  font-size: 11.5px;
+  color: var(--sgd-text-muted);
+  white-space: nowrap;
 }
 
 .sgd-todo-form-footer {
@@ -19623,7 +19663,8 @@ body.sgd-theme-sgd .sgd-fac-stat-val[style*="#ffd700"] {
   .sgd-todo-form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .sgd-todo-col-title {
+  .sgd-todo-col-title,
+  .sgd-todo-col-project {
     grid-column: 1 / -1;
   }
 }

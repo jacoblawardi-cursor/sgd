@@ -9,6 +9,11 @@ if ( ! is_user_logged_in() ) {
 $current_user    = wp_get_current_user();
 $current_user_id = (int) $current_user->ID;
 $can_manage      = function_exists( 'sgd_user_can_manage_todo_list' ) ? sgd_user_can_manage_todo_list( $current_user_id ) : current_user_can( 'administrator' );
+$all_projects    = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [];
+$projects_by_id  = [];
+foreach ( $all_projects as $pr ) {
+    $projects_by_id[ (int) $pr->id ] = $pr;
+}
 
 // Fetch To Do List items assigned to the current user (directly or All Heroes)
 $my_items = function_exists( 'sgd_get_todo_list_items' )
@@ -115,8 +120,14 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 $is_open    = ( $item->status !== 'closed' );
                 $is_direct  = ( (int) $item->assigned_to === $current_user_id );
                 $help_st    = (string) ( $item->help_status ?: 'none' );
+                $proj_id    = (int) ( $item->project_id ?? 0 );
+                $proj_obj   = ( $proj_id > 0 && isset( $projects_by_id[ $proj_id ] ) ) ? $projects_by_id[ $proj_id ] : null;
                 $dl_meta    = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
-                $source_lbl = $is_direct ? 'To Do List · Assigned to you' : 'To Do List · 🌐 All Heroes';
+                if ( $proj_obj ) {
+                    $source_lbl = '🏗️ ' . $proj_obj->name . ( $is_direct ? '' : ' · 🌐 All Heroes' );
+                } else {
+                    $source_lbl = $is_direct ? 'To Do List · Assigned to you' : 'To Do List · 🌐 All Heroes';
+                }
                 $search_str = strtolower( $item->title . ' ' . $source_lbl . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
             ?>
                 <div class="sgd-mytask-card <?php echo ! $is_open ? 'is-closed' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?> <?php echo ( $is_open && $help_st === 'requested' ) ? 'is-sos' : ''; ?>"
