@@ -23,10 +23,11 @@ if ( $edit_todo_id > 0 ) {
     }
 }
 
-$open_cnt   = 0;
-$closed_cnt = 0;
-$sos_cnt    = 0;
-$mine_cnt   = 0;
+$open_cnt    = 0;
+$closed_cnt  = 0;
+$sos_cnt     = 0;
+$mine_cnt    = 0;
+$overdue_cnt = 0;
 foreach ( $todo_items as $ti ) {
     if ( $ti->status === 'closed' ) {
         $closed_cnt++;
@@ -39,10 +40,15 @@ foreach ( $todo_items as $ti ) {
     if ( (int) $ti->assigned_to === 0 || (int) $ti->assigned_to === $current_user_id ) {
         $mine_cnt++;
     }
+    $dl_chk = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $ti->deadline ?? '', $ti->status ) : [ 'is_overdue' => false ];
+    if ( ! empty( $dl_chk['is_overdue'] ) ) {
+        $overdue_cnt++;
+    }
 }
 
 $todo_nonce = wp_create_nonce( 'sgd_todo_list_action' );
 $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'todo-list' ) : home_url( '/?sgd_page=todo-list' );
+$task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'task' ) : home_url( '/?sgd_page=task' );
 ?>
 
 <div class="sgd-todo-page-wrap">
@@ -54,7 +60,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
             <h1 class="sgd-todo-heading">To Do List</h1>
             <p class="sgd-todo-sub">
                 <?php if ( $can_manage ): ?>
-                    Daftar tugas ringkas bergaya tabel. Direktur &amp; Manager dapat menambah, mengubah, menutup (Open/Close), serta menindaklanjuti Help Beacon dari Teknisi.
+                    Daftar tugas ringkas bergaya tabel dengan tenggat waktu (deadline). Direktur &amp; Manager dapat menambah, mengubah, menutup (Open/Close), serta menindaklanjuti Help Beacon dari Teknisi.
                 <?php else: ?>
                     Daftar tugas operasional ringkas. Jika mengalami kendala pada tugas yang masih <strong>OPEN</strong>, klik <strong>🚨 Ask for Help</strong> untuk menyalakan Help Beacon ke Manager &amp; Direktur.
                 <?php endif; ?>
@@ -65,6 +71,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
             <?php if ( $sos_cnt > 0 ): ?>
                 <span class="sgd-todo-sos-pill">🚨 <?php echo (int) $sos_cnt; ?> Help Beacon Aktif</span>
             <?php endif; ?>
+            <a href="<?php echo esc_url( $task_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                📌 Assigned to Me
+            </a>
             <?php if ( $can_manage ): ?>
                 <button type="button"
                         class="sgd-btn sgd-btn-sm sgd-btn-green"
@@ -122,6 +131,15 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                     </div>
 
                     <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="sgd-todo-deadline">Deadline</label>
+                        <input type="date"
+                               id="sgd-todo-deadline"
+                               name="deadline"
+                               class="sgd-form-input"
+                               value="<?php echo esc_attr( $edit_item && ! empty( $edit_item->deadline ) && $edit_item->deadline !== '0000-00-00' ? $edit_item->deadline : '' ); ?>">
+                    </div>
+
+                    <div class="sgd-form-group">
                         <label class="sgd-form-label" for="sgd-todo-reward">Reward (💎)</label>
                         <input type="number"
                                id="sgd-todo-reward"
@@ -174,6 +192,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
             <button type="button" class="sgd-todo-pill" data-filter="mine">
                 👤 My Tasks <span><?php echo (int) $mine_cnt; ?></span>
             </button>
+            <button type="button" class="sgd-todo-pill <?php echo $overdue_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="overdue">
+                ⏰ Overdue <span><?php echo (int) $overdue_cnt; ?></span>
+            </button>
             <button type="button" class="sgd-todo-pill <?php echo $sos_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="sos">
                 🚨 Help Beacon <span><?php echo (int) $sos_cnt; ?></span>
             </button>
@@ -193,6 +214,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 <tr>
                     <th>TITLE</th>
                     <th>ASSIGNED TO</th>
+                    <th>DEADLINE</th>
                     <th>REWARD</th>
                     <th>STATUS</th>
                     <th>HELP BEACON</th>
@@ -202,7 +224,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
             <tbody>
                 <?php if ( empty( $todo_items ) ): ?>
                     <tr class="sgd-todo-empty-row">
-                        <td colspan="6">
+                        <td colspan="7">
                             <div class="sgd-todo-empty">
                                 <span style="font-size:32px; display:block; margin-bottom:6px;">📋</span>
                                 <strong>Belum ada item di To Do List.</strong>
@@ -219,11 +241,13 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                         $help_st      = (string) ( $item->help_status ?: 'none' );
                         $help_u       = ( (int) $item->help_requested_by > 0 ) ? get_user_by( 'id', (int) $item->help_requested_by ) : null;
                         $can_ask_help = $is_open && ( $can_manage || $is_mine_row );
-                        $search_blob  = strtolower( $item->title . ' ' . $assigned_lbl . ' ' . ( $item->help_notes ?? '' ) );
+                        $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
+                        $search_blob  = strtolower( $item->title . ' ' . $assigned_lbl . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
                     ?>
                         <tr class="sgd-todo-row <?php echo $help_st === 'requested' && $is_open ? 'is-sos-row' : ''; ?> <?php echo ! $is_open ? 'is-closed-row' : ''; ?>"
                             data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
                             data-mine="<?php echo $is_mine_row ? '1' : '0'; ?>"
+                            data-overdue="<?php echo ! empty( $dl_meta['is_overdue'] ) ? '1' : '0'; ?>"
                             data-sos="<?php echo ( $is_open && $help_st === 'requested' ) ? '1' : '0'; ?>"
                             data-search="<?php echo esc_attr( $search_blob ); ?>">
 
@@ -245,6 +269,20 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                     </span>
                                 <?php else: ?>
                                     <span class="sgd-todo-assignee-all">🌐 All Heroes</span>
+                                <?php endif; ?>
+                            </td>
+
+                            <!-- DEADLINE -->
+                            <td>
+                                <?php if ( ! empty( $dl_meta['formatted'] ) ): ?>
+                                    <span class="sgd-todo-deadline-pill tone-<?php echo esc_attr( $dl_meta['tone'] ); ?>">
+                                        📅 <?php echo esc_html( $dl_meta['formatted'] ); ?>
+                                        <?php if ( ! empty( $dl_meta['tag'] ) ): ?>
+                                            <em class="sgd-todo-dl-tag"><?php echo esc_html( $dl_meta['tag'] ); ?></em>
+                                        <?php endif; ?>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="sgd-todo-deadline-none">—</span>
                                 <?php endif; ?>
                             </td>
 
@@ -389,12 +427,14 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
         rows.forEach(function(row) {
             var st = row.getAttribute('data-status');
             var mine = row.getAttribute('data-mine') === '1';
+            var overdue = row.getAttribute('data-overdue') === '1';
             var sos = row.getAttribute('data-sos') === '1';
             var txt = row.getAttribute('data-search') || '';
             var ok = true;
             if (activeFilter === 'open' && st !== 'open') ok = false;
             else if (activeFilter === 'closed' && st !== 'closed') ok = false;
             else if (activeFilter === 'mine' && !mine) ok = false;
+            else if (activeFilter === 'overdue' && !overdue) ok = false;
             else if (activeFilter === 'sos' && !sos) ok = false;
             if (ok && q && txt.indexOf(q) === -1) ok = false;
             row.style.display = ok ? '' : 'none';

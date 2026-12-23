@@ -45,6 +45,9 @@ $projects_count_hdr = ( $wpdb->get_var( "SHOW TABLES LIKE '$table_projects_hdr'"
     ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_projects_hdr" )
     : 0;
 $todo_counts_hdr = function_exists( 'sgd_get_todo_list_counts' ) ? sgd_get_todo_list_counts() : [ 'open' => 0, 'sos' => 0 ];
+$my_task_counts_hdr = ( $is_logged_in && function_exists( 'sgd_get_user_assigned_todo_counts' ) )
+    ? sgd_get_user_assigned_todo_counts( $user_id )
+    : [ 'open' => 0, 'overdue' => 0, 'total' => 0 ];
 
 $flash = sgd_get_flash();
 ?>
@@ -550,6 +553,14 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
             🎯 KANBAN
             <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
                 <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
+            <?php endif; ?>
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
+            📌 TASK
+            <?php if ( ! empty( $my_task_counts_hdr['overdue'] ) ): ?>
+                <span class="sgd-badge-count sgd-badge-red"><?php echo (int) $my_task_counts_hdr['open']; ?></span>
+            <?php elseif ( ! empty( $my_task_counts_hdr['open'] ) ): ?>
+                <span class="sgd-badge-count"><?php echo (int) $my_task_counts_hdr['open']; ?></span>
             <?php endif; ?>
         </a>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">

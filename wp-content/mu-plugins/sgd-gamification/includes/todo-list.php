@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Create the wp_sgd_todo_list table if it does not yet exist.
+ * Create the wp_sgd_todo_list table if it does not yet exist and ensure schema migrations.
  */
 function sgd_install_todo_list_table() {
     global $wpdb;
@@ -25,6 +25,7 @@ function sgd_install_todo_list_table() {
         title VARCHAR(255) NOT NULL,
         assigned_to BIGINT UNSIGNED NOT NULL DEFAULT 0,
         reward INT NOT NULL DEFAULT 200,
+        deadline DATE DEFAULT NULL,
         status VARCHAR(20) NOT NULL DEFAULT 'open',
         help_status VARCHAR(20) NOT NULL DEFAULT 'none',
         help_requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -36,9 +37,120 @@ function sgd_install_todo_list_table() {
         PRIMARY KEY (id),
         KEY status_idx (status),
         KEY assigned_idx (assigned_to),
-        KEY help_idx (help_status)
+        KEY help_idx (help_status),
+        KEY deadline_idx (deadline)
     ) $charset_collate;";
     $wpdb->query( $sql );
+    sgd_ensure_todo_list_schema();
+}
+
+/**
+ * Idempotent migration: add `deadline` column to existing wp_sgd_todo_list tables.
+ */
+function sgd_ensure_todo_list_schema() {
+    static $checked = false;
+    if ( $checked ) {
+        return;
+    }
+    $checked = true;
+
+    global $wpdb;
+    $table = $wpdb->prefix . 'sgd_todo_list';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
+        return;
+    }
+    $col = $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'deadline'" );
+    if ( ! $col ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN deadline DATE DEFAULT NULL AFTER reward, ADD KEY deadline_idx (deadline)" );
+    }
+}
+
+/**
+ * Validate and normalize a YYYY-MM-DD deadline string (or return null).
+ */
+function sgd_sanitize_todo_deadline( $raw ) {
+    $raw = trim( (string) $raw );
+    if ( $raw === '' || $raw === '0000-00-00' ) {
+        return null;
+    }
+    if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m ) ) {
+        return null;
+    }
+    if ( ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+        return null;
+    }
+    return $raw;
+}
+
+/**
+ * Build display metadata for a To Do deadline (formatted date, semantic tone, and short tag).
+ */
+function sgd_get_todo_deadline_meta( $deadline, $status = 'open', $today_ymd = '' ) {
+    $clean = sgd_sanitize_todo_deadline( $deadline );
+    if ( ! $clean ) {
+        return [
+            'raw'       => '',
+            'formatted' => '',
+            'tone'      => 'none',
+            'tag'       => '',
+            'is_overdue'=> false,
+        ];
+    }
+
+    if ( $today_ymd === '' ) {
+        $today_ymd = function_exists( 'current_time' ) ? current_time( 'Y-m-d' ) : date( 'Y-m-d' );
+    }
+
+    $dl_ts    = strtotime( $clean . ' 00:00:00' );
+    $today_ts = strtotime( $today_ymd . ' 00:00:00' );
+    $diff     = (int) round( ( $dl_ts - $today_ts ) / 86400 );
+    $fmt      = date( 'D, M j, Y', $dl_ts );
+
+    if ( $status === 'closed' ) {
+        return [
+            'raw'       => $clean,
+            'formatted' => $fmt,
+            'tone'      => 'done',
+            'tag'       => '',
+            'is_overdue'=> false,
+        ];
+    }
+
+    if ( $diff < 0 ) {
+        return [
+            'raw'       => $clean,
+            'formatted' => $fmt,
+            'tone'      => 'overdue',
+            'tag'       => 'Overdue',
+            'is_overdue'=> true,
+        ];
+    }
+    if ( $diff === 0 ) {
+        return [
+            'raw'       => $clean,
+            'formatted' => $fmt,
+            'tone'      => 'soon',
+            'tag'       => 'Hari Ini',
+            'is_overdue'=> false,
+        ];
+    }
+    if ( $diff <= 2 ) {
+        return [
+            'raw'       => $clean,
+            'formatted' => $fmt,
+            'tone'      => 'soon',
+            'tag'       => ( $diff === 1 ) ? 'Besok' : '2 Hari Lagi',
+            'is_overdue'=> false,
+        ];
+    }
+
+    return [
+        'raw'       => $clean,
+        'formatted' => $fmt,
+        'tone'      => 'upcoming',
+        'tag'       => '',
+        'is_overdue'=> false,
+    ];
 }
 
 /**
@@ -71,6 +183,8 @@ function sgd_get_todo_list_items( $args = [] ) {
     $table = $wpdb->prefix . 'sgd_todo_list';
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
         sgd_install_todo_list_table();
+    } else {
+        sgd_ensure_todo_list_schema();
     }
 
     $where  = [ '1=1' ];
@@ -82,14 +196,18 @@ function sgd_get_todo_list_items( $args = [] ) {
         $params[] = $status;
     }
 
-    $assigned_for = (int) ( $args['assigned_for'] ?? 0 );
-    if ( $assigned_for > 0 ) {
+    $assigned_exact = (int) ( $args['assigned_exact'] ?? 0 );
+    $assigned_for   = (int) ( $args['assigned_for'] ?? 0 );
+    if ( $assigned_exact > 0 ) {
+        $where[]  = 'assigned_to = %d';
+        $params[] = $assigned_exact;
+    } elseif ( $assigned_for > 0 ) {
         $where[]  = '(assigned_to = 0 OR assigned_to = %d)';
         $params[] = $assigned_for;
     }
 
     $where_sql = implode( ' AND ', $where );
-    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (help_status = 'requested') DESC, (status = 'open') DESC, id DESC";
+    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (status = 'open') DESC, (help_status = 'requested') DESC, (deadline IS NULL) ASC, deadline ASC, id DESC";
 
     if ( ! empty( $params ) ) {
         $sql = $wpdb->prepare( $sql, $params );
@@ -107,9 +225,41 @@ function sgd_get_todo_list_counts() {
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
         return [ 'open' => 0, 'sos' => 0 ];
     }
+    sgd_ensure_todo_list_schema();
     $open = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'open'" );
     $sos  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND help_status = 'requested'" );
     return [ 'open' => $open, 'sos' => $sos ];
+}
+
+/**
+ * Return open & overdue counts for tasks assigned to a specific user (including All Heroes).
+ */
+function sgd_get_user_assigned_todo_counts( $user_id = 0 ) {
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 ) {
+        return [ 'open' => 0, 'overdue' => 0, 'total' => 0 ];
+    }
+    global $wpdb;
+    $table = $wpdb->prefix . 'sgd_todo_list';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
+        return [ 'open' => 0, 'overdue' => 0, 'total' => 0 ];
+    }
+    sgd_ensure_todo_list_schema();
+    $today   = current_time( 'Y-m-d' );
+    $open    = (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0)",
+        $user_id
+    ) );
+    $overdue = (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0) AND deadline IS NOT NULL AND deadline < %s",
+        $user_id,
+        $today
+    ) );
+    $total   = (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COUNT(*) FROM `$table` WHERE assigned_to = %d OR assigned_to = 0",
+        $user_id
+    ) );
+    return [ 'open' => $open, 'overdue' => $overdue, 'total' => $total ];
 }
 
 /**
@@ -132,7 +282,11 @@ function sgd_handle_todo_list_actions() {
         return;
     }
 
-    $todo_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'todo-list' ) : home_url( '/?sgd_page=todo-list' );
+    $return_page = sanitize_text_field( $_POST['return_page'] ?? 'todo-list' );
+    if ( ! in_array( $return_page, [ 'todo-list', 'task' ], true ) ) {
+        $return_page = 'todo-list';
+    }
+    $todo_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
 
     if ( ! is_user_logged_in() ) {
         if ( function_exists( 'sgd_set_flash' ) ) {
@@ -160,6 +314,8 @@ function sgd_handle_todo_list_actions() {
 
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
         sgd_install_todo_list_table();
+    } else {
+        sgd_ensure_todo_list_schema();
     }
 
     // 1. Add or Edit To Do Item (Director, Manager, Admin only)
@@ -174,6 +330,7 @@ function sgd_handle_todo_list_actions() {
         $title       = sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) );
         $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
         $reward      = max( 0, (int) ( $_POST['reward'] ?? 200 ) );
+        $deadline    = sgd_sanitize_todo_deadline( $_POST['deadline'] ?? '' );
         $status_raw  = strtolower( sanitize_text_field( $_POST['status'] ?? 'open' ) );
         $status      = ( $status_raw === 'closed' || $status_raw === 'close' ) ? 'closed' : 'open';
 
@@ -198,6 +355,7 @@ function sgd_handle_todo_list_actions() {
                 'title'       => $title,
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
+                'deadline'    => $deadline,
                 'status'      => $status,
                 'updated_at'  => $now,
             ];
@@ -211,6 +369,7 @@ function sgd_handle_todo_list_actions() {
                 'title'       => $title,
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
+                'deadline'    => $deadline,
                 'status'      => $status,
                 'help_status' => 'none',
                 'created_by'  => $current_user_id,

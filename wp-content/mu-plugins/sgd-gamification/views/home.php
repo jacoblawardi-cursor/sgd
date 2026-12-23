@@ -315,10 +315,13 @@ if ( $lens === 'technician' ) {
             <button type="button" class="sgd-btn sgd-btn-green" id="sgd-btn-open-quick-task" onclick="document.getElementById('sgd-modal-quick-create-task').classList.add('open');">
                 + Buat Tugas Baru
             </button>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-btn sgd-btn-green">
+                📌 Task
+            </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-btn sgd-btn-blue">
                 🎯 Kanban
             </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-btn sgd-btn-gold">
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-btn sgd-btn-blue">
                 ✅ To Do List
             </a>
         </div>

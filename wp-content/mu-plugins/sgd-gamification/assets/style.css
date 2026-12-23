@@ -17950,7 +17950,7 @@ body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-blue:hover {
 
 .sgd-todo-form-grid {
   display: grid;
-  grid-template-columns: minmax(240px, 2.2fr) minmax(170px, 1.2fr) minmax(110px, 0.75fr) minmax(120px, 0.8fr);
+  grid-template-columns: minmax(220px, 2.1fr) minmax(165px, 1.15fr) minmax(145px, 1fr) minmax(100px, 0.7fr) minmax(115px, 0.8fr);
   gap: 12px;
 }
 
@@ -18871,8 +18871,318 @@ body.sgd-theme-sgd .sgd-help-dispatched-box {
   color: var(--sgd-amber) !important;
 }
 
+/* ==========================================================================
+   TO DO LIST DEADLINE PILLS & "ASSIGNED TO ME" (TASK) PAGE
+   Bright SGD Identity: Warm Ivory, White Cards, Charcoal, Forest Green,
+   Gold (Rewards), Amber (Due Soon / Dispatched), Red (Overdue / SOS)
+   ========================================================================== */
+.sgd-todo-deadline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+  background: var(--sgd-surface-alt);
+  border: 1px solid var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
+}
+
+.sgd-todo-deadline-pill.tone-overdue {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red-border);
+  color: var(--sgd-red);
+}
+
+.sgd-todo-deadline-pill.tone-soon {
+  background: var(--sgd-amber-tint);
+  border-color: var(--sgd-amber-border);
+  color: var(--sgd-amber);
+}
+
+.sgd-todo-deadline-pill.tone-done {
+  background: var(--sgd-surface-alt);
+  border-color: var(--sgd-border);
+  color: var(--sgd-text-muted);
+}
+
+.sgd-todo-dl-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(31, 36, 33, 0.08);
+}
+
+.sgd-todo-deadline-pill.tone-overdue .sgd-todo-dl-tag {
+  background: var(--sgd-red);
+  color: #FFFFFF;
+}
+
+.sgd-todo-deadline-pill.tone-soon .sgd-todo-dl-tag {
+  background: var(--sgd-amber);
+  color: #FFFFFF;
+}
+
+.sgd-todo-deadline-none {
+  color: var(--sgd-text-muted);
+  font-size: 12px;
+}
+
+/* Assigned to me (Task) Page */
+.sgd-mytask-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding-bottom: 28px;
+}
+
+.sgd-mytask-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sgd-mytask-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--sgd-forest);
+  margin-bottom: 4px;
+}
+
+.sgd-mytask-heading {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--sgd-forest);
+  margin: 0 0 4px 0;
+  line-height: 1.15;
+}
+
+.sgd-mytask-sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-mytask-overdue-inline {
+  color: var(--sgd-red);
+  font-weight: 800;
+}
+
+.sgd-mytask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sgd-mytask-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--sgd-surface);
+  border: 1.5px solid var(--sgd-border);
+  border-radius: 12px;
+  padding: 13px 16px;
+  box-shadow: 0 2px 6px rgba(31, 36, 33, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.sgd-mytask-card:hover {
+  border-color: var(--sgd-forest-border);
+  box-shadow: 0 5px 14px rgba(31, 78, 61, 0.08);
+  transform: translateY(-1px);
+}
+
+.sgd-mytask-card.is-overdue {
+  border-left: 4px solid var(--sgd-red);
+}
+
+.sgd-mytask-card.is-sos {
+  background: var(--sgd-red-tint);
+  border-color: var(--sgd-red-border);
+  border-left: 4px solid var(--sgd-red);
+}
+
+.sgd-mytask-card.is-closed {
+  background: #FAF8F3;
+  opacity: 0.78;
+}
+
+.sgd-mytask-check-col {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sgd-mytask-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--sgd-border-strong);
+  background: #FFFFFF;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+
+.sgd-mytask-circle.is-clickable {
+  cursor: pointer;
+}
+
+.sgd-mytask-circle.is-clickable:hover {
+  border-color: var(--sgd-forest);
+  background: var(--sgd-forest-tint);
+}
+
+.sgd-mytask-circle.is-checked {
+  background: var(--sgd-forest);
+  border-color: var(--sgd-forest);
+  color: #FFFFFF;
+}
+
+.sgd-mytask-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.sgd-mytask-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sgd-charcoal);
+  line-height: 1.35;
+  margin-bottom: 4px;
+}
+
+.sgd-mytask-card.is-closed .sgd-mytask-title {
+  text-decoration: line-through;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-mytask-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-mytask-source {
+  font-weight: 600;
+}
+
+.sgd-mytask-dot {
+  opacity: 0.5;
+}
+
+.sgd-mytask-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+
+.sgd-mytask-deadline.tone-overdue {
+  color: var(--sgd-red);
+}
+
+.sgd-mytask-deadline.tone-soon {
+  color: var(--sgd-amber);
+}
+
+.sgd-mytask-deadline.tone-upcoming {
+  color: var(--sgd-forest);
+}
+
+.sgd-mytask-deadline.tone-done {
+  color: var(--sgd-text-muted);
+}
+
+.sgd-mytask-dl-chip {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--sgd-red-tint);
+  border: 1px solid var(--sgd-red-border);
+  color: var(--sgd-red);
+}
+
+.sgd-mytask-deadline.tone-soon .sgd-mytask-dl-chip {
+  background: var(--sgd-amber-tint);
+  border-color: var(--sgd-amber-border);
+  color: var(--sgd-amber);
+}
+
+.sgd-mytask-reward {
+  font-weight: 800;
+  color: #7D5D14;
+  background: var(--sgd-gold-tint);
+  border: 1px solid var(--sgd-gold-border);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.sgd-mytask-right {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sgd-mytask-empty {
+  text-align: center;
+  padding: 36px 20px;
+  background: var(--sgd-surface);
+  border: 1.5px dashed var(--sgd-border-strong);
+  border-radius: 14px;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-mytask-empty strong {
+  display: block;
+  font-size: 15px;
+  color: var(--sgd-charcoal);
+  margin-bottom: 4px;
+}
+
+@media (max-width: 1040px) {
+  .sgd-todo-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sgd-todo-col-title {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 820px) {
   .sgd-todo-form-grid {
     grid-template-columns: 1fr;
+  }
+  .sgd-mytask-card {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .sgd-mytask-right {
+    width: 100%;
+    justify-content: flex-end;
+    padding-left: 38px;
   }
 }
