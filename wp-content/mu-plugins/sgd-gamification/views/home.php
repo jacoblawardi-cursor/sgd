@@ -318,9 +318,11 @@ if ( $lens === 'technician' ) {
             <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-btn sgd-btn-green">
                 📌 Task
             </a>
+            <?php if ( false ): // Temporarily hidden: Kanban ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-btn sgd-btn-blue">
                 🎯 Kanban
             </a>
+            <?php endif; ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-btn sgd-btn-blue">
                 ✅ To Do List
             </a>

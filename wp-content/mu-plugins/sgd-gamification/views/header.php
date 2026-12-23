@@ -549,12 +549,14 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
             🌿 HARI INI
         </a>
+        <?php if ( false ): // Temporarily hidden: Kanban ?>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>">
             🎯 KANBAN
             <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
                 <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
             <?php endif; ?>
         </a>
+        <?php endif; ?>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
             📌 TASK
             <?php if ( ! empty( $my_task_counts_hdr['overdue'] ) ): ?>
@@ -583,9 +585,11 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                 <span class="sgd-badge-count"><?php echo $daily_total_badge; ?></span>
             <?php endif; ?>
         </a>
+        <?php if ( false ): // Temporarily hidden: Laporan Harian ?>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'laporan-harian' ) ? 'active' : ''; ?>">
             📋 LAPORAN HARIAN
         </a>
+        <?php endif; ?>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
             ⚡ KRITIS
             <?php if ( $urgent_count > 0 ): ?>
