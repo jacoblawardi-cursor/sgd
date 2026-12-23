@@ -109,6 +109,9 @@ $kanban_columns = [
         </div>
 
         <div class="sgd-quests-header-actions">
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green" title="Buka tampilan daftar tugas sederhana (To Do List)">
+                ✅ To Do List
+            </a>
             <?php if ( $current_team ): ?>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
                     ◀ Semua Task Group

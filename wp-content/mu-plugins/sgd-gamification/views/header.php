@@ -44,6 +44,7 @@ $table_projects_hdr = $wpdb->prefix . 'sgd_projects';
 $projects_count_hdr = ( $wpdb->get_var( "SHOW TABLES LIKE '$table_projects_hdr'" ) === $table_projects_hdr )
     ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_projects_hdr" )
     : 0;
+$todo_counts_hdr = function_exists( 'sgd_get_todo_list_counts' ) ? sgd_get_todo_list_counts() : [ 'open' => 0, 'sos' => 0 ];
 
 $flash = sgd_get_flash();
 ?>
@@ -549,6 +550,14 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
             🎯 KANBAN
             <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
                 <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
+            <?php endif; ?>
+        </a>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
+            ✅ TO DO LIST
+            <?php if ( ! empty( $todo_counts_hdr['sos'] ) ): ?>
+                <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo (int) $todo_counts_hdr['sos']; ?></span>
+            <?php elseif ( ! empty( $todo_counts_hdr['open'] ) ): ?>
+                <span class="sgd-badge-count"><?php echo (int) $todo_counts_hdr['open']; ?></span>
             <?php endif; ?>
         </a>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">

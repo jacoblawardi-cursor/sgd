@@ -1,0 +1,431 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) exit;
+
+if ( ! is_user_logged_in() ) {
+    echo '<div class="sgd-flash-banner sgd-flash-error">⚠️ Silakan masuk untuk melihat halaman To Do List.</div>';
+    return;
+}
+
+$current_user_id = get_current_user_id();
+$can_manage      = function_exists( 'sgd_user_can_manage_todo_list' ) ? sgd_user_can_manage_todo_list( $current_user_id ) : current_user_can( 'administrator' );
+$all_users       = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
+$todo_items      = function_exists( 'sgd_get_todo_list_items' ) ? sgd_get_todo_list_items() : [];
+
+// Optional edit target (?edit_todo=ID) for Director / Manager / Admin
+$edit_todo_id = $can_manage ? (int) ( $_GET['edit_todo'] ?? 0 ) : 0;
+$edit_item    = null;
+if ( $edit_todo_id > 0 ) {
+    foreach ( $todo_items as $ti ) {
+        if ( (int) $ti->id === $edit_todo_id ) {
+            $edit_item = $ti;
+            break;
+        }
+    }
+}
+
+$open_cnt   = 0;
+$closed_cnt = 0;
+$sos_cnt    = 0;
+$mine_cnt   = 0;
+foreach ( $todo_items as $ti ) {
+    if ( $ti->status === 'closed' ) {
+        $closed_cnt++;
+    } else {
+        $open_cnt++;
+    }
+    if ( $ti->status === 'open' && $ti->help_status === 'requested' ) {
+        $sos_cnt++;
+    }
+    if ( (int) $ti->assigned_to === 0 || (int) $ti->assigned_to === $current_user_id ) {
+        $mine_cnt++;
+    }
+}
+
+$todo_nonce = wp_create_nonce( 'sgd_todo_list_action' );
+$todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'todo-list' ) : home_url( '/?sgd_page=todo-list' );
+?>
+
+<div class="sgd-todo-page-wrap">
+
+    <!-- PAGE HEADER -->
+    <div class="sgd-todo-header">
+        <div>
+            <div class="sgd-todo-kicker">✅ SIMPLE TASK REGISTER</div>
+            <h1 class="sgd-todo-heading">To Do List</h1>
+            <p class="sgd-todo-sub">
+                <?php if ( $can_manage ): ?>
+                    Daftar tugas ringkas bergaya tabel. Direktur &amp; Manager dapat menambah, mengubah, menutup (Open/Close), serta menindaklanjuti Help Beacon dari Teknisi.
+                <?php else: ?>
+                    Daftar tugas operasional ringkas. Jika mengalami kendala pada tugas yang masih <strong>OPEN</strong>, klik <strong>🚨 Ask for Help</strong> untuk menyalakan Help Beacon ke Manager &amp; Direktur.
+                <?php endif; ?>
+            </p>
+        </div>
+
+        <div class="sgd-todo-header-actions">
+            <?php if ( $sos_cnt > 0 ): ?>
+                <span class="sgd-todo-sos-pill">🚨 <?php echo (int) $sos_cnt; ?> Help Beacon Aktif</span>
+            <?php endif; ?>
+            <?php if ( $can_manage ): ?>
+                <button type="button"
+                        class="sgd-btn sgd-btn-sm sgd-btn-green"
+                        id="sgd-todo-toggle-form-btn"
+                        style="background:#1F4E3D !important; border-color:#163A2D !important; color:#fff !important; font-family:var(--sgd-font-sans) !important;"
+                        onclick="(function(){var p=document.getElementById('sgd-todo-editor-panel');if(!p)return;p.style.display=(p.style.display==='none'?'':'none');})();">
+                    <?php echo $edit_item ? '✏️ Edit To Do #' . (int) $edit_item->id : '➕ Tambah To Do'; ?>
+                </button>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- ADD / EDIT FORM (DIRECTOR, MANAGER & ADMIN ONLY — SGD IDENTITY THEME) -->
+    <?php if ( $can_manage ): ?>
+        <div class="sgd-todo-editor-panel sgd-add-task-sgd-theme" id="sgd-todo-editor-panel" style="<?php echo ( $edit_item || empty( $todo_items ) ) ? '' : 'display:none;'; ?>">
+            <div class="sgd-todo-editor-head">
+                <strong><?php echo $edit_item ? '✏️ Edit To Do #' . (int) $edit_item->id : '➕ Tambah To Do Baru'; ?></strong>
+                <?php if ( $edit_item ): ?>
+                    <a href="<?php echo esc_url( $todo_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">✕ Batal Edit</a>
+                <?php endif; ?>
+            </div>
+
+            <form method="post" action="<?php echo esc_url( $todo_url ); ?>">
+                <input type="hidden" name="sgd_action" value="sgd_todo_save">
+                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                <?php if ( $edit_item ): ?>
+                    <input type="hidden" name="todo_id" value="<?php echo (int) $edit_item->id; ?>">
+                <?php endif; ?>
+
+                <div class="sgd-todo-form-grid">
+                    <div class="sgd-form-group sgd-todo-col-title">
+                        <label class="sgd-form-label" for="sgd-todo-title">Title (Judul Tugas) *</label>
+                        <input type="text"
+                               id="sgd-todo-title"
+                               name="title"
+                               class="sgd-form-input"
+                               placeholder="Contoh: Cek panel distribusi lantai 2 & foto kondisi kabel"
+                               value="<?php echo esc_attr( $edit_item ? $edit_item->title : '' ); ?>"
+                               required
+                               maxlength="255">
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="sgd-todo-assigned">Assigned To</label>
+                        <select id="sgd-todo-assigned" name="assigned_to" class="sgd-form-select">
+                            <option value="0" <?php selected( $edit_item ? (int) $edit_item->assigned_to : 0, 0 ); ?>>🌐 All Heroes</option>
+                            <?php foreach ( $all_users as $u ):
+                                $u_tier = function_exists( 'sgd_get_user_role_tier' ) ? ucfirst( sgd_get_user_role_tier( $u->ID ) ) : 'Staff';
+                            ?>
+                                <option value="<?php echo (int) $u->ID; ?>" <?php selected( $edit_item ? (int) $edit_item->assigned_to : 0, (int) $u->ID ); ?>>
+                                    👤 <?php echo esc_html( $u->display_name . ' [' . $u_tier . ']' ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="sgd-todo-reward">Reward (💎)</label>
+                        <input type="number"
+                               id="sgd-todo-reward"
+                               name="reward"
+                               class="sgd-form-input"
+                               min="0"
+                               step="50"
+                               value="<?php echo esc_attr( $edit_item ? (int) $edit_item->reward : 200 ); ?>"
+                               required>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="sgd-todo-status">Status</label>
+                        <select id="sgd-todo-status" name="status" class="sgd-form-select">
+                            <option value="open" <?php selected( $edit_item ? $edit_item->status : 'open', 'open' ); ?>>🟢 Open</option>
+                            <option value="closed" <?php selected( $edit_item ? $edit_item->status : 'open', 'closed' ); ?>>⚪ Closed</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sgd-todo-form-footer">
+                    <span class="sgd-excel-hint">ℹ️ Teknisi dapat melihat daftar ini dan menekan <strong>Ask for Help</strong> (Help Beacon) jika butuh bantuan.</span>
+                    <div style="display:flex; gap:8px;">
+                        <?php if ( $edit_item ): ?>
+                            <a href="<?php echo esc_url( $todo_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">Batal</a>
+                        <?php else: ?>
+                            <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-todo-editor-panel').style.display='none';">Batal</button>
+                        <?php endif; ?>
+                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                            <?php echo $edit_item ? '💾 Simpan Perubahan' : '✅ Tambah ke To Do List'; ?>
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    <?php endif; ?>
+
+    <!-- FILTER BAR & LIVE SEARCH -->
+    <div class="sgd-todo-toolbar">
+        <div class="sgd-todo-filter-pills" id="sgd-todo-filter-pills">
+            <button type="button" class="sgd-todo-pill is-active" data-filter="all">
+                🌐 All <span><?php echo count( $todo_items ); ?></span>
+            </button>
+            <button type="button" class="sgd-todo-pill" data-filter="open">
+                🟢 Open <span><?php echo (int) $open_cnt; ?></span>
+            </button>
+            <button type="button" class="sgd-todo-pill" data-filter="closed">
+                ⚪ Closed <span><?php echo (int) $closed_cnt; ?></span>
+            </button>
+            <button type="button" class="sgd-todo-pill" data-filter="mine">
+                👤 My Tasks <span><?php echo (int) $mine_cnt; ?></span>
+            </button>
+            <button type="button" class="sgd-todo-pill <?php echo $sos_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="sos">
+                🚨 Help Beacon <span><?php echo (int) $sos_cnt; ?></span>
+            </button>
+        </div>
+
+        <input type="text"
+               id="sgd-todo-search"
+               class="sgd-todo-search-input"
+               placeholder="🔍 Cari judul atau assignee..."
+               autocomplete="off">
+    </div>
+
+    <!-- CLEAN TABLE CARD (MATCHING ALL ACTIVE & HISTORICAL QUESTS STYLE) -->
+    <div class="sgd-todo-table-card">
+        <table class="sgd-todo-table" id="sgd-todo-table">
+            <thead>
+                <tr>
+                    <th>TITLE</th>
+                    <th>ASSIGNED TO</th>
+                    <th>REWARD</th>
+                    <th>STATUS</th>
+                    <th>HELP BEACON</th>
+                    <th style="text-align:right;">ACTIONS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if ( empty( $todo_items ) ): ?>
+                    <tr class="sgd-todo-empty-row">
+                        <td colspan="6">
+                            <div class="sgd-todo-empty">
+                                <span style="font-size:32px; display:block; margin-bottom:6px;">📋</span>
+                                <strong>Belum ada item di To Do List.</strong>
+                                <p><?php echo $can_manage ? 'Gunakan form di atas untuk menambahkan tugas pertama.' : 'Belum ada tugas yang ditambahkan oleh Direktur atau Manager.'; ?></p>
+                            </div>
+                        </td>
+                    </tr>
+                <?php else: ?>
+                    <?php foreach ( $todo_items as $item ):
+                        $assigned_u   = ( (int) $item->assigned_to > 0 ) ? get_user_by( 'id', (int) $item->assigned_to ) : null;
+                        $assigned_lbl = $assigned_u ? $assigned_u->display_name : 'All Heroes';
+                        $is_mine_row  = ( (int) $item->assigned_to === 0 || (int) $item->assigned_to === $current_user_id );
+                        $is_open      = ( $item->status !== 'closed' );
+                        $help_st      = (string) ( $item->help_status ?: 'none' );
+                        $help_u       = ( (int) $item->help_requested_by > 0 ) ? get_user_by( 'id', (int) $item->help_requested_by ) : null;
+                        $can_ask_help = $is_open && ( $can_manage || $is_mine_row );
+                        $search_blob  = strtolower( $item->title . ' ' . $assigned_lbl . ' ' . ( $item->help_notes ?? '' ) );
+                    ?>
+                        <tr class="sgd-todo-row <?php echo $help_st === 'requested' && $is_open ? 'is-sos-row' : ''; ?> <?php echo ! $is_open ? 'is-closed-row' : ''; ?>"
+                            data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
+                            data-mine="<?php echo $is_mine_row ? '1' : '0'; ?>"
+                            data-sos="<?php echo ( $is_open && $help_st === 'requested' ) ? '1' : '0'; ?>"
+                            data-search="<?php echo esc_attr( $search_blob ); ?>">
+
+                            <!-- TITLE -->
+                            <td class="sgd-todo-cell-title">
+                                <div class="sgd-todo-title-text"><?php echo esc_html( $item->title ); ?></div>
+                                <?php if ( $help_st === 'requested' && ! empty( $item->help_notes ) ): ?>
+                                    <div class="sgd-todo-help-note-inline">
+                                        🚨 <?php echo esc_html( $help_u ? $help_u->display_name . ': ' : '' ); ?><?php echo esc_html( $item->help_notes ); ?>
+                                    </div>
+                                <?php endif; ?>
+                            </td>
+
+                            <!-- ASSIGNED TO -->
+                            <td>
+                                <?php if ( $assigned_u ): ?>
+                                    <span class="sgd-todo-assignee-pill">
+                                        🎯 <?php echo esc_html( $assigned_u->display_name ); ?>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="sgd-todo-assignee-all">🌐 All Heroes</span>
+                                <?php endif; ?>
+                            </td>
+
+                            <!-- REWARD -->
+                            <td class="sgd-todo-cell-reward">
+                                +<?php echo number_format( (int) $item->reward ); ?> 💎
+                            </td>
+
+                            <!-- STATUS (OPEN / CLOSED) -->
+                            <td>
+                                <?php if ( $can_manage ): ?>
+                                    <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
+                                        <input type="hidden" name="sgd_action" value="sgd_todo_toggle_status">
+                                        <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                        <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                        <button type="submit"
+                                                class="sgd-todo-status-badge <?php echo $is_open ? 'is-open' : 'is-closed'; ?> is-clickable"
+                                                title="Klik untuk ubah ke <?php echo $is_open ? 'CLOSED' : 'OPEN'; ?>">
+                                            <?php echo $is_open ? 'OPEN' : 'CLOSED'; ?>
+                                        </button>
+                                    </form>
+                                <?php else: ?>
+                                    <span class="sgd-todo-status-badge <?php echo $is_open ? 'is-open' : 'is-closed'; ?>">
+                                        <?php echo $is_open ? 'OPEN' : 'CLOSED'; ?>
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+
+                            <!-- HELP BEACON -->
+                            <td>
+                                <?php if ( $help_st === 'requested' ): ?>
+                                    <span class="sgd-todo-beacon is-requested" title="<?php echo esc_attr( ( $help_u ? $help_u->display_name . ' — ' : '' ) . ( $item->help_notes ?? '' ) ); ?>">
+                                        🚨 SOS ACTIVE
+                                    </span>
+                                <?php elseif ( $help_st === 'dispatched' ): ?>
+                                    <span class="sgd-todo-beacon is-dispatched">🛡️ Dispatched</span>
+                                <?php elseif ( $help_st === 'resolved' ): ?>
+                                    <span class="sgd-todo-beacon is-resolved">✅ Resolved</span>
+                                <?php else: ?>
+                                    <span class="sgd-todo-beacon is-none">None</span>
+                                <?php endif; ?>
+                            </td>
+
+                            <!-- ACTIONS -->
+                            <td style="text-align:right; white-space:nowrap;">
+                                <div class="sgd-todo-actions">
+                                    <?php if ( $can_manage ): ?>
+                                        <?php if ( $help_st === 'requested' ): ?>
+                                            <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
+                                                <input type="hidden" name="sgd_action" value="sgd_todo_update_help">
+                                                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                                <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                                <input type="hidden" name="help_status" value="dispatched">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" title="Tandai bantuan sudah dikirim">
+                                                    🛡️ Dispatch
+                                                </button>
+                                            </form>
+                                        <?php elseif ( $help_st === 'dispatched' ): ?>
+                                            <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
+                                                <input type="hidden" name="sgd_action" value="sgd_todo_update_help">
+                                                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                                <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                                <input type="hidden" name="help_status" value="resolved">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" title="Tandai kendala selesai">
+                                                    ✓ Resolve
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+
+                                        <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'todo-list', 'edit_todo' => (int) $item->id ], home_url( '/' ) ) ); ?>"
+                                           class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                                            EDIT
+                                        </a>
+
+                                        <form method="post"
+                                              action="<?php echo esc_url( $todo_url ); ?>"
+                                              style="display:inline;"
+                                              onsubmit="return confirm('Hapus tugas \'<?php echo esc_js( $item->title ); ?>\' dari To Do List?');">
+                                            <input type="hidden" name="sgd_action" value="sgd_todo_delete">
+                                            <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                            <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red">DELETE</button>
+                                        </form>
+                                    <?php elseif ( $can_ask_help ): ?>
+                                        <button type="button"
+                                                class="sgd-btn sgd-btn-sm <?php echo $help_st === 'requested' ? 'sgd-btn-gold' : 'sgd-btn-red'; ?> sgd-todo-ask-help-btn"
+                                                data-todo-id="<?php echo (int) $item->id; ?>"
+                                                data-todo-title="<?php echo esc_attr( $item->title ); ?>"
+                                                data-help-notes="<?php echo esc_attr( (string) ( $item->help_notes ?? '' ) ); ?>">
+                                            <?php echo $help_st === 'requested' ? '🚨 Update Help' : '🚨 Ask for Help'; ?>
+                                        </button>
+                                    <?php else: ?>
+                                        <span style="color:#64748b; font-size:11px;"><?php echo $is_open ? 'View Only' : 'Closed'; ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ASK FOR HELP (HELP BEACON) MODAL FOR TEKNISI -->
+<div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-todo-help-modal" onclick="if(event.target===this)this.classList.remove('open');">
+    <div class="sgd-modal-box" style="max-width:480px;">
+        <div class="sgd-modal-header">
+            <h3 class="sgd-modal-title">🚨 Ask for Help — Aktifkan Help Beacon</h3>
+            <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-todo-help-modal').classList.remove('open');">&times;</button>
+        </div>
+        <form method="post" action="<?php echo esc_url( $todo_url ); ?>">
+            <input type="hidden" name="sgd_action" value="sgd_todo_ask_help">
+            <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+            <input type="hidden" name="todo_id" id="sgd-todo-help-id" value="">
+            <div class="sgd-modal-body">
+                <div style="font-size:12.5px; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--sgd-amber-tint); border:1px solid var(--sgd-amber-border);">
+                    Tugas: <strong id="sgd-todo-help-title-display"></strong>
+                </div>
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label" for="sgd-todo-help-notes">Catatan Kendala / Bantuan yang Dibutuhkan (Opsional):</label>
+                    <textarea id="sgd-todo-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="Contoh: Butuh kunci panel / spare part belum datang / perlu bantuan 1 teknisi tambahan..."></textarea>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-todo-help-modal').classList.remove('open');">Batal</button>
+                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" style="background:#b91c1c !important; border-color:#991b1b !important;">🚨 Kirim Help Beacon</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function() {
+    var activeFilter = 'all';
+    var searchInput = document.getElementById('sgd-todo-search');
+    var rows = document.querySelectorAll('#sgd-todo-table tbody tr.sgd-todo-row');
+    var pills = document.querySelectorAll('#sgd-todo-filter-pills .sgd-todo-pill');
+
+    function applyTodoFilters() {
+        var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        rows.forEach(function(row) {
+            var st = row.getAttribute('data-status');
+            var mine = row.getAttribute('data-mine') === '1';
+            var sos = row.getAttribute('data-sos') === '1';
+            var txt = row.getAttribute('data-search') || '';
+            var ok = true;
+            if (activeFilter === 'open' && st !== 'open') ok = false;
+            else if (activeFilter === 'closed' && st !== 'closed') ok = false;
+            else if (activeFilter === 'mine' && !mine) ok = false;
+            else if (activeFilter === 'sos' && !sos) ok = false;
+            if (ok && q && txt.indexOf(q) === -1) ok = false;
+            row.style.display = ok ? '' : 'none';
+        });
+    }
+
+    pills.forEach(function(p) {
+        p.addEventListener('click', function() {
+            activeFilter = p.getAttribute('data-filter') || 'all';
+            pills.forEach(function(x) { x.classList.toggle('is-active', x === p); });
+            applyTodoFilters();
+        });
+    });
+    if (searchInput) {
+        searchInput.addEventListener('input', applyTodoFilters);
+    }
+
+    // Teknisi Ask for Help modal trigger
+    var helpModal = document.getElementById('sgd-todo-help-modal');
+    var helpIdInp = document.getElementById('sgd-todo-help-id');
+    var helpTitleEl = document.getElementById('sgd-todo-help-title-display');
+    var helpNotesEl = document.getElementById('sgd-todo-help-notes');
+    document.querySelectorAll('.sgd-todo-ask-help-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!helpModal) return;
+            helpIdInp.value = btn.getAttribute('data-todo-id') || '';
+            helpTitleEl.textContent = btn.getAttribute('data-todo-title') || '';
+            helpNotesEl.value = btn.getAttribute('data-help-notes') || '';
+            helpModal.classList.add('open');
+            helpNotesEl.focus();
+        });
+    });
+})();
+</script>

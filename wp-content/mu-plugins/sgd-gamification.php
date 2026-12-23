@@ -33,6 +33,11 @@ if ( file_exists( SGD_PLUGIN_DIR . '/includes/excel-import.php' ) ) {
     require_once SGD_PLUGIN_DIR . '/includes/excel-import.php';
 }
 
+// Load Simple To Do List Engine (Director/Manager CRUD + Teknisi Ask for Help Beacon)
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/todo-list.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/todo-list.php';
+}
+
 // 1. Database & Role Setup
 function sgd_install_database() {
     global $wpdb;
@@ -1488,6 +1493,14 @@ add_action( 'init', function() {
         $tpl_fmt = sanitize_text_field( $_GET['sgd_download_quest_template'] );
         sgd_stream_quest_import_template( $tpl_fmt === 'csv' ? 'csv' : 'xlsx' );
         exit;
+    }
+
+    // Ensure Simple To Do List table exists & handle To Do List form actions
+    if ( function_exists( 'sgd_install_todo_list_table' ) ) {
+        sgd_install_todo_list_table();
+    }
+    if ( function_exists( 'sgd_handle_todo_list_actions' ) ) {
+        sgd_handle_todo_list_actions();
     }
 
     // Handle Form Submissions
