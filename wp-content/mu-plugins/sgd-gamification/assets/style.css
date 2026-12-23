@@ -17959,7 +17959,37 @@ body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-blue:hover {
 }
 
 .sgd-todo-col-project {
-  grid-column: span 2;
+  grid-column: span 1;
+}
+
+.sgd-todo-col-guild {
+  grid-column: span 1;
+}
+
+.sgd-todo-badges-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sgd-todo-guild-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sgd-forest-tint);
+  border: 1px solid var(--sgd-forest-border);
+  color: var(--sgd-forest-hover);
+  white-space: nowrap;
+}
+
+.sgd-todo-guild-filter {
+  min-width: 165px;
+  cursor: pointer;
 }
 
 .sgd-todo-search-controls {

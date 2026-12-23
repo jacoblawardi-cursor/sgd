@@ -15,6 +15,11 @@ $projects_by_id  = [];
 foreach ( $all_projects as $pr ) {
     $projects_by_id[ (int) $pr->id ] = $pr;
 }
+$all_guilds      = function_exists( 'sgd_get_guilds' ) ? sgd_get_guilds() : [];
+$guilds_by_id    = [];
+foreach ( $all_guilds as $gl ) {
+    $guilds_by_id[ (int) $gl->id ] = $gl;
+}
 $todo_items      = function_exists( 'sgd_get_todo_list_items' ) ? sgd_get_todo_list_items() : [];
 
 // Optional edit target (?edit_todo=ID) for Director / Manager / Admin
@@ -47,7 +52,8 @@ foreach ( $todo_items as $ti ) {
     if ( ! empty( $ti->is_urgent ) ) {
         $urgent_cnt++;
     }
-    if ( ! empty( $ti->is_urgent ) || (int) $ti->assigned_to === 0 || (int) $ti->assigned_to === $current_user_id ) {
+    $guild_ok_cnt = function_exists( 'sgd_user_matches_todo_guild' ) ? sgd_user_matches_todo_guild( $ti->guild_id ?? 0, $current_user_id ) : true;
+    if ( (int) $ti->assigned_to === $current_user_id || ( ( ! empty( $ti->is_urgent ) || (int) $ti->assigned_to === 0 ) && $guild_ok_cnt ) ) {
         $mine_cnt++;
     }
     $dl_chk = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $ti->deadline ?? '', $ti->status ) : [ 'is_overdue' => false ];
@@ -133,6 +139,18 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                             <?php foreach ( $all_projects as $pr ): ?>
                                 <option value="<?php echo (int) $pr->id; ?>" <?php selected( $edit_item ? (int) ( $edit_item->project_id ?? 0 ) : 0, (int) $pr->id ); ?>>
                                     🏗️ <?php echo esc_html( $pr->name ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="sgd-form-group sgd-todo-col-guild">
+                        <label class="sgd-form-label" for="sgd-todo-guild">🛡️ Guild Limit (Batas Guild)</label>
+                        <select id="sgd-todo-guild" name="guild_id" class="sgd-form-select">
+                            <option value="0" <?php selected( $edit_item ? (int) ( $edit_item->guild_id ?? 0 ) : 0, 0 ); ?>>🌐 Semua Guild (Tanpa Batas)</option>
+                            <?php foreach ( $all_guilds as $gl ): ?>
+                                <option value="<?php echo (int) $gl->id; ?>" <?php selected( $edit_item ? (int) ( $edit_item->guild_id ?? 0 ) : 0, (int) $gl->id ); ?>>
+                                    <?php echo esc_html( ( $gl->icon ?: '🛡️' ) . ' ' . $gl->title ); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -275,10 +293,19 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                     <?php endforeach; ?>
                 </select>
             <?php endif; ?>
+            <?php if ( ! empty( $all_guilds ) ): ?>
+                <select id="sgd-todo-guild-filter" class="sgd-todo-search-input sgd-todo-guild-filter" title="Filter berdasarkan Guild">
+                    <option value="">🛡️ Semua Guild</option>
+                    <option value="0">🌐 Tanpa Batas Guild</option>
+                    <?php foreach ( $all_guilds as $gl ): ?>
+                        <option value="<?php echo (int) $gl->id; ?>"><?php echo esc_html( ( $gl->icon ?: '🛡️' ) . ' ' . $gl->title ); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <input type="text"
                    id="sgd-todo-search"
                    class="sgd-todo-search-input"
-                   placeholder="🔍 Cari judul, proyek, atau assignee..."
+                   placeholder="🔍 Cari judul, proyek, guild, atau assignee..."
                    autocomplete="off">
         </div>
     </div>
@@ -315,24 +342,29 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                         $is_urgent    = ! empty( $item->is_urgent );
                         $min_level    = max( 1, (int) ( $item->min_level ?? 1 ) );
                         $completed_u  = ( ! empty( $item->completed_by ) ) ? get_user_by( 'id', (int) $item->completed_by ) : null;
+                        $guild_id_row = (int) ( $item->guild_id ?? 0 );
+                        $guild_obj    = ( $guild_id_row > 0 && isset( $guilds_by_id[ $guild_id_row ] ) ) ? $guilds_by_id[ $guild_id_row ] : null;
+                        $guild_lbl    = $guild_obj ? $guild_obj->title : '';
+                        $guild_ok     = function_exists( 'sgd_user_matches_todo_guild' ) ? sgd_user_matches_todo_guild( $guild_id_row, $current_user_id ) : true;
                         $assigned_lbl = $is_urgent ? 'Anyone (Min Lv.' . $min_level . ')' : ( $assigned_u ? $assigned_u->display_name : 'All Heroes' );
                         $proj_id_row  = (int) ( $item->project_id ?? 0 );
                         $proj_obj     = ( $proj_id_row > 0 && isset( $projects_by_id[ $proj_id_row ] ) ) ? $projects_by_id[ $proj_id_row ] : null;
                         $proj_lbl     = $proj_obj ? $proj_obj->name : 'Umum';
-                        $is_mine_row  = ( $is_urgent || (int) $item->assigned_to === 0 || (int) $item->assigned_to === $current_user_id );
+                        $is_mine_row  = ( (int) $item->assigned_to === $current_user_id || ( ( $is_urgent || (int) $item->assigned_to === 0 ) && $guild_ok ) );
                         $is_open      = ( $item->status !== 'closed' );
                         $help_st      = (string) ( $item->help_status ?: 'none' );
                         $help_u       = ( (int) $item->help_requested_by > 0 ) ? get_user_by( 'id', (int) $item->help_requested_by ) : null;
                         $can_ask_help = $is_open && ( $can_manage || $is_mine_row );
-                        $can_finish_u = $is_open && $is_urgent && ( $current_user_lv >= $min_level );
+                        $can_finish_u = $is_open && $is_urgent && $guild_ok && ( $current_user_lv >= $min_level );
                         $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
-                        $search_blob  = strtolower( $item->title . ' ' . $proj_lbl . ' ' . $assigned_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
+                        $search_blob  = strtolower( $item->title . ' ' . $proj_lbl . ' ' . $guild_lbl . ' ' . $assigned_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
                     ?>
                         <tr class="sgd-todo-row <?php echo $is_urgent && $is_open ? 'is-urgent-row' : ''; ?> <?php echo $help_st === 'requested' && $is_open ? 'is-sos-row' : ''; ?> <?php echo ! $is_open ? 'is-closed-row' : ''; ?>"
                             data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
                             data-mine="<?php echo $is_mine_row ? '1' : '0'; ?>"
                             data-urgent="<?php echo $is_urgent ? '1' : '0'; ?>"
                             data-project="<?php echo (int) $proj_id_row; ?>"
+                            data-guild="<?php echo (int) $guild_id_row; ?>"
                             data-overdue="<?php echo ! empty( $dl_meta['is_overdue'] ) ? '1' : '0'; ?>"
                             data-sos="<?php echo ( $is_open && $help_st === 'requested' ) ? '1' : '0'; ?>"
                             data-search="<?php echo esc_attr( $search_blob ); ?>">
@@ -340,9 +372,16 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                             <!-- TITLE -->
                             <td class="sgd-todo-cell-title">
                                 <div class="sgd-todo-title-wrap">
-                                    <?php if ( $is_urgent ): ?>
-                                        <span class="sgd-todo-urgent-badge">⚡ URGENT · Min. Lv.<?php echo (int) $min_level; ?></span>
-                                    <?php endif; ?>
+                                    <div class="sgd-todo-badges-row">
+                                        <?php if ( $is_urgent ): ?>
+                                            <span class="sgd-todo-urgent-badge">⚡ URGENT · Min. Lv.<?php echo (int) $min_level; ?></span>
+                                        <?php endif; ?>
+                                        <?php if ( $guild_obj ): ?>
+                                            <span class="sgd-todo-guild-pill" title="Dibatasi khusus untuk Guild <?php echo esc_attr( $guild_obj->title ); ?>">
+                                                <?php echo esc_html( ( $guild_obj->icon ?: '🛡️' ) . ' ' . $guild_obj->title ); ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
                                     <div class="sgd-todo-title-text"><?php echo esc_html( $item->title ); ?></div>
                                     <?php if ( ! $is_open && $completed_u ): ?>
                                         <div class="sgd-todo-finished-by">✅ Diselesaikan oleh <strong><?php echo esc_html( $completed_u->display_name ); ?></strong></div>
@@ -455,6 +494,10 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                                                     ⚡ Finish Quest
                                                 </button>
                                             </form>
+                                        <?php elseif ( ! $guild_ok && $guild_obj ): ?>
+                                            <span class="sgd-todo-level-lock" title="Urgent Quest ini dibatasi khusus untuk anggota Guild <?php echo esc_attr( $guild_obj->title ); ?>.">
+                                                🔒 Guild: <?php echo esc_html( $guild_obj->title ); ?>
+                                            </span>
                                         <?php else: ?>
                                             <span class="sgd-todo-level-lock" title="Level Anda saat ini Lv.<?php echo (int) $current_user_lv; ?>. Butuh minimal Lv.<?php echo (int) $min_level; ?> untuk menyelesaikan.">
                                                 🔒 Min. Lv.<?php echo (int) $min_level; ?>
@@ -553,17 +596,20 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
     var activeFilter = 'all';
     var searchInput = document.getElementById('sgd-todo-search');
     var projectFilter = document.getElementById('sgd-todo-project-filter');
+    var guildFilter = document.getElementById('sgd-todo-guild-filter');
     var rows = document.querySelectorAll('#sgd-todo-table tbody tr.sgd-todo-row');
     var pills = document.querySelectorAll('#sgd-todo-filter-pills .sgd-todo-pill');
 
     function applyTodoFilters() {
         var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
         var pSel = projectFilter ? projectFilter.value : '';
+        var gSel = guildFilter ? guildFilter.value : '';
         rows.forEach(function(row) {
             var st = row.getAttribute('data-status');
             var mine = row.getAttribute('data-mine') === '1';
             var urgent = row.getAttribute('data-urgent') === '1';
             var proj = row.getAttribute('data-project') || '0';
+            var gld = row.getAttribute('data-guild') || '0';
             var overdue = row.getAttribute('data-overdue') === '1';
             var sos = row.getAttribute('data-sos') === '1';
             var txt = row.getAttribute('data-search') || '';
@@ -575,9 +621,14 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             else if (activeFilter === 'overdue' && !overdue) ok = false;
             else if (activeFilter === 'sos' && !sos) ok = false;
             if (ok && pSel !== '' && proj !== pSel) ok = false;
+            if (ok && gSel !== '' && gld !== gSel) ok = false;
             if (ok && q && txt.indexOf(q) === -1) ok = false;
             row.style.display = ok ? '' : 'none';
         });
+    }
+
+    if (guildFilter) {
+        guildFilter.addEventListener('change', applyTodoFilters);
     }
 
     // Urgent Quest toggle & Min Level presets inside Add/Edit form

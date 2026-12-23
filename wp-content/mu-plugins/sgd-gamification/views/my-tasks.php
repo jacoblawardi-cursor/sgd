@@ -15,6 +15,11 @@ $projects_by_id  = [];
 foreach ( $all_projects as $pr ) {
     $projects_by_id[ (int) $pr->id ] = $pr;
 }
+$all_guilds      = function_exists( 'sgd_get_guilds' ) ? sgd_get_guilds() : [];
+$guilds_by_id    = [];
+foreach ( $all_guilds as $gl ) {
+    $guilds_by_id[ (int) $gl->id ] = $gl;
+}
 
 // Fetch To Do List items assigned to the current user (directly or All Heroes)
 $my_items = function_exists( 'sgd_get_todo_list_items' )
@@ -129,7 +134,10 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 $is_direct    = ( (int) $item->assigned_to === $current_user_id );
                 $is_urgent    = ! empty( $item->is_urgent );
                 $min_level    = max( 1, (int) ( $item->min_level ?? 1 ) );
-                $can_finish_u = $is_open && $is_urgent && ( $current_user_lv >= $min_level );
+                $guild_id     = (int) ( $item->guild_id ?? 0 );
+                $guild_obj    = ( $guild_id > 0 && isset( $guilds_by_id[ $guild_id ] ) ) ? $guilds_by_id[ $guild_id ] : null;
+                $guild_ok     = function_exists( 'sgd_user_matches_todo_guild' ) ? sgd_user_matches_todo_guild( $guild_id, $current_user_id ) : true;
+                $can_finish_u = $is_open && $is_urgent && $guild_ok && ( $current_user_lv >= $min_level );
                 $completed_u  = ( ! empty( $item->completed_by ) ) ? get_user_by( 'id', (int) $item->completed_by ) : null;
                 $help_st      = (string) ( $item->help_status ?: 'none' );
                 $proj_id      = (int) ( $item->project_id ?? 0 );
@@ -178,6 +186,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                         <div class="sgd-mytask-title-row">
                             <?php if ( $is_urgent ): ?>
                                 <span class="sgd-todo-urgent-badge">⚡ URGENT · Min. Lv.<?php echo (int) $min_level; ?></span>
+                            <?php endif; ?>
+                            <?php if ( $guild_obj ): ?>
+                                <span class="sgd-todo-guild-pill"><?php echo esc_html( ( $guild_obj->icon ?: '🛡️' ) . ' ' . $guild_obj->title ); ?></span>
                             <?php endif; ?>
                             <div class="sgd-mytask-title"><?php echo esc_html( $item->title ); ?></div>
                         </div>

@@ -24,6 +24,7 @@ function sgd_install_todo_list_table() {
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         title VARCHAR(255) NOT NULL,
         project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        guild_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
         assigned_to BIGINT UNSIGNED NOT NULL DEFAULT 0,
         reward INT NOT NULL DEFAULT 200,
         deadline DATE DEFAULT NULL,
@@ -45,6 +46,7 @@ function sgd_install_todo_list_table() {
         KEY help_idx (help_status),
         KEY deadline_idx (deadline),
         KEY project_idx (project_id),
+        KEY guild_idx (guild_id),
         KEY urgent_idx (is_urgent)
     ) $charset_collate;";
     $wpdb->query( $sql );
@@ -52,7 +54,7 @@ function sgd_install_todo_list_table() {
 }
 
 /**
- * Idempotent migration: ensure `deadline`, `project_id`, `is_urgent`, `min_level`, `completed_by`, `completed_at` exist.
+ * Idempotent migration: ensure `deadline`, `project_id`, `guild_id`, `is_urgent`, `min_level`, `completed_by`, `completed_at` exist.
  */
 function sgd_ensure_todo_list_schema() {
     static $checked = false;
@@ -72,6 +74,9 @@ function sgd_ensure_todo_list_schema() {
     if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'project_id'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN project_id BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER title, ADD KEY project_idx (project_id)" );
     }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'guild_id'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN guild_id BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER project_id, ADD KEY guild_idx (guild_id)" );
+    }
     if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'is_urgent'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN is_urgent TINYINT(1) NOT NULL DEFAULT 0 AFTER deadline, ADD KEY urgent_idx (is_urgent)" );
     }
@@ -84,6 +89,42 @@ function sgd_ensure_todo_list_schema() {
     if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'completed_at'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN completed_at DATETIME DEFAULT NULL AFTER completed_by" );
     }
+}
+
+/**
+ * Return all guild IDs that $user_id belongs to (as member, leader, or matching sgd_faction).
+ */
+function sgd_get_user_guild_ids( $user_id = 0 ) {
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 || ! function_exists( 'sgd_get_guilds' ) ) {
+        return [];
+    }
+    $guilds  = sgd_get_guilds();
+    $faction = function_exists( 'get_user_meta' ) ? trim( (string) get_user_meta( $user_id, 'sgd_faction', true ) ) : '';
+    $matched = [];
+    foreach ( $guilds as $g ) {
+        $m_ids  = (array) ( $g->member_id_list ?? [] );
+        $ldr_id = (int) ( $g->leader_id ?? 0 );
+        if ( in_array( $user_id, $m_ids, true ) || $ldr_id === $user_id || ( $faction !== '' && strcasecmp( $faction, (string) $g->title ) === 0 ) ) {
+            $matched[] = (int) $g->id;
+        }
+    }
+    return array_values( array_unique( $matched ) );
+}
+
+/**
+ * Check whether $user_id satisfies a To Do item's optional guild_id limit.
+ */
+function sgd_user_matches_todo_guild( $guild_id, $user_id = 0 ) {
+    $guild_id = (int) $guild_id;
+    if ( $guild_id <= 0 ) {
+        return true;
+    }
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 ) {
+        return false;
+    }
+    return in_array( $guild_id, sgd_get_user_guild_ids( $user_id ), true );
 }
 
 /**
@@ -103,7 +144,7 @@ function sgd_get_todo_user_level( $user_id = 0 ) {
 
 /**
  * Check whether $user_id is eligible to finish an Urgent Quest To Do item.
- * Urgent quests can be read and finished by anyone who meets the minimum level limit.
+ * Urgent quests can be read and finished by anyone meeting both min_level and optional guild_id limit.
  */
 function sgd_user_can_finish_urgent_todo( $item, $user_id = 0 ) {
     $user_id = (int) ( $user_id ?: get_current_user_id() );
@@ -113,8 +154,12 @@ function sgd_user_can_finish_urgent_todo( $item, $user_id = 0 ) {
     $is_urgent = is_object( $item ) ? ! empty( $item->is_urgent ) : ! empty( $item['is_urgent'] );
     $status    = is_object( $item ) ? (string) ( $item->status ?? 'open' ) : (string) ( $item['status'] ?? 'open' );
     $min_level = max( 1, is_object( $item ) ? (int) ( $item->min_level ?? 1 ) : (int) ( $item['min_level'] ?? 1 ) );
+    $guild_id  = max( 0, is_object( $item ) ? (int) ( $item->guild_id ?? 0 ) : (int) ( $item['guild_id'] ?? 0 ) );
 
     if ( ! $is_urgent || $status !== 'open' ) {
+        return false;
+    }
+    if ( ! sgd_user_matches_todo_guild( $guild_id, $user_id ) ) {
         return false;
     }
     return sgd_get_todo_user_level( $user_id ) >= $min_level;
@@ -257,9 +302,16 @@ function sgd_get_todo_list_items( $args = [] ) {
         $where[]  = 'assigned_to = %d';
         $params[] = $assigned_exact;
     } elseif ( $assigned_for > 0 ) {
-        // Urgent quests are open to be read and finished by anyone
-        $where[]  = '(assigned_to = 0 OR assigned_to = %d OR is_urgent = 1)';
-        $params[] = $assigned_for;
+        // Respect optional guild_id limit while keeping direct assignments & matching-guild urgent/all-heroes items visible
+        $user_gids = sgd_get_user_guild_ids( $assigned_for );
+        if ( ! empty( $user_gids ) ) {
+            $gid_csv  = implode( ',', array_map( 'intval', $user_gids ) );
+            $where[]  = "(assigned_to = %d OR ((assigned_to = 0 OR is_urgent = 1) AND (guild_id = 0 OR guild_id IN ($gid_csv))))";
+            $params[] = $assigned_for;
+        } else {
+            $where[]  = '(assigned_to = %d OR ((assigned_to = 0 OR is_urgent = 1) AND guild_id = 0))';
+            $params[] = $assigned_for;
+        }
     }
 
     $where_sql = implode( ' AND ', $where );
@@ -288,34 +340,26 @@ function sgd_get_todo_list_counts() {
 }
 
 /**
- * Return open & overdue counts for tasks assigned to a specific user (including All Heroes & Urgent Quests).
+ * Return open & overdue counts for tasks assigned to a specific user (respecting optional Guild limit).
  */
 function sgd_get_user_assigned_todo_counts( $user_id = 0 ) {
     $user_id = (int) ( $user_id ?: get_current_user_id() );
     if ( $user_id <= 0 ) {
         return [ 'open' => 0, 'overdue' => 0, 'total' => 0 ];
     }
-    global $wpdb;
-    $table = $wpdb->prefix . 'sgd_todo_list';
-    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
-        return [ 'open' => 0, 'overdue' => 0, 'total' => 0 ];
-    }
-    sgd_ensure_todo_list_schema();
+    $items   = sgd_get_todo_list_items( [ 'assigned_for' => $user_id ] );
     $today   = current_time( 'Y-m-d' );
-    $open    = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0 OR is_urgent = 1)",
-        $user_id
-    ) );
-    $overdue = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND (assigned_to = %d OR assigned_to = 0 OR is_urgent = 1) AND deadline IS NOT NULL AND deadline < %s",
-        $user_id,
-        $today
-    ) );
-    $total   = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM `$table` WHERE assigned_to = %d OR assigned_to = 0 OR is_urgent = 1",
-        $user_id
-    ) );
-    return [ 'open' => $open, 'overdue' => $overdue, 'total' => $total ];
+    $open    = 0;
+    $overdue = 0;
+    foreach ( $items as $it ) {
+        if ( $it->status !== 'closed' ) {
+            $open++;
+            if ( ! empty( $it->deadline ) && $it->deadline !== '0000-00-00' && $it->deadline < $today ) {
+                $overdue++;
+            }
+        }
+    }
+    return [ 'open' => $open, 'overdue' => $overdue, 'total' => count( $items ) ];
 }
 
 /**
@@ -386,6 +430,7 @@ function sgd_handle_todo_list_actions() {
         $item_id     = (int) ( $_POST['todo_id'] ?? 0 );
         $title       = sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) );
         $project_id  = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
+        $guild_id    = max( 0, (int) ( $_POST['guild_id'] ?? 0 ) );
         $is_urgent   = ! empty( $_POST['is_urgent'] ) ? 1 : 0;
         $min_level   = $is_urgent ? max( 1, min( 60, (int) ( $_POST['min_level'] ?? 1 ) ) ) : 1;
         $assigned_to = $is_urgent ? 0 : max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
@@ -404,6 +449,19 @@ function sgd_handle_todo_list_actions() {
             $project_id = 0;
         }
 
+        if ( $guild_id > 0 && function_exists( 'sgd_get_guilds' ) ) {
+            $valid_guild = false;
+            foreach ( sgd_get_guilds() as $g ) {
+                if ( (int) $g->id === $guild_id ) {
+                    $valid_guild = true;
+                    break;
+                }
+            }
+            if ( ! $valid_guild ) {
+                $guild_id = 0;
+            }
+        }
+
         if ( $assigned_to > 0 && ! get_user_by( 'id', $assigned_to ) ) {
             $assigned_to = 0;
         }
@@ -418,6 +476,7 @@ function sgd_handle_todo_list_actions() {
             $update_data = [
                 'title'       => $title,
                 'project_id'  => $project_id,
+                'guild_id'    => $guild_id,
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
                 'deadline'    => $deadline,
@@ -436,6 +495,7 @@ function sgd_handle_todo_list_actions() {
             $wpdb->insert( $table, [
                 'title'       => $title,
                 'project_id'  => $project_id,
+                'guild_id'    => $guild_id,
                 'assigned_to' => $assigned_to,
                 'reward'      => $reward,
                 'deadline'    => $deadline,
@@ -511,10 +571,14 @@ function sgd_handle_todo_list_actions() {
             wp_safe_redirect( $todo_url );
             exit;
         }
-        if ( ! $can_manage && empty( $item->is_urgent ) && (int) $item->assigned_to > 0 && (int) $item->assigned_to !== (int) $current_user_id ) {
-            sgd_set_flash( 'error', '⛔ Anda hanya dapat mengirim Help Beacon pada tugas yang ditugaskan kepada Anda, Urgent Quest, atau All Heroes.' );
-            wp_safe_redirect( $todo_url );
-            exit;
+        if ( ! $can_manage ) {
+            $guild_ok = sgd_user_matches_todo_guild( $item->guild_id ?? 0, $current_user_id );
+            $asgn_ok  = ( ! empty( $item->is_urgent ) || (int) $item->assigned_to === 0 || (int) $item->assigned_to === (int) $current_user_id );
+            if ( ! $asgn_ok || ( (int) $item->assigned_to !== (int) $current_user_id && ! $guild_ok ) ) {
+                sgd_set_flash( 'error', '⛔ Anda hanya dapat mengirim Help Beacon pada tugas yang ditugaskan kepada Anda atau Guild Anda.' );
+                wp_safe_redirect( $todo_url );
+                exit;
+            }
         }
         if ( trim( $help_notes ) === '' ) {
             sgd_set_flash( 'error', '⚠️ Mohon isi alasan mengapa Anda membutuhkan bantuan terlebih dahulu.' );
@@ -583,6 +647,13 @@ function sgd_handle_todo_list_actions() {
         }
         if ( $item->status !== 'open' ) {
             sgd_set_flash( 'error', '⚠️ Urgent Quest ini sudah diselesaikan sebelumnya.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        $req_guild_id = max( 0, (int) ( $item->guild_id ?? 0 ) );
+        if ( $req_guild_id > 0 && ! sgd_user_matches_todo_guild( $req_guild_id, $current_user_id ) ) {
+            sgd_set_flash( 'error', "🔒 Urgent Quest \"{$item->title}\" dibatasi khusus untuk anggota Guild yang ditentukan." );
             wp_safe_redirect( $todo_url );
             exit;
         }
