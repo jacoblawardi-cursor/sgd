@@ -82,13 +82,15 @@ $flash = sgd_get_flash();
 <!-- TOP STATUS HUD BAR -->
 <?php
 $xp_data = sgd_get_user_xp_data( $user_id );
+$user_hp_data = function_exists( 'sgd_get_user_hp_data' ) ? sgd_get_user_hp_data( $user_id ) : [ 'hp' => 100, 'max_hp' => 100, 'percent' => 100, 'status' => 'healthy', 'is_ko' => false ];
+$manager_ko_alerts = ( $is_logged_in && function_exists( 'sgd_get_unread_manager_alerts' ) ) ? sgd_get_unread_manager_alerts( $user_id ) : [];
 $user_login = $current_user ? $current_user->user_login : '';
 $user_avatar = sgd_get_user_avatar( $user_id );
 $job_class = sgd_get_user_job_class( $user_id );
 $is_lvl30_plus = ( $xp_data['level'] >= 30 );
 $lvl30_candidates = $is_admin ? sgd_get_level_30_candidates() : [];
 $streak_info = sgd_get_user_streak( $user_id );
-$mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + count( $lvl30_candidates ) ) : 0;
+$mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count + count( $lvl30_candidates ) ) : 0 ) + count( $manager_ko_alerts );
 ?>
 <header class="sgd-top-hud" id="sgd-top-hud">
     <div class="sgd-container">
@@ -112,6 +114,12 @@ $mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + c
             </div>
 
             <div class="sgd-hud-mobile-quick">
+                <?php if ( $is_logged_in ): ?>
+                    <span class="sgd-mobile-stat-chip sgd-mobile-chip-hp is-<?php echo esc_attr( $user_hp_data['status'] ); ?>" title="Hero HP: <?php echo (int) $user_hp_data['hp']; ?> / <?php echo (int) $user_hp_data['max_hp']; ?> HP (Berkurang jika deadline tugas terlewat)">
+                        <span><?php echo $user_hp_data['is_ko'] ? '💀' : '❤️'; ?></span>
+                        <span><?php echo (int) $user_hp_data['hp']; ?></span>
+                    </span>
+                <?php endif; ?>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-mobile-stat-chip sgd-mobile-chip-gem" title="Treasury Balance">
                     <span class="sgd-theme-text-wow">💎</span>
                     <span class="sgd-theme-text-genshin">✦</span>
@@ -165,6 +173,19 @@ $mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + c
                         <?php endif; ?>
                         • <span style="color:#c69b3a;"><?php echo esc_html( $xp_data['faction'] ); ?></span>
                     </span>
+                    <!-- USER HP BAR (DROPS IF TASK DEADLINE MISSED; 0 HP ALERTS MANAGER!) -->
+                    <?php if ( $is_logged_in ): ?>
+                        <div class="sgd-user-hp-hud is-<?php echo esc_attr( $user_hp_data['status'] ); ?>" title="HP Anda: <?php echo (int) $user_hp_data['hp']; ?> / <?php echo (int) $user_hp_data['max_hp']; ?> HP • Gagal menyelesaikan tugas sebelum deadline akan diserang Boss Proyek &amp; mengurangi HP!">
+                            <div class="sgd-user-hp-track">
+                                <div class="sgd-user-hp-fill" style="width:<?php echo (int) $user_hp_data['percent']; ?>%;"></div>
+                            </div>
+                            <div class="sgd-user-hp-text">
+                                <span><?php echo $user_hp_data['is_ko'] ? '💀 KO!' : '❤️ HP'; ?></span>
+                                <strong><?php echo (int) $user_hp_data['hp']; ?> / <?php echo (int) $user_hp_data['max_hp']; ?></strong>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
                     <!-- FANCY EMPLOYEE XP PROGRESS BAR -->
                     <div class="sgd-fancy-xp-wrap" title="Experience: <?php echo number_format($xp_data['total_xp']); ?> Total XP • <?php echo number_format($xp_data['xp_in_level']); ?> / <?php echo number_format($xp_data['xp_needed']); ?> XP (<?php echo $xp_data['percent']; ?>%) to Level <?php echo min(60, $xp_data['level'] + 1); ?>">
                         <div class="sgd-fancy-xp-bar">
@@ -222,6 +243,19 @@ $mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + c
                     </div>
                 </div>
             </a>
+
+            <!-- MANAGER / DIRECTOR LIVE USER KO (0 HP) ALERT BADGE -->
+            <?php if ( ! empty( $manager_ko_alerts ) ): ?>
+                <a href="#sgd-manager-ko-alerts" style="text-decoration:none;" title="Ada anggota tim dengan 0 HP (KO) karena deadline tugas terlewat!">
+                    <div class="sgd-ko-hud-alert">
+                        <span style="font-size:20px;">💀</span>
+                        <div>
+                            <div style="font-family:var(--font-pixel); font-size:7px; color:#fca5a5; letter-spacing:1px;">HP ZERO ALERT</div>
+                            <div style="font-family:var(--font-pixel); font-size:10px; color:#fff; font-weight:bold;"><?php echo count( $manager_ko_alerts ); ?> ANGGOTA KO!</div>
+                        </div>
+                    </div>
+                </a>
+            <?php endif; ?>
 
             <!-- ADMIN LIVE SOS HELP BEACON ALERT (If any employee needs help) -->
             <?php if ( $is_admin && $sos_count > 0 ): ?>
@@ -348,6 +382,49 @@ $mobile_admin_alert_count = $is_admin ? ( $sos_count + $pending_orders_count + c
             else echo '⚔️ ';
             echo esc_html( $flash['msg'] ); 
             ?>
+        </div>
+    <?php endif; ?>
+
+    <!-- SELF KO (0 HP) WARNING BANNER -->
+    <?php if ( $is_logged_in && ! empty( $user_hp_data['is_ko'] ) ): ?>
+        <div class="sgd-ko-self-banner">
+            <span class="sgd-ko-self-icon">💀</span>
+            <div>
+                <strong>HP ANDA 0 / <?php echo (int) $user_hp_data['max_hp']; ?> (KO)!</strong>
+                <span>Boss Proyek menyerang Anda karena deadline tugas terlewat. <strong>Manager Anda telah menerima notifikasi</strong> — segera selesaikan tugas yang terlambat atau minta Manager memulihkan HP Anda.</span>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <!-- MANAGER / DIRECTOR PERSISTENT KO (0 HP) ALERT BANNER -->
+    <?php if ( ! empty( $manager_ko_alerts ) ): ?>
+        <div class="sgd-mgr-ko-banner-stack" id="sgd-manager-ko-alerts">
+            <?php foreach ( $manager_ko_alerts as $ka ): ?>
+                <div class="sgd-mgr-ko-banner">
+                    <div class="sgd-mgr-ko-left">
+                        <span class="sgd-pixel-portrait-wrap">
+                            <?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $ka->target_avatar ?? '⚔️', 36 ) : '💀'; ?>
+                        </span>
+                        <div>
+                            <div class="sgd-mgr-ko-title">🚨 NOTIFIKASI MANAGER: <?php echo esc_html( $ka->title ); ?></div>
+                            <div class="sgd-mgr-ko-msg"><?php echo esc_html( $ka->message ); ?></div>
+                        </div>
+                    </div>
+                    <div class="sgd-mgr-ko-actions">
+                        <form method="post" style="display:inline;">
+                            <input type="hidden" name="sgd_action" value="sgd_revive_user_hp">
+                            <input type="hidden" name="target_user_id" value="<?php echo (int) $ka->user_id; ?>">
+                            <input type="hidden" name="alert_id" value="<?php echo (int) $ka->id; ?>">
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">💊 Pulihkan HP (100%)</button>
+                        </form>
+                        <form method="post" style="display:inline;">
+                            <input type="hidden" name="sgd_action" value="sgd_dismiss_manager_alert">
+                            <input type="hidden" name="alert_id" value="<?php echo (int) $ka->id; ?>">
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue" title="Tandai sudah dibaca">✓ Tutup</button>
+                        </form>
+                    </div>
+                </div>
+            <?php endforeach; ?>
         </div>
     <?php endif; ?>
 

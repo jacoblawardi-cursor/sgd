@@ -497,10 +497,22 @@ $city_refs = [
                     </div>
 
                     <div class="sgd-pm-team-chips">
-                        <?php foreach ( $sp_team_members as $tm ): ?>
-                            <span class="sgd-pm-team-chip <?php echo ! empty( $tm['is_manager'] ) ? 'is-mgr' : ''; ?>">
+                        <?php foreach ( $sp_team_members as $tm ):
+                            $tm_hp = $tm['hp_data'] ?? [ 'hp' => 100, 'max_hp' => 100, 'status' => 'healthy', 'is_ko' => false ];
+                        ?>
+                            <span class="sgd-pm-team-chip <?php echo ! empty( $tm['is_manager'] ) ? 'is-mgr' : ''; ?> <?php echo ! empty( $tm_hp['is_ko'] ) ? 'is-ko' : ''; ?>">
                                 <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $tm['avatar'], 20 ) : $tm['avatar']; ?></span>
                                 <span><?php echo esc_html( $tm['display_name'] ); ?></span>
+                                <small class="sgd-pm-chip-hp is-<?php echo esc_attr( $tm_hp['status'] ); ?>" title="HP: <?php echo (int) $tm_hp['hp']; ?> / <?php echo (int) $tm_hp['max_hp']; ?>">
+                                    <?php echo ! empty( $tm_hp['is_ko'] ) ? '💀0' : '❤️' . (int) $tm_hp['hp']; ?>
+                                </small>
+                                <?php if ( $sp_can_manage && (int) $tm_hp['hp'] < (int) $tm_hp['max_hp'] ): ?>
+                                    <form method="post" style="display:inline;">
+                                        <input type="hidden" name="sgd_action" value="sgd_revive_user_hp">
+                                        <input type="hidden" name="target_user_id" value="<?php echo (int) $tm['id']; ?>">
+                                        <button type="submit" class="sgd-pm-chip-heal" title="Pulihkan HP <?php echo esc_attr( $tm['display_name'] ); ?> ke 100%">💊</button>
+                                    </form>
+                                <?php endif; ?>
                                 <?php if ( ! empty( $tm['is_manager'] ) ): ?>
                                     <small class="sgd-pm-chip-role">MGR</small>
                                 <?php elseif ( $sp_can_manage ): ?>
@@ -725,11 +737,18 @@ $city_refs = [
                                 </div>
                             </div>
 
-                            <div class="sgd-pm-form-row-3">
+                            <div class="sgd-pm-form-row-2">
                                 <div class="sgd-form-group" style="margin-bottom:10px;">
                                     <label class="sgd-form-label">📅 Tanggal Dikerjakan</label>
                                     <input type="date" name="scheduled_date" class="sgd-form-input" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>">
                                 </div>
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">⏰ Deadline (Lewat = Boss Menyerang &amp; Kurangi HP User!)</label>
+                                    <input type="datetime-local" name="deadline" class="sgd-form-input" value="<?php echo esc_attr( date( 'Y-m-d\T17:00', strtotime( '+2 days', current_time( 'timestamp' ) ) ) ); ?>">
+                                </div>
+                            </div>
+
+                            <div class="sgd-pm-form-row-2">
                                 <div class="sgd-form-group" style="margin-bottom:10px;">
                                     <label class="sgd-form-label">⭐ Hadiah XP</label>
                                     <input type="number" name="reward_xp" class="sgd-form-input" value="300" min="50" step="50">
@@ -801,6 +820,21 @@ $city_refs = [
 
                                         <?php if ( $is_assigned && ! $is_hit ): ?>
                                             <span class="sgd-pill sgd-pill-forest">👤 Tugas Anda</span>
+                                        <?php endif; ?>
+
+                                        <?php
+                                            $dl_raw = (string) ( $tk->deadline ?? '' );
+                                            $has_dl = ( $dl_raw !== '' && $dl_raw !== '0000-00-00 00:00:00' );
+                                            $is_overdue_tk = $has_dl && ! $is_hit && ( strtotime( $dl_raw ) < current_time( 'timestamp' ) );
+                                        ?>
+                                        <?php if ( $is_overdue_tk ): ?>
+                                            <span class="sgd-pm-deadline-chip is-overdue" title="Deadline terlewat! Boss Proyek menyerang &amp; mengurangi HP anggota.">
+                                                👹 TERLAMBAT (<?php echo esc_html( date_i18n( 'd M H:i', strtotime( $dl_raw ) ) ); ?>)
+                                            </span>
+                                        <?php elseif ( $has_dl ): ?>
+                                            <span class="sgd-pm-deadline-chip" title="Batas waktu penyelesaian tugas">
+                                                ⏰ <?php echo esc_html( date_i18n( 'd M H:i', strtotime( $dl_raw ) ) ); ?>
+                                            </span>
                                         <?php endif; ?>
                                     </div>
 
@@ -915,6 +949,16 @@ $city_refs = [
                                             <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
                                             <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-blue" title="Lihat animasi 16-bit tim mengepung &amp; menebas Boss">
                                                 🎬 Preview Slash
+                                            </button>
+                                        </form>
+
+                                        <!-- Preview Boss Counter-Attack (Deadline Penalty) Demo button -->
+                                        <form method="post" style="display:inline;">
+                                            <input type="hidden" name="sgd_action" value="sgd_preview_boss_attack">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $tk->id; ?>">
+                                            <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red" title="Lihat animasi 16-bit Boss Proyek menyerang avatar Anda (penalti deadline)">
+                                                👹 Boss Attack
                                             </button>
                                         </form>
 

@@ -23,6 +23,11 @@ if ( file_exists( SGD_PLUGIN_DIR . '/includes/project-manager.php' ) ) {
     require_once SGD_PLUGIN_DIR . '/includes/project-manager.php';
 }
 
+// Load User HP, Deadline Penalty, Manager KO Alert & Boss Counter-Attack Engine
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/user-hp.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/user-hp.php';
+}
+
 // 1. Database & Role Setup
 function sgd_install_database() {
     global $wpdb;
@@ -1475,6 +1480,14 @@ add_action( 'init', function() {
 
     // Handle Form Submissions
     sgd_handle_form_actions();
+
+    // Ensure User HP & Manager Alert tables exist and check overdue deadlines
+    if ( function_exists( 'sgd_install_user_hp_tables' ) ) {
+        sgd_install_user_hp_tables();
+    }
+    if ( function_exists( 'sgd_process_overdue_task_penalties' ) && is_user_logged_in() ) {
+        sgd_process_overdue_task_penalties( false );
+    }
 
     // Ensure WP-Cron daily recurring reset is scheduled
     if ( ! wp_next_scheduled( 'sgd_daily_quest_reset_cron' ) ) {
@@ -7287,6 +7300,69 @@ function sgd_handle_form_actions() {
                 if ( $project ) $pm_args['project_id'] = (int) $project->id;
                 wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
             }
+            exit;
+        }
+
+        // 37. Manager / Director Revive User HP back to 100% (clears KO alert)
+        if ( $action === 'sgd_revive_user_hp' ) {
+            $target_uid = (int) ( $_POST['target_user_id'] ?? 0 );
+            $alert_id   = (int) ( $_POST['alert_id'] ?? 0 );
+            $tier_actor = function_exists( 'sgd_get_user_role_tier' ) ? sgd_get_user_role_tier( $current_user_id ) : 'teknisi';
+            if ( ! in_array( $tier_actor, [ 'direktur', 'manager' ], true ) && ! current_user_can( 'administrator' ) ) {
+                sgd_set_flash( 'error', '⛔ Hanya Manager atau Direktur yang dapat memulihkan HP anggota.' );
+            } elseif ( $target_uid > 0 && function_exists( 'sgd_heal_user_hp' ) ) {
+                sgd_heal_user_hp( $target_uid, null );
+                $table_alerts = $wpdb->prefix . 'sgd_manager_alerts';
+                if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_alerts'" ) === $table_alerts ) {
+                    if ( $alert_id > 0 ) {
+                        $wpdb->update( $table_alerts, [ 'is_read' => 1 ], [ 'id' => $alert_id ] );
+                    }
+                    $wpdb->update( $table_alerts, [ 'is_read' => 1 ], [ 'user_id' => $target_uid ] );
+                }
+                $tu = get_user_by( 'id', $target_uid );
+                sgd_set_flash( 'celebration', '💊 HP ' . ( $tu ? $tu->display_name : 'Anggota' ) . ' telah dipulihkan penuh (100/100 HP)!' );
+            }
+            $back = wp_get_referer() ?: sgd_get_portal_url( 'project-manager' );
+            wp_safe_redirect( $back );
+            exit;
+        }
+
+        // 38. Dismiss Manager KO Alert
+        if ( $action === 'sgd_dismiss_manager_alert' ) {
+            $alert_id = (int) ( $_POST['alert_id'] ?? 0 );
+            $tier_actor = function_exists( 'sgd_get_user_role_tier' ) ? sgd_get_user_role_tier( $current_user_id ) : 'teknisi';
+            if ( $alert_id > 0 && ( in_array( $tier_actor, [ 'direktur', 'manager' ], true ) || current_user_can( 'administrator' ) ) ) {
+                $table_alerts = $wpdb->prefix . 'sgd_manager_alerts';
+                if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_alerts'" ) === $table_alerts ) {
+                    $wpdb->update( $table_alerts, [ 'is_read' => 1 ], [ 'id' => $alert_id ] );
+                }
+            }
+            $back = wp_get_referer() ?: sgd_get_portal_url( 'project-manager' );
+            wp_safe_redirect( $back );
+            exit;
+        }
+
+        // 39. Preview 16-Bit Project Boss Attacking User Avatar Animation (Non-destructive demo)
+        if ( $action === 'sgd_preview_boss_attack' ) {
+            $task_id    = (int) ( $_POST['task_id'] ?? 0 );
+            $project_id = (int) ( $_POST['project_id'] ?? 0 );
+            $task       = $task_id > 0 ? sgd_get_quest_task( $task_id ) : null;
+            $project    = $project_id > 0 && function_exists( 'sgd_get_project' ) ? sgd_get_project( $project_id ) : null;
+            if ( ! $project && $task && ! empty( $task->team_id ) && function_exists( 'sgd_get_project_by_team_id' ) ) {
+                $project = sgd_get_project_by_team_id( (int) $task->team_id, false );
+            }
+            if ( function_exists( 'sgd_queue_boss_attack_animation' ) && $current_user_id ) {
+                $hp_now = function_exists( 'sgd_get_user_hp_data' ) ? sgd_get_user_hp_data( $current_user_id ) : [ 'hp' => 100, 'max_hp' => 100 ];
+                $dmg    = function_exists( 'sgd_get_deadline_penalty_damage' ) ? sgd_get_deadline_penalty_damage( $task ? ( $task->quest_level ?? 'D' ) : 'D' ) : 25;
+                $sim_before = max( $dmg, (int) $hp_now['hp'] );
+                $sim_after  = max( 0, $sim_before - $dmg );
+                sgd_queue_boss_attack_animation( $current_user_id, $project, $task, $dmg, $sim_before, $sim_after, (int) $hp_now['max_hp'], true );
+            }
+            $pm_args = [ 'sgd_page' => 'project-manager' ];
+            if ( $project_id > 0 ) {
+                $pm_args['project_id'] = $project_id;
+            }
+            wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
             exit;
         }
 }

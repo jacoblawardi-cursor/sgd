@@ -8,7 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 $current_user_id = get_current_user_id();
 $pending_achievements = $current_user_id ? sgd_get_pending_achievement_alerts( $current_user_id ) : [];
 $boss_raid = ( $current_user_id && function_exists( 'sgd_pop_boss_raid_animation' ) ) ? sgd_pop_boss_raid_animation( $current_user_id ) : null;
-$slash_battle = ( ! $boss_raid && $current_user_id && function_exists( 'sgd_pop_slash_animation' ) ) ? sgd_pop_slash_animation( $current_user_id ) : null;
+$boss_attack = ( ! $boss_raid && $current_user_id && function_exists( 'sgd_pop_boss_attack_animation' ) ) ? sgd_pop_boss_attack_animation( $current_user_id ) : null;
+$slash_battle = ( ! $boss_raid && ! $boss_attack && $current_user_id && function_exists( 'sgd_pop_slash_animation' ) ) ? sgd_pop_slash_animation( $current_user_id ) : null;
 if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] ) && function_exists( 'sgd_get_user_rpg_class' ) ) {
     $preview_u = wp_get_current_user();
     $preview_xp = function_exists( 'sgd_get_user_xp_data' ) ? sgd_get_user_xp_data( $current_user_id ) : [ 'level' => 1 ];
@@ -128,7 +129,7 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
                     <div class="sgd-raid-boss-hud">
                         <div class="sgd-raid-boss-name">
                             👹 <?php echo esc_html( $boss_raid['boss_name'] ?? 'Boss Proyek' ); ?>
-                            <span class="sgd-raid-boss-proj">• <?php echo esc_html( mb_strimwidth( $boss_raid['project_name'] ?? '', 0, 26, '…' ) ); ?></span>
+                            <span class="sgd-raid-boss-proj">• <?php echo esc_html( wp_html_excerpt( $boss_raid['project_name'] ?? '', 26, '…' ) ); ?></span>
                         </div>
                         <div class="sgd-raid-hp-track">
                             <div class="sgd-raid-hp-ghost" id="sgd-raid-hp-ghost" style="width:<?php echo esc_attr( $br_pct_before ); ?>%;"></div>
@@ -232,6 +233,154 @@ if ( ! $slash_battle && $current_user_id && ! empty( $_GET['sgd_preview_slash'] 
                     </button>
                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-gold" id="sgd-boss-raid-close-btn">
                         ⚔️ Lanjutkan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>
+
+<?php if ( ! empty( $boss_attack ) && function_exists( 'sgd_render_project_boss_svg' ) && function_exists( 'sgd_render_pixel_hero_battle_svg' ) ):
+    $ba_hero       = $boss_attack['hero'] ?? [];
+    $ba_class      = $ba_hero['rpg_class'] ?? 'warrior';
+    $ba_max_hp     = max( 1, (int) ( $boss_attack['max_hp'] ?? 100 ) );
+    $ba_hp_before  = max( 0, (int) ( $boss_attack['hp_before'] ?? $ba_max_hp ) );
+    $ba_hp_after   = max( 0, (int) ( $boss_attack['hp_after'] ?? 0 ) );
+    $ba_pct_before = max( 0, min( 100, round( ( $ba_hp_before / $ba_max_hp ) * 100, 1 ) ) );
+    $ba_pct_after  = max( 0, min( 100, round( ( $ba_hp_after / $ba_max_hp ) * 100, 1 ) ) );
+    $ba_dmg        = max( 1, (int) ( $boss_attack['damage'] ?? 25 ) );
+    $ba_is_ko      = ! empty( $boss_attack['is_ko'] );
+    $ba_is_preview = ! empty( $boss_attack['is_preview'] );
+?>
+    <!-- 16-BIT PROJECT BOSS COUNTER-ATTACK (DEADLINE MISSED -> USER HP REDUCED!) -->
+    <div class="sgd-battle-slash-backdrop sgd-boss-attack-backdrop is-playing"
+         id="sgd-boss-attack-overlay"
+         role="dialog"
+         aria-modal="true"
+         aria-label="Project Boss Counter-Attack"
+         data-hp-before="<?php echo (int) $ba_hp_before; ?>"
+         data-hp-after="<?php echo (int) $ba_hp_after; ?>"
+         data-max-hp="<?php echo (int) $ba_max_hp; ?>"
+         data-pct-before="<?php echo esc_attr( $ba_pct_before ); ?>"
+         data-pct-after="<?php echo esc_attr( $ba_pct_after ); ?>"
+         data-is-ko="<?php echo $ba_is_ko ? '1' : '0'; ?>">
+        <div class="sgd-battle-slash-window sgd-boss-attack-window">
+            <!-- Top Crimson SNES Warning Bar -->
+            <div class="sgd-ct-dialog-bar sgd-battle-tech-header sgd-boss-atk-header">
+                <div class="sgd-battle-tech-kicker" style="color:#fca5a5;">
+                    👹 <?php echo $ba_is_preview ? 'PREVIEW SERANGAN BOSS • SIMULASI PENALTI DEADLINE' : 'DEADLINE TERLEWAT! BOSS PROYEK MENYERANG BALIK!'; ?>
+                </div>
+                <div class="sgd-battle-tech-title" style="color:#fecaca; text-shadow:0 0 14px rgba(239,68,68,0.85);">
+                    <?php echo esc_html( $boss_attack['boss_name'] ?? 'Boss Proyek' ); ?> melancarkan <span>« <?php echo esc_html( $boss_attack['boss_tech'] ?? 'PENALTY STRIKE' ); ?> »</span> pada <?php echo esc_html( $ba_hero['name'] ?? 'Teknisi' ); ?>!
+                </div>
+            </div>
+
+            <!-- 16-Bit Crimson Counter-Attack Arena -->
+            <div class="sgd-battle-arena-stage sgd-boss-attack-stage" id="sgd-boss-attack-stage">
+                <div class="sgd-battle-sky-stars"></div>
+                <div class="sgd-battle-grid-floor sgd-boss-atk-floor"></div>
+                <div class="sgd-boss-atk-flash"></div>
+
+                <!-- LEFT: TARGETED USER HERO AVATAR + LIVE DRAINING HP BAR -->
+                <div class="sgd-batk-hero-unit <?php echo $ba_is_ko ? 'will-ko' : ''; ?>">
+                    <div class="sgd-batk-hero-hud">
+                        <div class="sgd-batk-hero-name">
+                            <?php echo esc_html( $ba_hero['name'] ?? 'Hero' ); ?>
+                            <span class="sgd-batk-hero-lv">LV.<?php echo (int) ( $ba_hero['level'] ?? 1 ); ?></span>
+                        </div>
+                        <div class="sgd-batk-hp-track">
+                            <div class="sgd-batk-hp-ghost" id="sgd-batk-hp-ghost" style="width:<?php echo esc_attr( $ba_pct_before ); ?>%;"></div>
+                            <div class="sgd-batk-hp-fill" id="sgd-batk-hp-fill" style="width:<?php echo esc_attr( $ba_pct_before ); ?>%;"></div>
+                        </div>
+                        <div class="sgd-batk-hp-readout">
+                            <span>❤️ HP ANDA:</span>
+                            <strong id="sgd-batk-hp-counter"><?php echo (int) $ba_hp_before; ?></strong> / <?php echo (int) $ba_max_hp; ?>
+                        </div>
+                    </div>
+
+                    <div class="sgd-batk-hero-body">
+                        <div class="sgd-batk-hero-sprite">
+                            <?php echo sgd_render_pixel_hero_battle_svg( $ba_class, 108 ); ?>
+                        </div>
+                        <!-- Crimson Boss Claw / Energy Slash FX across User Avatar -->
+                        <div class="sgd-batk-claw-fx" aria-hidden="true">
+                            <svg viewBox="0 0 120 120" width="126" height="126" shape-rendering="crispEdges">
+                                <polygon points="102,12 114,22 26,108 14,98" fill="#ef4444" opacity="0.92"/>
+                                <polygon points="96,18 104,24 24,102 18,96" fill="#fef08a"/>
+                                <polygon points="82,6 92,14 14,88 6,80" fill="#dc2626" opacity="0.85"/>
+                                <polygon points="110,32 118,40 42,114 34,106" fill="#b91c1c" opacity="0.85"/>
+                            </svg>
+                        </div>
+                        <!-- Crimson Impact Sparks -->
+                        <div class="sgd-batk-sparks">
+                            <span class="sgd-bspark s1" style="background:#ef4444;"></span>
+                            <span class="sgd-bspark s2" style="background:#fef08a;"></span>
+                            <span class="sgd-bspark s3" style="background:#f97316;"></span>
+                            <span class="sgd-bspark s4" style="background:#ffffff;"></span>
+                            <span class="sgd-bspark s5" style="background:#dc2626;"></span>
+                            <span class="sgd-bspark s6" style="background:#fde047;"></span>
+                        </div>
+                        <!-- Floating Red Damage Number -->
+                        <div class="sgd-batk-dmg-popup">
+                            <span class="sgd-batk-dmg-tag">⏰ DEADLINE MISSED!</span>
+                            <span class="sgd-batk-dmg-num">-<?php echo (int) $ba_dmg; ?> HP!</span>
+                        </div>
+                    </div>
+                    <div class="sgd-battle-ground-shadow"></div>
+                </div>
+
+                <!-- RIGHT: ATTACKING 16-BIT PROJECT BOSS AVATAR -->
+                <div class="sgd-batk-boss-unit">
+                    <div class="sgd-batk-boss-aura"></div>
+                    <div class="sgd-batk-boss-afterimage">
+                        <?php echo sgd_render_project_boss_svg( $boss_attack['boss_style'] ?? 'iron_golem', 142 ); ?>
+                    </div>
+                    <div class="sgd-batk-boss-sprite">
+                        <?php echo sgd_render_project_boss_svg( $boss_attack['boss_style'] ?? 'iron_golem', 142 ); ?>
+                    </div>
+                    <div class="sgd-batk-boss-label">
+                        👹 <?php echo esc_html( $boss_attack['boss_name'] ?? 'Boss Proyek' ); ?>
+                        <small><?php echo esc_html( wp_html_excerpt( $boss_attack['project_name'] ?? '', 28, '…' ) ); ?></small>
+                    </div>
+                </div>
+
+                <!-- Post-Attack Result Banner -->
+                <div class="sgd-battle-victory-banner sgd-batk-result-banner">
+                    <?php if ( $ba_is_ko ): ?>
+                        <div class="sgd-battle-victory-stamp sgd-batk-stamp-ko">💀 KO! HP 0/<?php echo (int) $ba_max_hp; ?> — MANAGER ANDA TELAH DIBERITAHU! 💀</div>
+                    <?php else: ?>
+                        <div class="sgd-battle-victory-stamp sgd-batk-stamp-hit">👹 BOSS MENYERANG! HP ANDA -<?php echo (int) $ba_dmg; ?> HP (SISA <?php echo (int) $ba_hp_after; ?> HP)</div>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- Bottom Summary HUD -->
+            <div class="sgd-ct-dialog-bar sgd-battle-bottom-hud sgd-raid-bottom-hud">
+                <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                    <span class="sgd-pixel-portrait-wrap">
+                        <?php echo sgd_render_pixel_portrait( $ba_hero['avatar'] ?? '⚔️', 38 ); ?>
+                    </span>
+                    <div style="min-width:0;">
+                        <div style="font-size:12px; font-weight:800; color:#fecaca;">
+                            Tugas: <?php echo esc_html( wp_html_excerpt( $boss_attack['task_title'] ?? 'Tugas', 42, '…' ) ); ?>
+                        </div>
+                        <div style="font-size:11px; color:#cbd5e1;">
+                            <?php echo $ba_is_preview ? 'Mode Preview — HP asli Anda tidak dikurangi.' : 'Selesaikan tugas tepat waktu agar Boss tidak menyerang HP Anda!'; ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sgd-battle-rewards-strip">
+                    <span class="sgd-battle-reward-chip" style="background:rgba(220,38,38,0.28); border-color:#ef4444; color:#fecaca;">💥 -<?php echo (int) $ba_dmg; ?> User HP</span>
+                    <span class="sgd-battle-reward-chip" style="background:rgba(15,23,42,0.7); border-color:#f87171; color:#ffffff;"><?php echo $ba_is_ko ? '💀 0 HP (KO)' : '❤️ Sisa: ' . (int) $ba_hp_after . '/' . (int) $ba_max_hp . ' HP'; ?></span>
+                </div>
+
+                <div class="sgd-battle-controls">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-boss-attack-replay-btn">
+                        🔁 Replay
+                    </button>
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-red" id="sgd-boss-attack-close-btn">
+                        🛡️ Mengerti
                     </button>
                 </div>
             </div>

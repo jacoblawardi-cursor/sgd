@@ -752,6 +752,7 @@ function sgd_hydrate_project( $project, $include_tasks = false ) {
             'job_class'    => function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $tmid ) : 'Teknisi',
             'role_tier'    => function_exists( 'sgd_get_user_role_tier' ) ? sgd_get_user_role_tier( $tmid ) : 'teknisi',
             'is_manager'   => ( $mgr_id > 0 && $tmid === $mgr_id ),
+            'hp_data'      => function_exists( 'sgd_get_user_hp_data' ) ? sgd_get_user_hp_data( $tmid ) : [ 'hp' => 100, 'max_hp' => 100, 'percent' => 100, 'status' => 'healthy', 'is_ko' => false ],
         ];
     }
 

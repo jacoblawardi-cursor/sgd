@@ -4457,4 +4457,109 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     })();
+
+    // =====================================================================
+    // 16-BIT PROJECT BOSS COUNTER-ATTACK (DEADLINE MISSED -> USER HP DRAIN)
+    // =====================================================================
+    (function initProjectBossAttackOverlay() {
+        const atkOverlay = document.getElementById('sgd-boss-attack-overlay');
+        if (!atkOverlay) return;
+
+        const hpFill = document.getElementById('sgd-batk-hp-fill');
+        const hpGhost = document.getElementById('sgd-batk-hp-ghost');
+        const hpCounter = document.getElementById('sgd-batk-hp-counter');
+
+        const hpBefore = parseInt(atkOverlay.getAttribute('data-hp-before') || '100', 10);
+        const hpAfter = parseInt(atkOverlay.getAttribute('data-hp-after') || '75', 10);
+        const pctBefore = parseFloat(atkOverlay.getAttribute('data-pct-before') || '100');
+        const pctAfter = parseFloat(atkOverlay.getAttribute('data-pct-after') || '75');
+
+        let timers = [];
+        function clearTimers() {
+            timers.forEach(function(t) { clearTimeout(t); });
+            timers = [];
+        }
+
+        function animateHp(fromVal, toVal, durationMs) {
+            if (!hpCounter) return;
+            const start = performance.now();
+            function tick(now) {
+                const p = Math.min(1, (now - start) / durationMs);
+                const cur = Math.round(fromVal + (toVal - fromVal) * p);
+                hpCounter.textContent = String(cur);
+                if (p < 1) requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        }
+
+        function playSequence() {
+            clearTimers();
+            if (hpFill) {
+                hpFill.style.transition = 'none';
+                hpFill.style.width = pctBefore + '%';
+            }
+            if (hpGhost) {
+                hpGhost.style.transition = 'none';
+                hpGhost.style.width = pctBefore + '%';
+            }
+            if (hpCounter) {
+                hpCounter.textContent = String(hpBefore);
+            }
+
+            timers.push(setTimeout(function() {
+                try { AudioEngine.playSlashBattle(); } catch (e) {}
+            }, 160));
+
+            // Impact moment (~780ms): Boss strikes Hero -> User HP drops!
+            timers.push(setTimeout(function() {
+                if (hpFill) {
+                    hpFill.style.transition = 'width 0.55s steps(10, end)';
+                    hpFill.style.width = pctAfter + '%';
+                }
+                animateHp(hpBefore, hpAfter, 550);
+            }, 780));
+
+            // Delayed trailing white/yellow damage ghost drain
+            timers.push(setTimeout(function() {
+                if (hpGhost) {
+                    hpGhost.style.transition = 'width 0.9s ease-out';
+                    hpGhost.style.width = pctAfter + '%';
+                }
+            }, 1180));
+        }
+
+        playSequence();
+
+        function closeAttackOverlay() {
+            clearTimers();
+            try { AudioEngine.playClick(); } catch (e) {}
+            atkOverlay.style.transition = 'opacity 0.22s ease';
+            atkOverlay.style.opacity = '0';
+            setTimeout(function() { atkOverlay.remove(); }, 230);
+        }
+
+        const btnClose = document.getElementById('sgd-boss-attack-close-btn');
+        if (btnClose) btnClose.addEventListener('click', closeAttackOverlay);
+
+        const btnReplay = document.getElementById('sgd-boss-attack-replay-btn');
+        if (btnReplay) {
+            btnReplay.addEventListener('click', function() {
+                atkOverlay.classList.remove('is-playing');
+                void atkOverlay.offsetWidth;
+                atkOverlay.classList.add('is-playing');
+                playSequence();
+            });
+        }
+
+        atkOverlay.addEventListener('click', function(e) {
+            if (e.target === atkOverlay) closeAttackOverlay();
+        });
+
+        document.addEventListener('keydown', function onAtkEsc(e) {
+            if (e.key === 'Escape' && document.getElementById('sgd-boss-attack-overlay')) {
+                closeAttackOverlay();
+                document.removeEventListener('keydown', onAtkEsc);
+            }
+        });
+    })();
 });
