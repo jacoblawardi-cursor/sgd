@@ -1059,7 +1059,7 @@ if ( $lens === 'technician' ) {
     </section>
 
     <!-- QUICK CREATE & SCHEDULE TASK MODAL (Directly from Hari Ini) -->
-    <div class="sgd-modal-backdrop" id="sgd-modal-quick-create-task" onclick="if(event.target===this) this.classList.remove('open');">
+    <div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-modal-quick-create-task" onclick="if(event.target===this) this.classList.remove('open');">
         <div class="sgd-modal-box" style="max-width:560px;">
             <div class="sgd-modal-header">
                 <h3 class="sgd-modal-title">➕ Buat & Jadwalkan Tugas Baru</h3>

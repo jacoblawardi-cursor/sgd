@@ -17376,3 +17376,363 @@ body.sgd-theme-sgd .sgd-preset-pill:hover {
   .sgd-batk-hero-hud { width: 152px; }
   .sgd-batk-boss-unit { right: 20%; }
 }
+
+/* ==========================================================================
+   FORCE SGD CORPORATE IDENTITY THEME ON ALL "TAMBAH TUGAS / BUAT TUGAS" UIs
+   (Keeps Task Creation forms clean Warm Ivory / Charcoal / Forest Green
+    even while Genshin or Hearthstone theme is active globally)
+   ========================================================================== */
+body.sgd-body-theme .sgd-add-task-sgd-theme,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme {
+  --wow-gold-light: #C89B3C;
+  --wow-gold: #1F4E3D;
+  --wow-gold-dark: #163A2D;
+  --wow-gold-border: #DCD3C1;
+  --wow-bg-dark: #F6F2E9;
+  --wow-bg-card: #FFFDF8;
+  --font-pixel: var(--sgd-font-sans);
+  --font-title: var(--sgd-font-sans);
+  --font-body: var(--sgd-font-sans);
+  font-family: var(--sgd-font-sans) !important;
+  color: var(--sgd-charcoal) !important;
+}
+
+/* Project Manager inline Tambah Tugas panel */
+body.sgd-body-theme .sgd-pm-add-task-panel.sgd-add-task-sgd-theme,
+html[data-sgd-theme] body .sgd-pm-add-task-panel.sgd-add-task-sgd-theme {
+  background: var(--sgd-ivory) !important;
+  border: 1.5px solid var(--sgd-forest) !important;
+  border-radius: 12px !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 6px 20px rgba(31, 36, 33, 0.08) !important;
+}
+
+/* Kanban "+ Tambah tugas" toggle & inline form */
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-add-tugas-toggle,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-btn-add-tugas-toggle {
+  background: var(--sgd-surface) !important;
+  border: 1.5px dashed var(--sgd-border-strong) !important;
+  color: var(--sgd-forest) !important;
+  font-family: var(--sgd-font-sans) !important;
+  font-weight: 700 !important;
+  text-shadow: none !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-add-tugas-toggle:hover,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-btn-add-tugas-toggle:hover {
+  background: var(--sgd-forest-tint) !important;
+  border-color: var(--sgd-forest) !important;
+  color: var(--sgd-forest-hover) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-inline-task-form,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-inline-task-form {
+  background: var(--sgd-ivory) !important;
+  border: 1.5px solid var(--sgd-forest) !important;
+  border-radius: 10px !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 8px 22px rgba(31, 36, 33, 0.14) !important;
+}
+
+/* Home Quick Create Modal */
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-modal-box,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-modal-box {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  border-radius: 14px !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: 0 24px 60px rgba(31, 36, 33, 0.28) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-modal-header,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-modal-header {
+  background: var(--sgd-charcoal) !important;
+  border-bottom: 3px solid var(--sgd-forest) !important;
+  color: var(--sgd-ivory) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-modal-title,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-modal-title {
+  font-family: var(--sgd-font-sans) !important;
+  font-weight: 700 !important;
+  color: var(--sgd-ivory) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-modal-close,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-modal-close {
+  color: #D2CCC0 !important;
+}
+
+/* Daily Tasks & Admin task creator containers */
+body.sgd-body-theme .sgd-add-task-details-box,
+html[data-sgd-theme] body .sgd-add-task-details-box {
+  background: var(--sgd-ivory) !important;
+  border: 1.5px solid var(--sgd-forest) !important;
+  border-radius: 10px !important;
+  padding: 14px 16px !important;
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-details-box > summary,
+html[data-sgd-theme] body .sgd-add-task-details-box > summary {
+  font-family: var(--sgd-font-sans) !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  color: var(--sgd-forest) !important;
+  letter-spacing: 0.2px !important;
+  text-shadow: none !important;
+}
+
+body.sgd-body-theme .sgd-add-task-admin-box,
+html[data-sgd-theme] body .sgd-add-task-admin-box {
+  background: var(--sgd-ivory) !important;
+  border: 1.5px solid var(--sgd-forest) !important;
+  border-radius: 12px !important;
+  padding: 20px !important;
+  margin-bottom: 30px !important;
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-admin-box h3,
+html[data-sgd-theme] body .sgd-add-task-admin-box h3 {
+  font-family: var(--sgd-font-sans) !important;
+  font-weight: 800 !important;
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+/* Labels, Inputs, Selects, Textareas inside all Tambah Tugas forms */
+body.sgd-body-theme .sgd-add-task-sgd-theme label,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-label,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme label,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-form-label {
+  font-family: var(--sgd-font-sans) !important;
+  color: var(--sgd-charcoal) !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  text-shadow: none !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-input,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-select,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-textarea,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-form-input,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-form-select,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-form-textarea {
+  background: #FFFFFF !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  color: var(--sgd-charcoal) !important;
+  border-radius: 8px !important;
+  font-family: var(--sgd-font-sans) !important;
+  box-shadow: none !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-input::placeholder,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-textarea::placeholder {
+  color: #7a837d !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-input:focus,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-select:focus,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-form-textarea:focus {
+  border-color: var(--sgd-forest) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(31, 78, 61, 0.14) !important;
+}
+
+/* Member picker chips, preset pills & secret task toggle inside Tambah Tugas */
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-kanban-member-chip,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-pm-member-chip-opt,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-kanban-member-chip,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-pm-member-chip-opt {
+  background: #FFFFFF !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-kanban-member-chip.is-checked,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-pm-member-chip-opt.is-checked,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-kanban-member-chip.is-checked,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-pm-member-chip-opt.is-checked {
+  background: var(--sgd-forest-tint) !important;
+  border-color: var(--sgd-forest) !important;
+  color: var(--sgd-forest-hover) !important;
+  box-shadow: 0 0 0 1px rgba(31, 78, 61, 0.25) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-preset-pill,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-preset-pill {
+  background: var(--sgd-surface-alt) !important;
+  border: 1px solid var(--sgd-border-strong) !important;
+  color: var(--sgd-charcoal) !important;
+  font-family: var(--sgd-font-sans) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-preset-pill:hover,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-preset-pill:hover {
+  background: var(--sgd-forest-tint) !important;
+  border-color: var(--sgd-forest) !important;
+  color: var(--sgd-forest) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-secret-toggle-banner,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-secret-toggle-banner {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  color: var(--sgd-charcoal) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-secret-banner-text strong,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-secret-banner-text small {
+  color: var(--sgd-charcoal) !important;
+  text-shadow: none !important;
+}
+
+/* Buttons inside Tambah Tugas (SGD Forest Green primary, crisp Charcoal/Ivory secondary) */
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn,
+body.sgd-body-theme #sgd-pm-toggle-add-task,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-btn,
+html[data-sgd-theme] body #sgd-pm-toggle-add-task {
+  font-family: var(--sgd-font-sans) !important;
+  font-weight: 700 !important;
+  border-radius: 8px !important;
+  text-shadow: none !important;
+  letter-spacing: 0.1px !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-green,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-gold,
+body.sgd-body-theme #sgd-pm-toggle-add-task,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-btn-green,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-btn-gold,
+html[data-sgd-theme] body #sgd-pm-toggle-add-task {
+  background: var(--sgd-forest) !important;
+  border: 1.5px solid var(--sgd-forest-hover) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 6px rgba(31, 78, 61, 0.22) !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-green:hover,
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-gold:hover,
+body.sgd-body-theme #sgd-pm-toggle-add-task:hover {
+  background: var(--sgd-forest-hover) !important;
+  color: #FFFFFF !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-blue,
+html[data-sgd-theme] body .sgd-add-task-sgd-theme .sgd-btn-blue {
+  background: var(--sgd-surface) !important;
+  border: 1.5px solid var(--sgd-border-strong) !important;
+  color: var(--sgd-charcoal) !important;
+  box-shadow: none !important;
+}
+
+body.sgd-body-theme .sgd-add-task-sgd-theme .sgd-btn-blue:hover {
+  background: var(--sgd-surface-alt) !important;
+  border-color: var(--sgd-charcoal) !important;
+}
+
+/* Batch Import Excel UI inside Tambah Tugas (SGD Identity) */
+.sgd-add-task-mode-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--sgd-border);
+  flex-wrap: wrap;
+}
+
+.sgd-add-task-mode-tab {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1.5px solid var(--sgd-border-strong);
+  background: var(--sgd-surface);
+  color: var(--sgd-charcoal);
+  font-family: var(--sgd-font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sgd-add-task-mode-tab:hover {
+  background: var(--sgd-forest-tint);
+  border-color: var(--sgd-forest);
+  color: var(--sgd-forest);
+}
+
+.sgd-add-task-mode-tab.is-active {
+  background: var(--sgd-forest);
+  border-color: var(--sgd-forest-hover);
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(31, 78, 61, 0.25);
+}
+
+.sgd-excel-template-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--sgd-forest-tint);
+  border: 1.5px solid var(--sgd-forest-border);
+  color: var(--sgd-charcoal);
+}
+
+.sgd-excel-template-bar strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--sgd-forest-hover);
+  margin-bottom: 2px;
+}
+
+.sgd-excel-template-bar small {
+  display: block;
+  font-size: 11px;
+  color: var(--sgd-text-muted);
+  line-height: 1.4;
+}
+
+.sgd-excel-template-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.sgd-excel-file-input {
+  padding: 7px 10px !important;
+  cursor: pointer;
+}
+
+.sgd-excel-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-excel-format-mini {
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--sgd-surface);
+  border: 1px dashed var(--sgd-border-strong);
+  color: var(--sgd-charcoal);
+  margin-bottom: 8px;
+}
+
+.sgd-excel-format-mini code {
+  background: var(--sgd-surface-alt);
+  color: var(--sgd-forest-hover);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+}

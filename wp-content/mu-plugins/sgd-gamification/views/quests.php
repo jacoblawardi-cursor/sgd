@@ -351,6 +351,13 @@ $kanban_columns = [
                 </div>
 
                 <?php if ( $can_manage_team ): ?>
+                    <button type="button"
+                            class="sgd-btn sgd-btn-sm sgd-btn-green"
+                            onclick="(function(){var m=document.getElementById('sgd-modal-batch-import-quests'); if(m) m.classList.add('open');})();"
+                            style="background:#1F4E3D !important; border-color:#163A2D !important; color:#fff !important; font-family:var(--sgd-font-sans) !important;"
+                            title="Batch import beberapa quest sekaligus dari file Excel (.xlsx / .csv)">
+                        📊 Import Excel
+                    </button>
                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" onclick="document.getElementById('sgd-kanban-members-modal').classList.add('open');" title="Tambah atau hapus anggota tim untuk proyek ini">
                         👥 Kelola Anggota
                     </button>
@@ -519,6 +526,17 @@ $kanban_columns = [
                 <button type="button" id="sgd-btn-reset-filters" class="sgd-btn-reset-filters" title="Reset semua filter">
                     🔄 Reset
                 </button>
+
+                <?php if ( $can_manage_team ): ?>
+                    <button type="button"
+                            class="sgd-btn sgd-btn-sm sgd-btn-green"
+                            id="sgd-kanban-open-excel-import"
+                            onclick="var m=document.getElementById('sgd-modal-batch-import-quests'); if(m) m.classList.add('open');"
+                            style="background:#1F4E3D !important; border-color:#163A2D !important; color:#fff !important; font-family:var(--sgd-font-sans) !important;"
+                            title="Batch import beberapa quest sekaligus dari file Excel (.xlsx / .csv)">
+                        📊 Import Excel
+                    </button>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -544,13 +562,22 @@ $kanban_columns = [
 
                     <!-- Add New Tugas Trigger Button (Assigned Manager of this Project/Team & Direktur only) -->
                     <?php if ( $can_manage_team ): ?>
-                    <div class="sgd-add-tugas-wrapper">
+                    <div class="sgd-add-tugas-wrapper sgd-add-task-sgd-theme">
                         <button type="button" class="sgd-btn-add-tugas-toggle" data-column="<?php echo esc_attr( $col_key ); ?>" title="Tambah tugas baru ke kolom <?php echo esc_attr( $col_key ); ?>">
                             <span class="sgd-add-plus">+</span> Tambah tugas
                         </button>
 
                         <!-- Inline Form to ask name and submit "Buat tugas" -->
                         <div class="sgd-inline-task-form" id="inline-form-<?php echo sanitize_title( $col_key ); ?>" style="display:none;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; padding-bottom:7px; border-bottom:1px solid var(--sgd-border, #DCD3C1);">
+                                <span style="font-size:11px; font-weight:800; color:var(--sgd-charcoal, #1F2421);">✏️ Tambah 1 Tugas</span>
+                                <button type="button"
+                                        class="sgd-btn sgd-btn-sm sgd-btn-green"
+                                        style="font-size:10.5px; padding:4px 8px;"
+                                        onclick="(function(col){var m=document.getElementById('sgd-modal-batch-import-quests'); if(!m) return; var inp=m.querySelector('input[name=default_column]'); if(inp) inp.value=col; m.classList.add('open');})('<?php echo esc_js( $col_key ); ?>');">
+                                    📊 Import Excel (.xlsx)
+                                </button>
+                            </div>
                             <form method="post" class="sgd-form-create-task" data-column="<?php echo esc_attr( $col_key ); ?>">
                                 <input type="hidden" name="sgd_action" value="sgd_create_quest_task">
                                 <input type="hidden" name="team_id" value="<?php echo (int) ( $current_team ? $current_team->id : $team_id ); ?>">
@@ -1892,6 +1919,74 @@ $kanban_columns = [
     </div>
 </div>
 
+
+<?php if ( ! empty( $can_manage_team ) && ! empty( $current_team ) ):
+    $q_tpl_xlsx = add_query_arg( [ 'sgd_download_quest_template' => 'xlsx' ], home_url( '/' ) );
+    $q_tpl_csv  = add_query_arg( [ 'sgd_download_quest_template' => 'csv' ], home_url( '/' ) );
+?>
+<!-- BATCH IMPORT QUESTS FROM EXCEL MODAL (SGD THEME) -->
+<div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-modal-batch-import-quests" onclick="if(event.target===this) this.classList.remove('open');">
+    <div class="sgd-modal-box" style="max-width:640px;">
+        <div class="sgd-modal-header">
+            <h3 class="sgd-modal-title">📊 Batch Import Quests dari Excel — <?php echo esc_html( $current_team->name ); ?></h3>
+            <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-modal-batch-import-quests').classList.remove('open');">&times;</button>
+        </div>
+        <form method="post" enctype="multipart/form-data">
+            <input type="hidden" name="sgd_action" value="sgd_batch_import_quests">
+            <input type="hidden" name="team_id" value="<?php echo (int) $current_team->id; ?>">
+            <input type="hidden" name="default_column" value="To do list">
+            <input type="hidden" name="redirect_to" value="quests">
+            <div class="sgd-modal-body">
+                <div class="sgd-excel-template-bar">
+                    <div>
+                        <strong>📥 Template Standar Early Quests</strong>
+                        <small>Unduh file Excel (.xlsx) berisi 8 contoh quest awal proyek + panduan kolom, edit seperlunya, lalu unggah kembali.</small>
+                    </div>
+                    <div class="sgd-excel-template-links">
+                        <a href="<?php echo esc_url( $q_tpl_xlsx ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">📥 Excel (.xlsx)</a>
+                        <a href="<?php echo esc_url( $q_tpl_csv ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">📄 CSV</a>
+                    </div>
+                </div>
+
+                <div class="sgd-form-group" style="margin-top:12px;">
+                    <label class="sgd-form-label">📂 Pilih File Excel (.xlsx) atau CSV (.csv) *</label>
+                    <input type="file" name="quest_excel_file" accept=".xlsx,.csv" class="sgd-form-input sgd-excel-file-input" required>
+                </div>
+
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label">📅 Tanggal Mulai Proyek / Base Date (untuk offset +0, +2, +5)</label>
+                    <input type="date" name="import_base_date" class="sgd-form-input" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>">
+                </div>
+
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label">👥 Default Anggota Tim (jika kolom <code>assigned_members</code> kosong)</label>
+                    <div class="sgd-kanban-member-picker">
+                        <?php foreach ( (array) $team_members_pool as $idx_bm => $tmb ):
+                            $is_bm_def = ( $idx_bm === 0 );
+                        ?>
+                            <label class="sgd-kanban-member-chip <?php echo $is_bm_def ? 'is-checked' : ''; ?>">
+                                <input type="checkbox" name="default_assigned_user_ids[]" value="<?php echo (int) $tmb['id']; ?>" <?php checked( $is_bm_def ); ?>>
+                                <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $tmb['avatar'] ?? '⚔️', 18 ) : ( $tmb['avatar'] ?? '⚔️' ); ?></span>
+                                <span><?php echo esc_html( $tmb['display_name'] ); ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <div class="sgd-excel-format-mini">
+                    <strong>📋 Kolom Excel:</strong>
+                    <code>title*</code> · <code>quest_level</code> (S–F) · <code>description</code> · <code>column_name</code> · <code>scheduled_date</code> (+0 / YYYY-MM-DD) · <code>deadline</code> (+3 / YYYY-MM-DD HH:MM) · <code>assigned_members</code> · <code>reward_xp</code> · <code>reward_gold</code> · <code>tag</code> · <code>checklist</code> (pisah <code>|</code>)
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-modal-batch-import-quests').classList.remove('open');">Batal</button>
+                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">🚀 Import Batch Quests</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Hidden helper forms for clone and delete -->
 <form id="sgd-hidden-clone-form" method="post" style="display:none;">

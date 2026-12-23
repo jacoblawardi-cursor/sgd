@@ -478,7 +478,7 @@ foreach ( $emp_unlocked_raw as $eu ) {
     <div id="admin-sec-tasks" class="sgd-admin-section" style="<?php echo ( $edit_task ) ? 'display:block;' : 'display:none;'; ?>">
         
         <!-- Task Form (Create or Edit) -->
-        <div style="background:#161928; border:2px solid var(--wow-gold); border-radius:8px; padding:20px; margin-bottom:30px;">
+        <div class="sgd-add-task-sgd-theme sgd-add-task-admin-box">
             <h3 style="font-family:var(--font-title); font-size:18px; color:var(--wow-gold-light); margin-bottom:15px;">
                 <?php echo $edit_task ? '✏️ Edit Task: #' . $edit_task->id : '➕ Post New Daily / Urgent Quest'; ?>
             </h3>

@@ -9,7 +9,7 @@ $is_admin = current_user_can( 'administrator' );
 $default_tab = $is_logged_in ? 'daily' : 'home';
 $active_tab = sanitize_text_field( $_GET['sgd_page'] ?? $default_tab );
 if ( $active_tab === 'hari-ini' ) $active_tab = 'home';
-$active_theme = function_exists( 'sgd_get_current_theme' ) ? sgd_get_current_theme() : 'sgd';
+$active_theme = function_exists( 'sgd_get_current_theme' ) ? sgd_get_current_theme() : 'genshin';
 if ( $active_theme === 'wow' ) $active_theme = 'sgd';
 $op_lens = function_exists( 'sgd_get_user_operational_lens' ) ? sgd_get_user_operational_lens( $user_id ) : 'technician';
 $op_lens_meta = function_exists( 'sgd_get_operational_lens_meta' ) ? sgd_get_operational_lens_meta( $op_lens ) : [ 'badge' => 'Teknisi' ];
@@ -58,18 +58,23 @@ $flash = sgd_get_flash();
         'hearthstone' => 'SGD — Hearthstone Tavern Theme',
         'genshin'     => 'SGD — Teyvat Theme',
     ];
-    $title_display = $page_titles[ $active_theme ] ?? $page_titles['sgd'];
+    $title_display = $page_titles[ $active_theme ] ?? $page_titles['genshin'];
     ?>
     <title><?php echo esc_html( $title_display ); ?></title>
     <script>
     (function(){
         try {
-            var m = document.cookie.match(/(^|; )sgd_theme=([^;]+)/);
-            var cTheme = m ? decodeURIComponent(m[2]) : null;
-            var lTheme = localStorage.getItem('sgd_active_theme');
-            var t = lTheme || cTheme || '<?php echo esc_js( $active_theme ); ?>' || 'sgd';
+            var DEF_VER = 'genshin_default_v1';
+            var ver = localStorage.getItem('sgd_theme_v');
+            var t = 'genshin';
+            if (ver === DEF_VER) {
+                var m = document.cookie.match(/(^|; )sgd_theme=([^;]+)/);
+                var cTheme = m ? decodeURIComponent(m[2]) : null;
+                var lTheme = localStorage.getItem('sgd_active_theme');
+                t = lTheme || cTheme || '<?php echo esc_js( $active_theme ); ?>' || 'genshin';
+            }
             if (t === 'wow') t = 'sgd';
-            if (t !== 'genshin' && t !== 'hearthstone' && t !== 'sgd') t = 'sgd';
+            if (t !== 'genshin' && t !== 'hearthstone' && t !== 'sgd') t = 'genshin';
             document.documentElement.setAttribute('data-sgd-theme', t);
         } catch(e) {}
     })();
@@ -285,16 +290,16 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
 
             <!-- Quick Character Switcher & Tools -->
             <div class="sgd-hud-actions">
-                <!-- Theme Switcher (SGD default) -->
+                <!-- Theme Switcher (Genshin default) -->
                 <div class="sgd-theme-switcher-pill" id="sgd-theme-switcher" title="Pilih Tampilan Portal">
                     <span class="sgd-theme-switcher-tag">TEMA:</span>
+                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'genshin' ) ? 'active' : ''; ?>" data-theme="genshin" title="Genshin Theme (Default)">
+                        <span class="sgd-theme-icon">✦</span>
+                        <span class="sgd-theme-name">Genshin</span>
+                    </button>
                     <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'sgd' ) ? 'active' : ''; ?>" data-theme="sgd" title="Identitas SGD (Ivory, Charcoal & Forest Green)">
                         <span class="sgd-theme-icon">🌿</span>
                         <span class="sgd-theme-name">SGD</span>
-                    </button>
-                    <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'genshin' ) ? 'active' : ''; ?>" data-theme="genshin" title="Genshin Theme">
-                        <span class="sgd-theme-icon">✦</span>
-                        <span class="sgd-theme-name">Genshin</span>
                     </button>
                     <button type="button" class="sgd-theme-btn <?php echo ( $active_theme === 'hearthstone' ) ? 'active' : ''; ?>" data-theme="hearthstone" title="Tavern Theme">
                         <span class="sgd-theme-icon">🎴</span>

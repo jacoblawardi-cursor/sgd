@@ -682,8 +682,30 @@ $city_refs = [
                 </div>
 
                 <!-- INLINE ADD TASK FORM (ASSIGNED MANAGER OF THIS PROJECT & DIREKTUR) -->
-                <?php if ( $sp_can_manage ): ?>
-                    <div class="sgd-pm-add-task-panel" id="sgd-pm-add-task-panel" style="<?php echo empty( $sp_tasks ) ? '' : 'display:none;'; ?>">
+                <?php if ( $sp_can_manage ):
+                    $pm_picker_pool = ! empty( $sp_team_members ) ? $sp_team_members : array_map( function( $u ) {
+                        return [
+                            'id'           => (int) $u->ID,
+                            'display_name' => $u->display_name,
+                            'user_login'   => $u->user_login,
+                            'avatar'       => function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $u->ID ) : '⚔️',
+                            'job_class'    => function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $u->ID ) : 'Teknisi',
+                        ];
+                    }, $all_users );
+                    $tpl_xlsx_url = add_query_arg( [ 'sgd_download_quest_template' => 'xlsx' ], home_url( '/' ) );
+                    $tpl_csv_url  = add_query_arg( [ 'sgd_download_quest_template' => 'csv' ], home_url( '/' ) );
+                ?>
+                    <div class="sgd-pm-add-task-panel sgd-add-task-sgd-theme" id="sgd-pm-add-task-panel" style="<?php echo empty( $sp_tasks ) ? '' : 'display:none;'; ?>">
+                        <!-- Mode Switcher: Manual 1 Quest vs Batch Import Excel -->
+                        <div class="sgd-add-task-mode-tabs" role="tablist">
+                            <button type="button" class="sgd-add-task-mode-tab is-active" data-mode="single" onclick="(function(b){var p=b.closest('#sgd-pm-add-task-panel');p.querySelectorAll('.sgd-add-task-mode-tab').forEach(function(x){x.classList.toggle('is-active',x===b);});p.querySelector('.sgd-pm-add-task-form').style.display='';p.querySelector('.sgd-pm-batch-import-form').style.display='none';})(this);">
+                                ✏️ 1 Tugas Manual
+                            </button>
+                            <button type="button" class="sgd-add-task-mode-tab" data-mode="excel" onclick="(function(b){var p=b.closest('#sgd-pm-add-task-panel');p.querySelectorAll('.sgd-add-task-mode-tab').forEach(function(x){x.classList.toggle('is-active',x===b);});p.querySelector('.sgd-pm-add-task-form').style.display='none';p.querySelector('.sgd-pm-batch-import-form').style.display='';})(this);">
+                                📊 Batch Import Excel (.xlsx / .csv)
+                            </button>
+                        </div>
+
                         <form method="post" class="sgd-pm-add-task-form">
                             <input type="hidden" name="sgd_action" value="sgd_create_quest_task">
                             <input type="hidden" name="team_id" value="<?php echo (int) $sp->team_id; ?>">
@@ -715,16 +737,7 @@ $city_refs = [
                                 <label class="sgd-form-label">👥 Anggota Tugas dari Tim Proyek Ini (Semua avatar anggota akan mengepung Boss!)</label>
                                 <div class="sgd-pm-member-picker">
                                     <?php
-                                    $picker_pool = ! empty( $sp_team_members ) ? $sp_team_members : array_map( function( $u ) {
-                                        return [
-                                            'id'           => (int) $u->ID,
-                                            'display_name' => $u->display_name,
-                                            'user_login'   => $u->user_login,
-                                            'avatar'       => function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $u->ID ) : '⚔️',
-                                            'job_class'    => function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $u->ID ) : 'Teknisi',
-                                        ];
-                                    }, $all_users );
-                                    foreach ( $picker_pool as $u_p ):
+                                    foreach ( $pm_picker_pool as $u_p ):
                                         $default_checked = in_array( $u_p['user_login'] ?? '', [ 'teknisi', 'employee' ], true );
                                     ?>
                                         <label class="sgd-pm-member-chip-opt <?php echo $default_checked ? 'is-checked' : ''; ?>">
@@ -766,6 +779,70 @@ $city_refs = [
                                 <div style="display:flex; gap:8px;">
                                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" id="sgd-pm-cancel-add-task">Batal</button>
                                     <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-gold">⚔️ Simpan Tugas &amp; Tambah HP Boss</button>
+                                </div>
+                            </div>
+                        </form>
+
+                        <!-- BATCH IMPORT EXCEL FORM (FOR EARLY PROJECT QUEST TEMPLATES) -->
+                        <form method="post" enctype="multipart/form-data" class="sgd-pm-batch-import-form" style="display:none;">
+                            <input type="hidden" name="sgd_action" value="sgd_batch_import_quests">
+                            <input type="hidden" name="team_id" value="<?php echo (int) $sp->team_id; ?>">
+                            <input type="hidden" name="project_id" value="<?php echo (int) $sp->id; ?>">
+                            <input type="hidden" name="default_column" value="Dikerjakan">
+                            <input type="hidden" name="redirect_to" value="project-manager">
+
+                            <div class="sgd-excel-template-bar">
+                                <div>
+                                    <strong>📥 Template Standar Early Quests Proyek Baru</strong>
+                                    <small>Sudah berisi 8 contoh quest awal proyek (Kick-Off, Survey BM, K3, Mobilisasi, Listrik Kerja, Bouwplank, Approval Material, Foto 0%) + sheet Panduan Format.</small>
+                                </div>
+                                <div class="sgd-excel-template-links">
+                                    <a href="<?php echo esc_url( $tpl_xlsx_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">📥 Download Excel (.xlsx)</a>
+                                    <a href="<?php echo esc_url( $tpl_csv_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">📄 Download CSV</a>
+                                </div>
+                            </div>
+
+                            <div class="sgd-pm-form-row-2" style="margin-top:10px;">
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">📂 Pilih File Excel (.xlsx) atau CSV (.csv) *</label>
+                                    <input type="file" name="quest_excel_file" accept=".xlsx,.csv" class="sgd-form-input sgd-excel-file-input" required>
+                                    <small class="sgd-excel-hint">Maks 5 MB • Baris 1 = header kolom (`title`, `quest_level`, `deadline`, dll).</small>
+                                </div>
+                                <div class="sgd-form-group" style="margin-bottom:10px;">
+                                    <label class="sgd-form-label">📅 Tanggal Mulai Proyek (Base Date untuk +0, +2, +5)</label>
+                                    <input type="date" name="import_base_date" class="sgd-form-input" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>">
+                                    <small class="sgd-excel-hint">Offset relatif seperti <code>+0</code>, <code>+2</code>, <code>+5</code> di Excel otomatis dihitung dari tanggal ini!</small>
+                                </div>
+                            </div>
+
+                            <div class="sgd-form-group" style="margin-bottom:10px;">
+                                <label class="sgd-form-label">👥 Default Anggota Tim (dipakai jika kolom <code>assigned_members</code> di Excel kosong)</label>
+                                <div class="sgd-pm-member-picker">
+                                    <?php foreach ( $pm_picker_pool as $u_p ):
+                                        $default_checked = in_array( $u_p['user_login'] ?? '', [ 'teknisi', 'employee' ], true );
+                                    ?>
+                                        <label class="sgd-pm-member-chip-opt <?php echo $default_checked ? 'is-checked' : ''; ?>">
+                                            <input type="checkbox" name="default_assigned_user_ids[]" value="<?php echo (int) $u_p['id']; ?>" <?php checked( $default_checked ); ?>>
+                                            <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $u_p['avatar'], 22 ) : $u_p['avatar']; ?></span>
+                                            <span>
+                                                <strong><?php echo esc_html( $u_p['display_name'] ); ?></strong>
+                                                <small>@<?php echo esc_html( $u_p['user_login'] ); ?></small>
+                                            </span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+
+                            <div class="sgd-excel-format-mini">
+                                <strong>📋 Kolom Excel yang Didukung:</strong>
+                                <code>title*</code> · <code>quest_level</code> (S–F) · <code>description</code> · <code>column_name</code> · <code>scheduled_date</code> (YYYY-MM-DD / +N) · <code>deadline</code> (YYYY-MM-DD HH:MM / +N) · <code>assigned_members</code> (username/nama, pisah koma) · <code>reward_xp</code> · <code>reward_gold</code> · <code>tag</code> · <code>checklist</code> (pisah <code>|</code>)
+                            </div>
+
+                            <div class="sgd-pm-add-task-footer">
+                                <span class="sgd-excel-hint">👹 Setiap quest yang diimpor otomatis menambah HP Boss Proyek sesuai Quest Rank!</span>
+                                <div style="display:flex; gap:8px;">
+                                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-pm-add-task-panel').style.display='none';">Batal</button>
+                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">🚀 Import Batch Quests ke Proyek</button>
                                 </div>
                             </div>
                         </form>

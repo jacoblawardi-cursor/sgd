@@ -28,6 +28,11 @@ if ( file_exists( SGD_PLUGIN_DIR . '/includes/user-hp.php' ) ) {
     require_once SGD_PLUGIN_DIR . '/includes/user-hp.php';
 }
 
+// Load Native Excel (.xlsx / .csv) Batch Quest Import Engine
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/excel-import.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/excel-import.php';
+}
+
 // 1. Database & Role Setup
 function sgd_install_database() {
     global $wpdb;
@@ -1478,6 +1483,13 @@ add_action( 'init', function() {
         update_option( 'show_on_front', 'page' );
     }
 
+    // Handle Excel / CSV Batch Quest Template Download
+    if ( isset( $_GET['sgd_download_quest_template'] ) && is_user_logged_in() && function_exists( 'sgd_stream_quest_import_template' ) ) {
+        $tpl_fmt = sanitize_text_field( $_GET['sgd_download_quest_template'] );
+        sgd_stream_quest_import_template( $tpl_fmt === 'csv' ? 'csv' : 'xlsx' );
+        exit;
+    }
+
     // Handle Form Submissions
     sgd_handle_form_actions();
 
@@ -2704,9 +2716,9 @@ function sgd_get_flash() {
     return $flash;
 }
 
-// Visual Theme Selector (SGD Corporate Identity default; Genshin Impact or Hearthstone optional)
+// Visual Theme Selector (Genshin Impact default; SGD Corporate Identity or Hearthstone optional)
 function sgd_get_current_theme() {
-    $allowed_themes = [ 'sgd', 'genshin', 'hearthstone' ];
+    $allowed_themes = [ 'genshin', 'sgd', 'hearthstone' ];
     if ( isset( $_GET['sgd_theme'] ) ) {
         $req = sanitize_text_field( $_GET['sgd_theme'] );
         if ( $req === 'wow' ) $req = 'sgd';
@@ -2728,7 +2740,7 @@ function sgd_get_current_theme() {
             return $meta;
         }
     }
-    return 'sgd';
+    return 'genshin';
 }
 
 // ========================================================
@@ -3505,9 +3517,12 @@ function sgd_handle_form_actions() {
 
     // Theme Switcher Action
     if ( $action === 'sgd_switch_theme' ) {
-        $target_theme = sanitize_text_field( $_POST['target_theme'] ?? 'wow' );
-        if ( ! in_array( $target_theme, [ 'wow', 'genshin', 'hearthstone' ], true ) ) {
-            $target_theme = 'wow';
+        $target_theme = sanitize_text_field( $_POST['target_theme'] ?? 'genshin' );
+        if ( $target_theme === 'wow' ) {
+            $target_theme = 'sgd';
+        }
+        if ( ! in_array( $target_theme, [ 'genshin', 'sgd', 'hearthstone' ], true ) ) {
+            $target_theme = 'genshin';
         }
         setcookie( 'sgd_theme', $target_theme, time() + 31536000, COOKIEPATH, COOKIE_DOMAIN );
         if ( is_user_logged_in() ) {
@@ -7375,6 +7390,114 @@ function sgd_handle_form_actions() {
                 $pm_args['project_id'] = $project_id;
             }
             wp_safe_redirect( add_query_arg( $pm_args, home_url( '/' ) ) );
+            exit;
+        }
+
+        // 40. Batch Import Quests from Excel (.xlsx) or CSV (.csv) inside Tambah Tugas
+        if ( $action === 'sgd_batch_import_quests' ) {
+            $team_id     = (int) ( $_POST['team_id'] ?? 0 );
+            $project_id  = (int) ( $_POST['project_id'] ?? 0 );
+            $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'project-manager' );
+
+            if ( $team_id <= 0 && $project_id > 0 && function_exists( 'sgd_get_project' ) ) {
+                $p_lookup = sgd_get_project( $project_id );
+                if ( $p_lookup ) {
+                    $team_id = (int) $p_lookup->team_id;
+                }
+            }
+
+            $build_back_url = function() use ( $redirect_to, $project_id, $team_id ) {
+                if ( $redirect_to === 'project-manager' ) {
+                    $args = [ 'sgd_page' => 'project-manager' ];
+                    if ( $project_id > 0 ) $args['project_id'] = $project_id;
+                    return add_query_arg( $args, home_url( '/' ) );
+                }
+                if ( $redirect_to === 'home' ) {
+                    return add_query_arg( [ 'sgd_page' => 'home' ], home_url( '/' ) );
+                }
+                return add_query_arg( [ 'sgd_page' => 'quests', 'team_id' => $team_id ], home_url( '/' ) );
+            };
+
+            $team = $team_id > 0 ? sgd_get_quest_team( $team_id ) : null;
+            if ( ! $team ) {
+                sgd_set_flash( 'error', '⚠️ Tim / Proyek tujuan import tidak ditemukan.' );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+
+            if ( ! sgd_user_can_manage_quest( $team, $current_user_id ) ) {
+                sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Manager yang ditugaskan pada proyek ini atau Direktur yang dapat mengimpor batch quest.' );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+
+            if ( empty( $_FILES['quest_excel_file'] ) || empty( $_FILES['quest_excel_file']['tmp_name'] ) ) {
+                sgd_set_flash( 'error', '⚠️ Pilih file Excel (.xlsx) atau CSV (.csv) terlebih dahulu.' );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+
+            $f_err  = (int) ( $_FILES['quest_excel_file']['error'] ?? UPLOAD_ERR_NO_FILE );
+            $f_size = (int) ( $_FILES['quest_excel_file']['size'] ?? 0 );
+            $f_name = sanitize_file_name( (string) ( $_FILES['quest_excel_file']['name'] ?? '' ) );
+            $f_tmp  = (string) $_FILES['quest_excel_file']['tmp_name'];
+
+            if ( $f_err !== UPLOAD_ERR_OK ) {
+                sgd_set_flash( 'error', '⚠️ Gagal mengunggah file (kode error: ' . $f_err . ').' );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+            if ( $f_size > 5 * 1024 * 1024 ) {
+                sgd_set_flash( 'error', '⚠️ Ukuran file maksimal 5 MB.' );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+
+            if ( ! function_exists( 'sgd_parse_quest_import_file' ) || ! function_exists( 'sgd_import_quests_from_rows' ) ) {
+                sgd_set_flash( 'error', '⚠️ Modul import Excel belum dimuat.' );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+
+            $parsed_rows = sgd_parse_quest_import_file( $f_tmp, $f_name );
+            if ( is_wp_error( $parsed_rows ) ) {
+                sgd_set_flash( 'error', '⚠️ ' . $parsed_rows->get_error_message() );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+            if ( empty( $parsed_rows ) ) {
+                sgd_set_flash( 'error', '⚠️ Tidak ada baris tugas valid yang ditemukan di dalam file.' );
+                wp_safe_redirect( $build_back_url() );
+                exit;
+            }
+
+            $base_date = sgd_sanitize_scheduled_date( $_POST['import_base_date'] ?? '' ) ?: current_time( 'Y-m-d' );
+            $def_col   = sanitize_text_field( $_POST['default_column'] ?? ( $redirect_to === 'project-manager' ? 'Dikerjakan' : 'To do list' ) );
+            $raw_defs  = $_POST['default_assigned_user_ids'] ?? [];
+            if ( is_string( $raw_defs ) ) {
+                $raw_defs = explode( ',', $raw_defs );
+            }
+            $def_members = array_values( array_unique( array_filter( array_map( 'intval', (array) $raw_defs ) ) ) );
+
+            $result = sgd_import_quests_from_rows( $parsed_rows, $team_id, $current_user_id, [
+                'base_date'       => $base_date,
+                'default_column'  => $def_col,
+                'default_members' => $def_members,
+            ] );
+
+            $cnt = (int) ( $result['imported'] ?? 0 );
+            if ( $cnt > 0 ) {
+                $proj_linked = function_exists( 'sgd_get_project_by_team_id' ) ? sgd_get_project_by_team_id( $team_id ) : null;
+                $boss_note   = ( $proj_linked && ! empty( $result['total_boss_hp'] ) )
+                    ? ' • 👹 Boss Proyek +' . number_format( (int) $result['total_boss_hp'] ) . ' HP!'
+                    : '';
+                $skip_note   = ! empty( $result['skipped'] ) ? ' (' . (int) $result['skipped'] . ' baris dilewati)' : '';
+                sgd_set_flash( 'celebration', "📊 Berhasil batch import {$cnt} quest dari '{$f_name}' (Base Date: " . date( 'd M Y', strtotime( $base_date ) ) . "){$skip_note}{$boss_note}" );
+            } else {
+                sgd_set_flash( 'error', '⚠️ Tidak ada quest yang berhasil diimpor. Periksa kembali format kolom file Excel Anda.' );
+            }
+
+            wp_safe_redirect( $build_back_url() );
             exit;
         }
 }

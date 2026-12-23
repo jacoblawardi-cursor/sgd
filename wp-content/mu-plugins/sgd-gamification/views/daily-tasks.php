@@ -124,7 +124,7 @@ $total_submitted_count = count( $submitted_work_tasks ) + count( $submitted_dail
             </span>
         </div>
 
-        <details style="background:#0c0f18; border:1px solid #3d3115; border-radius:6px; padding:12px 16px;" open>
+        <details class="sgd-add-task-sgd-theme sgd-add-task-details-box" open>
             <summary style="font-family:var(--font-pixel); font-size:9px; color:var(--wow-gold-light); cursor:pointer;">
                 ➕ CLICK TO EXPAND / COLLAPSE CUSTOM TASK CREATOR
             </summary>
