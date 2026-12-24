@@ -1055,10 +1055,18 @@ if ( $lens === 'technician' ) {
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-achievement">
                         🎁 Katalog Reward
                     </a>
-                    <?php if ( ! $has_spun_wheel_today ): ?>
-                        <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
-                            🎰 Bonus Harian
-                        </a>
+                    <?php if ( ! $has_spun_wheel_today ):
+                        $home_wheel_elig = function_exists( 'sgd_get_user_wheel_eligibility' ) ? sgd_get_user_wheel_eligibility( $user_id ) : [ 'unlocked' => true ];
+                    ?>
+                        <?php if ( ! empty( $home_wheel_elig['unlocked'] ) ): ?>
+                            <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                                🎰 Bonus Harian (Siap!)
+                            </a>
+                        <?php else: ?>
+                            <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" title="<?php echo esc_attr( $home_wheel_elig['reason'] ?? 'Selesaikan tugas harian dulu' ); ?>">
+                                🔒 Bonus Harian
+                            </a>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>

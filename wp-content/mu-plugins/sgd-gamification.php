@@ -1629,6 +1629,98 @@ function sgd_record_user_daily_completion( $user_id ) {
     ];
 }
 
+/**
+ * Determine whether a user has completed their daily task(s) today to unlock the Daily Spin Wheel.
+ * Unlocked when the user has completed at least 1 task today (To Do / Task or Daily Quest)
+ * AND has zero remaining directly-assigned daily tasks / today-deadline tasks left open.
+ */
+function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 ) {
+        return [
+            'unlocked'        => false,
+            'completed_today' => 0,
+            'remaining_today' => 1,
+            'required_today'  => 1,
+            'remaining_todo'  => 0,
+            'remaining_daily' => 0,
+            'reason'          => 'Silakan masuk terlebih dahulu untuk membuka Bonus Harian.',
+        ];
+    }
+
+    global $wpdb;
+    $today           = current_time( 'Y-m-d' );
+    $completed_today = 0;
+    $remaining_todo  = 0;
+    $remaining_daily = 0;
+
+    // 1. Check To Do List / Task completions & today-deadline assignments
+    $table_todo = $wpdb->prefix . 'sgd_todo_list';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_todo'" ) === $table_todo ) {
+        $completed_today += (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM `$table_todo` WHERE status = 'closed' AND completed_by = %d AND DATE(completed_at) = %s",
+            $user_id,
+            $today
+        ) );
+        $remaining_todo = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM `$table_todo` WHERE status = 'open' AND assigned_to = %d AND deadline = %s",
+            $user_id,
+            $today
+        ) );
+    }
+
+    // 2. Check Daily Tasks table (wp_sgd_tasks)
+    $table_tasks = $wpdb->prefix . 'sgd_tasks';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_tasks'" ) === $table_tasks ) {
+        $completed_today += (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND completed_by = %d AND status IN ('completed', 'pending_verification') AND DATE(completed_time) = %s",
+            $user_id,
+            $today
+        ) );
+        $remaining_daily = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND assigned_to = %d AND status IN ('open', 'in_progress') AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
+            $user_id,
+            $today
+        ) );
+    }
+
+    // 3. Fallback check on sgd_task_logs in case a recurring daily task was reset after completion today
+    if ( $completed_today === 0 ) {
+        $table_logs = $wpdb->prefix . 'sgd_task_logs';
+        if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_logs'" ) === $table_logs ) {
+            $completed_today += (int) $wpdb->get_var( $wpdb->prepare(
+                "SELECT COUNT(*) FROM `$table_logs` WHERE user_id = %d AND task_type = 'daily' AND DATE(completed_time) = %s",
+                $user_id,
+                $today
+            ) );
+        }
+    }
+
+    $remaining_today = $remaining_todo + $remaining_daily;
+    $required_today  = max( 1, $completed_today + $remaining_today );
+    $unlocked        = ( $completed_today >= 1 && $remaining_today === 0 );
+
+    if ( $unlocked ) {
+        $reason = 'Tugas harian Anda sudah selesai! Roda Bonus Harian kini terbuka.';
+    } elseif ( $remaining_today > 0 && $completed_today > 0 ) {
+        $reason = "Masih ada {$remaining_today} tugas hari ini yang belum diselesaikan. Selesaikan semua untuk membuka Bonus Harian.";
+    } elseif ( $remaining_today > 0 ) {
+        $reason = "Selesaikan {$remaining_today} tugas hari ini terlebih dahulu untuk membuka Bonus Harian.";
+    } else {
+        $reason = 'Selesaikan minimal 1 tugas Anda hari ini terlebih dahulu untuk membuka Bonus Harian.';
+    }
+
+    return [
+        'unlocked'        => $unlocked,
+        'completed_today' => $completed_today,
+        'remaining_today' => $remaining_today,
+        'required_today'  => $required_today,
+        'remaining_todo'  => $remaining_todo,
+        'remaining_daily' => $remaining_daily,
+        'reason'          => $reason,
+    ];
+}
+
 // Automated Daily Recurring Quest Reset Engine
 function sgd_run_daily_reset() {
     global $wpdb;
@@ -3800,6 +3892,16 @@ function sgd_handle_form_actions() {
     if ( $action === 'sgd_spin_wheel' ) {
         $today = current_time( 'Y-m-d' );
         $last_spin = get_user_meta( $current_user_id, 'sgd_last_wheel_spin', true );
+
+        // Enforce daily task completion gate before allowing spin
+        if ( function_exists( 'sgd_get_user_wheel_eligibility' ) ) {
+            $wheel_elig = sgd_get_user_wheel_eligibility( $current_user_id );
+            if ( empty( $wheel_elig['unlocked'] ) ) {
+                sgd_set_flash( 'error', '🔒 Bonus Harian masih terkunci! ' . ( $wheel_elig['reason'] ?? 'Selesaikan tugas harian Anda terlebih dahulu.' ) );
+                wp_safe_redirect( sgd_get_portal_url( 'wheel' ) );
+                exit;
+            }
+        }
 
         if ( $last_spin === $today && empty( $_POST['demo_override'] ) ) {
             sgd_set_flash( 'error', 'You already used your free daily spin today! Return tomorrow at 00:00:00.' );

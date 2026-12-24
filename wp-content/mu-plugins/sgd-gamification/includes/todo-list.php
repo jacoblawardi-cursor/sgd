@@ -800,10 +800,22 @@ function sgd_handle_todo_list_actions() {
             if ( function_exists( 'sgd_add_xp' ) ) {
                 sgd_add_xp( $current_user_id, $reward_xp );
             }
+            if ( function_exists( 'sgd_record_user_daily_completion' ) ) {
+                sgd_record_user_daily_completion( $current_user_id );
+            }
+            $wheel_note = '';
+            $today_str  = current_time( 'Y-m-d' );
+            if ( get_user_meta( $current_user_id, 'sgd_last_wheel_spin', true ) !== $today_str
+                && function_exists( 'sgd_get_user_wheel_eligibility' ) ) {
+                $we = sgd_get_user_wheel_eligibility( $current_user_id );
+                if ( ! empty( $we['unlocked'] ) ) {
+                    $wheel_note = ' 🎰 Bonus Harian (Spin Wheel) kini terbuka!';
+                }
+            }
             if ( $is_urgent_item ) {
-                sgd_set_flash( 'celebration', "⚡ Urgent Quest \"{$item->title}\" berhasil diselesaikan dengan bukti foto & komentar! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!" );
+                sgd_set_flash( 'celebration', "⚡ Urgent Quest \"{$item->title}\" berhasil diselesaikan dengan bukti foto & komentar! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!{$wheel_note}" );
             } else {
-                sgd_set_flash( 'celebration', "✅ Tugas \"{$item->title}\" berhasil diselesaikan dengan bukti foto & komentar! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!" );
+                sgd_set_flash( 'celebration', "✅ Tugas \"{$item->title}\" berhasil diselesaikan dengan bukti foto & komentar! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!{$wheel_note}" );
             }
         } else {
             sgd_set_flash( 'error', '⚠️ Tugas ini baru saja diselesaikan oleh anggota lain.' );

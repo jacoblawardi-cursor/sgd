@@ -14,6 +14,11 @@ $today = current_time( 'Y-m-d' );
 $last_spin = get_user_meta( $current_user_id, 'sgd_last_wheel_spin', true );
 $has_spun_today = ( $last_spin === $today );
 $today_prize = get_user_meta( $current_user_id, 'sgd_last_wheel_reward', true ) ?: 'Lucky Reward';
+$wheel_elig = ( $is_logged_in && function_exists( 'sgd_get_user_wheel_eligibility' ) )
+    ? sgd_get_user_wheel_eligibility( $current_user_id )
+    : [ 'unlocked' => false, 'completed_today' => 0, 'remaining_today' => 1, 'required_today' => 1, 'remaining_todo' => 0, 'remaining_daily' => 0, 'reason' => 'Selesaikan tugas harian Anda terlebih dahulu untuk membuka Bonus Harian.' ];
+$is_wheel_locked = ( $is_logged_in && ! $has_spun_today && empty( $wheel_elig['unlocked'] ) );
+$is_teknisi_wheel = ( $is_logged_in && function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $current_user_id ) === 'teknisi' );
 ?>
 
 <div class="sgd-wheel-hero">
@@ -88,12 +93,17 @@ $today_prize = get_user_meta( $current_user_id, 'sgd_last_wheel_reward', true ) 
 <div class="sgd-wheel-arena">
     
     <!-- WHEEL CANVAS CONTAINER -->
-    <div class="sgd-wheel-wrapper">
+    <div class="sgd-wheel-wrapper <?php echo $is_wheel_locked ? 'is-locked' : ''; ?>">
         <div class="sgd-wheel-pointer">▼</div>
         <canvas id="sgd-wheel-canvas" width="400" height="400"></canvas>
         <div class="sgd-wheel-center-cap">
-            <span>🎰</span>
+            <span><?php echo $is_wheel_locked ? '🔒' : '🎰'; ?></span>
         </div>
+        <?php if ( $is_wheel_locked ): ?>
+            <div class="sgd-wheel-lock-overlay" aria-label="Spin wheel terkunci">
+                <div class="sgd-wheel-lock-pill">🔒 Selesaikan Tugas Hari Ini</div>
+            </div>
+        <?php endif; ?>
     </div>
 
     <!-- WHEEL CONTROLS & STATE -->
@@ -104,6 +114,42 @@ $today_prize = get_user_meta( $current_user_id, 'sgd_last_wheel_reward', true ) 
                 <a href="<?php echo esc_url( sgd_get_portal_url('login') ); ?>" class="sgd-btn sgd-btn-blue sgd-btn-lg">
                     🔑 Enter Hearthstone Inn (Log In)
                 </a>
+            </div>
+        <?php elseif ( $is_wheel_locked ): ?>
+            <?php
+                $w_done = (int) ( $wheel_elig['completed_today'] ?? 0 );
+                $w_req  = max( 1, (int) ( $wheel_elig['required_today'] ?? 1 ) );
+                $w_pct  = min( 100, (int) round( ( $w_done / $w_req ) * 100 ) );
+            ?>
+            <div class="sgd-spin-locked-card">
+                <div class="sgd-wheel-lock-badge">🔒 BONUS HARIAN TERKUNCI</div>
+                <h3 class="sgd-wheel-lock-title">
+                    Selesaikan Tugas Harian Terlebih Dahulu
+                </h3>
+                <p class="sgd-wheel-lock-desc">
+                    <?php echo esc_html( $wheel_elig['reason'] ?? 'Selesaikan tugas harian Anda hari ini untuk membuka Spin Wheel.' ); ?>
+                </p>
+
+                <div class="sgd-wheel-lock-progress">
+                    <div class="sgd-wheel-lock-progress-row">
+                        <span>Progres Tugas Hari Ini</span>
+                        <strong><?php echo $w_done; ?> / <?php echo $w_req; ?> Selesai</strong>
+                    </div>
+                    <div class="sgd-wheel-lock-bar">
+                        <div class="sgd-wheel-lock-bar-fill" style="width:<?php echo $w_pct; ?>%;"></div>
+                    </div>
+                </div>
+
+                <div class="sgd-wheel-lock-actions">
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                        📌 Buka Tugas Saya
+                    </a>
+                    <?php if ( ! $is_teknisi_wheel ): ?>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                            📜 Tugas Harian
+                        </a>
+                    <?php endif; ?>
+                </div>
             </div>
         <?php elseif ( ! $has_spun_today ): ?>
             <div class="sgd-spin-ready-card">
