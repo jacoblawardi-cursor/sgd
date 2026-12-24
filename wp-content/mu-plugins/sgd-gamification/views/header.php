@@ -66,7 +66,7 @@ $flash = sgd_get_flash();
 <html <?php language_attributes(); ?>>
 <head>
     <meta charset="<?php bloginfo( 'charset' ); ?>">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <?php
     $page_titles = [
         'sgd'         => 'Sunggiardi Construction (SGD) — Portal Operasional & Kinerja',
@@ -555,15 +555,15 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         </div>
     <?php endif; ?>
 
-    <!-- Main Navigation Bar (Simplified for Teknisi: Task, Rewards, Profile) -->
-    <nav class="sgd-nav-tabs">
+    <!-- Main Navigation Bar (Desktop top bar; Mobile sticky bottom app bar) -->
+    <nav class="sgd-nav-tabs <?php echo $is_teknisi_nav ? 'sgd-nav-tabs-compact' : ''; ?>" aria-label="Main Navigation">
         <?php if ( ! $is_teknisi_nav ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
-                🌿 HARI INI
+                <span class="sgd-nav-ico">🌿</span><span class="sgd-nav-lbl">HARI INI</span>
             </a>
             <?php if ( false ): // Temporarily hidden: Kanban ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>">
-                🎯 KANBAN
+                <span class="sgd-nav-ico">🎯</span><span class="sgd-nav-lbl">KANBAN</span>
                 <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
                     <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
                 <?php endif; ?>
@@ -572,7 +572,7 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         <?php endif; ?>
 
         <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
-            📌 TASK
+            <span class="sgd-nav-ico">📌</span><span class="sgd-nav-lbl">TASK</span>
             <?php if ( ! empty( $my_task_counts_hdr['overdue'] ) ): ?>
                 <span class="sgd-badge-count sgd-badge-red"><?php echo (int) $my_task_counts_hdr['open']; ?></span>
             <?php elseif ( ! empty( $my_task_counts_hdr['open'] ) ): ?>
@@ -582,7 +582,7 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
 
         <?php if ( ! $is_teknisi_nav ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
-                ✅ TO DO LIST
+                <span class="sgd-nav-ico">✅</span><span class="sgd-nav-lbl">TO DO LIST</span>
                 <?php if ( ! empty( $todo_counts_hdr['sos'] ) ): ?>
                     <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo (int) $todo_counts_hdr['sos']; ?></span>
                 <?php elseif ( ! empty( $todo_counts_hdr['open'] ) ): ?>
@@ -590,55 +590,55 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                 <?php endif; ?>
             </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">
-                🏗️ PROJECT MANAGER
+                <span class="sgd-nav-ico">🏗️</span><span class="sgd-nav-lbl">PROJECT</span>
                 <?php if ( $projects_count_hdr > 0 ): ?>
                     <span class="sgd-badge-count"><?php echo (int) $projects_count_hdr; ?></span>
                 <?php endif; ?>
             </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
-                📜 TUGAS HARIAN
+                <span class="sgd-nav-ico">📜</span><span class="sgd-nav-lbl">TUGAS HARIAN</span>
                 <?php if ( $daily_total_badge > 0 ): ?>
                     <span class="sgd-badge-count"><?php echo $daily_total_badge; ?></span>
                 <?php endif; ?>
             </a>
             <?php if ( false ): // Temporarily hidden: Laporan Harian ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'laporan-harian' ) ? 'active' : ''; ?>">
-                📋 LAPORAN HARIAN
+                <span class="sgd-nav-ico">📋</span><span class="sgd-nav-lbl">LAPORAN HARIAN</span>
             </a>
             <?php endif; ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
-                ⚡ KRITIS
+                <span class="sgd-nav-ico">⚡</span><span class="sgd-nav-lbl">KRITIS</span>
                 <?php if ( $urgent_count > 0 ): ?>
                     <span class="sgd-badge-count sgd-badge-red"><?php echo $urgent_count; ?></span>
                 <?php endif; ?>
             </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
-                🤝 BANTUAN TIM
+                <span class="sgd-nav-ico">🤝</span><span class="sgd-nav-lbl">BANTUAN TIM</span>
             </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
-                👑 PERINGKAT
+                <span class="sgd-nav-ico">👑</span><span class="sgd-nav-lbl">PERINGKAT</span>
             </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
-                🏆 PENCAPAIAN
+                <span class="sgd-nav-ico">🏆</span><span class="sgd-nav-lbl">PENCAPAIAN</span>
             </a>
         <?php endif; ?>
 
         <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
-            🎁 REWARDS
+            <span class="sgd-nav-ico">🎁</span><span class="sgd-nav-lbl">REWARDS</span>
         </a>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
-            🪪 PROFIL
+            <span class="sgd-nav-ico">🪪</span><span class="sgd-nav-lbl">PROFIL</span>
         </a>
 
         <?php if ( ! $is_teknisi_nav ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
-                🎰 BONUS HARIAN
+                <span class="sgd-nav-ico">🎰</span><span class="sgd-nav-lbl">BONUS</span>
             </a>
         <?php endif; ?>
 
         <?php if ( $can_access_guild_hdr ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'guild' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'guild' || $active_tab === 'guilds' ) ? 'active' : ''; ?>">
-                🛡️ GUILD
+                <span class="sgd-nav-ico">🛡️</span><span class="sgd-nav-lbl">GUILD</span>
                 <?php if ( $guilds_count_hdr > 0 ): ?>
                     <span class="sgd-badge-count"><?php echo (int) $guilds_count_hdr; ?></span>
                 <?php endif; ?>
@@ -646,7 +646,7 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         <?php endif; ?>
         <?php if ( $is_admin ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'admin' ) ? 'active' : ''; ?>">
-                🛡️ ADMIN
+                <span class="sgd-nav-ico">🛡️</span><span class="sgd-nav-lbl">ADMIN</span>
                 <?php if ( $sos_count > 0 ): ?>
                     <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo $sos_count; ?></span>
                 <?php endif; ?>

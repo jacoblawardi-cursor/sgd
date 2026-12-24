@@ -20037,3 +20037,166 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
     padding-left: 38px;
   }
 }
+
+/* ==========================================================================
+   MOBILE APP-STYLE STICKY BOTTOM NAVIGATION BAR (<= 768px)
+   ========================================================================== */
+.sgd-tab-btn .sgd-nav-ico {
+  line-height: 1;
+}
+
+.sgd-tab-btn .sgd-nav-lbl {
+  line-height: 1.15;
+}
+
+@media (max-width: 768px) {
+  body.sgd-wow-body {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .sgd-nav-tabs,
+  body.sgd-theme-sgd .sgd-nav-tabs,
+  body.sgd-theme-genshin .sgd-nav-tabs,
+  body.sgd-theme-hearthstone .sgd-nav-tabs {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    z-index: 1200 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    border-radius: 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)) 8px !important;
+    gap: 4px !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs {
+    background: rgba(255, 253, 249, 0.96) !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1.5px solid var(--sgd-border-strong) !important;
+    box-shadow: 0 -4px 18px rgba(31, 36, 33, 0.1) !important;
+  }
+
+  body.sgd-theme-genshin .sgd-nav-tabs {
+    background: rgba(18, 25, 48, 0.96) !important;
+    border-top: 1.5px solid rgba(245, 196, 105, 0.45) !important;
+    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.45) !important;
+  }
+
+  body.sgd-theme-hearthstone .sgd-nav-tabs {
+    background: rgba(30, 16, 8, 0.96) !important;
+    border-top: 1.5px solid #d4a017 !important;
+    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  .sgd-nav-tabs.sgd-nav-tabs-compact {
+    justify-content: space-around !important;
+    overflow-x: hidden !important;
+  }
+
+  .sgd-nav-tabs .sgd-tab-btn,
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    min-width: 72px !important;
+    padding: 6px 8px !important;
+    border-radius: 10px !important;
+    border: 1px solid transparent !important;
+    margin: 0 !important;
+    text-align: center !important;
+    flex: 0 0 auto !important;
+  }
+
+  .sgd-nav-tabs.sgd-nav-tabs-compact .sgd-tab-btn,
+  body.sgd-theme-sgd .sgd-nav-tabs.sgd-nav-tabs-compact .sgd-tab-btn {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: 160px;
+  }
+
+  .sgd-nav-tabs .sgd-tab-btn .sgd-nav-ico {
+    font-size: 20px !important;
+    line-height: 1 !important;
+  }
+
+  .sgd-nav-tabs .sgd-tab-btn .sgd-nav-lbl {
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.2px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.active {
+    background: var(--sgd-forest-tint) !important;
+    color: var(--sgd-forest) !important;
+    border-color: var(--sgd-forest-border) !important;
+    box-shadow: none !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.active::before {
+    content: '';
+    position: absolute;
+    top: -7px;
+    left: 22%;
+    right: 22%;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--sgd-forest);
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-tab-gold.active {
+    background: var(--sgd-gold-tint) !important;
+    color: #7D5D14 !important;
+    border-color: var(--sgd-gold-border) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-tab-gold.active::before {
+    background: var(--sgd-gold-bright);
+  }
+
+  .sgd-nav-tabs .sgd-tab-btn .sgd-badge-count {
+    position: absolute !important;
+    top: 2px !important;
+    right: 6px !important;
+    font-size: 9px !important;
+    padding: 1px 5px !important;
+    min-width: 16px;
+    line-height: 1.25;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.active .sgd-badge-count {
+    background: var(--sgd-forest) !important;
+    border-color: var(--sgd-forest) !important;
+    color: #FFFFFF !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.active .sgd-badge-count.sgd-badge-red {
+    background: var(--sgd-red) !important;
+    border-color: var(--sgd-red) !important;
+    color: #FFFFFF !important;
+  }
+
+  /* Add subtle spacing at top of main content since nav moved to bottom */
+  .sgd-container > :first-child {
+    margin-top: 10px;
+  }
+}
