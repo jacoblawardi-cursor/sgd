@@ -204,7 +204,9 @@ function sgd_get_todo_deadline_meta( $deadline, $status = 'open', $today_ymd = '
     $dl_ts    = strtotime( $clean . ' 00:00:00' );
     $today_ts = strtotime( $today_ymd . ' 00:00:00' );
     $diff     = (int) round( ( $dl_ts - $today_ts ) / 86400 );
-    $fmt      = date( 'D, M j, Y', $dl_ts );
+    $hari_id  = [ 'Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab' ];
+    $bulan_id = [ 1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des' ];
+    $fmt      = $hari_id[ (int) date( 'w', $dl_ts ) ] . ', ' . date( 'j', $dl_ts ) . ' ' . $bulan_id[ (int) date( 'n', $dl_ts ) ] . ' ' . date( 'Y', $dl_ts );
 
     if ( $status === 'closed' ) {
         return [
@@ -221,7 +223,7 @@ function sgd_get_todo_deadline_meta( $deadline, $status = 'open', $today_ymd = '
             'raw'       => $clean,
             'formatted' => $fmt,
             'tone'      => 'overdue',
-            'tag'       => 'Overdue',
+            'tag'       => 'Terlambat',
             'is_overdue'=> true,
         ];
     }
