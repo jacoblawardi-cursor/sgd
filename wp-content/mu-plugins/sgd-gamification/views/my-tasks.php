@@ -122,158 +122,244 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                autocomplete="off">
     </div>
 
-    <!-- STACKED "ASSIGNED TO ME" CARDS -->
-    <div class="sgd-mytask-list" id="sgd-mytask-list">
+    <!-- STACKED "ASSIGNED TO ME" CARDS GROUPED BY PROJECT -->
+    <div class="sgd-mytask-groups" id="sgd-mytask-list">
         <?php if ( empty( $my_items ) ): ?>
             <div class="sgd-mytask-empty">
                 <span style="font-size:36px; display:block; margin-bottom:8px;">✨</span>
                 <strong>Belum ada tugas yang ditugaskan kepada Anda.</strong>
                 <p>Semua tugas To Do List yang diberikan oleh Direktur atau Manager akan otomatis muncul di sini lengkap dengan tenggat waktunya.</p>
             </div>
-        <?php else: ?>
-            <?php foreach ( $my_items as $item ):
-                $is_open      = ( $item->status !== 'closed' );
-                $is_direct    = ( (int) $item->assigned_to === $current_user_id );
-                $is_urgent    = ! empty( $item->is_urgent );
-                $min_level    = max( 1, (int) ( $item->min_level ?? 1 ) );
-                $guild_id     = (int) ( $item->guild_id ?? 0 );
-                $guild_obj    = ( $guild_id > 0 && isset( $guilds_by_id[ $guild_id ] ) ) ? $guilds_by_id[ $guild_id ] : null;
-                $guild_ok     = function_exists( 'sgd_user_matches_todo_guild' ) ? sgd_user_matches_todo_guild( $guild_id, $current_user_id ) : true;
-                $can_finish_u = $is_open && $is_urgent && $guild_ok && ( $current_user_lv >= $min_level );
-                $completed_u  = ( ! empty( $item->completed_by ) ) ? get_user_by( 'id', (int) $item->completed_by ) : null;
-                $help_st      = (string) ( $item->help_status ?: 'none' );
-                $proj_id      = (int) ( $item->project_id ?? 0 );
-                $proj_obj     = ( $proj_id > 0 && isset( $projects_by_id[ $proj_id ] ) ) ? $projects_by_id[ $proj_id ] : null;
-                $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
-                if ( $is_urgent ) {
-                    $source_lbl = ( $proj_obj ? '🏗️ ' . $proj_obj->name . ' · ' : '' ) . '⚡ Urgent Quest · Anyone (Min. Lv.' . $min_level . ')';
-                } elseif ( $proj_obj ) {
-                    $source_lbl = '🏗️ ' . $proj_obj->name . ( $is_direct ? '' : ' · 🌐 All Heroes' );
-                } else {
-                    $source_lbl = $is_direct ? 'To Do List · Assigned to you' : 'To Do List · 🌐 All Heroes';
+        <?php else:
+            $project_groups = [];
+            foreach ( $my_items as $item ) {
+                $pid = (int) ( $item->project_id ?? 0 );
+                if ( $pid > 0 && ! isset( $projects_by_id[ $pid ] ) ) {
+                    $pid = 0;
                 }
-                $search_str = strtolower( $item->title . ' ' . $source_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
-            ?>
-                <div class="sgd-mytask-card <?php echo ! $is_open ? 'is-closed' : ''; ?> <?php echo ( $is_open && $is_urgent ) ? 'is-urgent' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?> <?php echo ( $is_open && $help_st === 'requested' ) ? 'is-sos' : ''; ?>"
-                     data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
-                     data-urgent="<?php echo $is_urgent ? '1' : '0'; ?>"
-                     data-overdue="<?php echo ! empty( $dl_meta['is_overdue'] ) ? '1' : '0'; ?>"
-                     data-search="<?php echo esc_attr( $search_str ); ?>">
+                if ( ! isset( $project_groups[ $pid ] ) ) {
+                    $p_obj = ( $pid > 0 ) ? $projects_by_id[ $pid ] : null;
+                    $project_groups[ $pid ] = [
+                        'project_id' => $pid,
+                        'name'       => $p_obj ? $p_obj->name : 'Umum / Tanpa Proyek',
+                        'icon'       => $p_obj ? '🏗️' : '🏢',
+                        'region'     => $p_obj && ! empty( $p_obj->region_label ) ? (string) $p_obj->region_label : '',
+                        'open_cnt'   => 0,
+                        'urgent_cnt' => 0,
+                        'overdue_cnt'=> 0,
+                        'items'      => [],
+                    ];
+                }
+                $project_groups[ $pid ]['items'][] = $item;
+                if ( $item->status !== 'closed' ) {
+                    $project_groups[ $pid ]['open_cnt']++;
+                    if ( ! empty( $item->is_urgent ) ) {
+                        $project_groups[ $pid ]['urgent_cnt']++;
+                    }
+                    $dl_g = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'is_overdue' => false ];
+                    if ( ! empty( $dl_g['is_overdue'] ) ) {
+                        $project_groups[ $pid ]['overdue_cnt']++;
+                    }
+                }
+            }
 
-                    <!-- LEFT STATUS CIRCLE -->
-                    <div class="sgd-mytask-check-col">
-                        <?php if ( $can_manage ): ?>
-                            <form method="post" action="<?php echo esc_url( $task_url ); ?>" style="margin:0;">
-                                <input type="hidden" name="sgd_action" value="sgd_todo_toggle_status">
-                                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
-                                <input type="hidden" name="return_page" value="task">
-                                <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
-                                <button type="submit"
-                                        class="sgd-mytask-circle is-clickable <?php echo ! $is_open ? 'is-checked' : ''; ?>"
-                                        title="<?php echo $is_open ? 'Tandai selesai (Closed)' : 'Buka kembali (Open)'; ?>"
-                                        aria-label="<?php echo $is_open ? 'Mark closed' : 'Reopen task'; ?>">
-                                    <?php if ( ! $is_open ): ?>✓<?php endif; ?>
-                                </button>
-                            </form>
-                        <?php else: ?>
-                            <span class="sgd-mytask-circle <?php echo ! $is_open ? 'is-checked' : ''; ?>"
-                                  title="<?php echo $is_open ? 'Status: OPEN' : 'Status: CLOSED (Selesai)'; ?>">
-                                <?php if ( ! $is_open ): ?>✓<?php endif; ?>
-                            </span>
-                        <?php endif; ?>
-                    </div>
-
-                    <!-- CENTER TITLE & METADATA LINE (MATCHING ASSIGNED TO ME MOCKUP) -->
-                    <div class="sgd-mytask-body">
-                        <div class="sgd-mytask-title-row">
-                            <?php if ( $is_urgent ): ?>
-                                <span class="sgd-todo-urgent-badge">⚡ URGENT · Min. Lv.<?php echo (int) $min_level; ?></span>
-                            <?php endif; ?>
-                            <?php if ( $guild_obj ): ?>
-                                <span class="sgd-todo-guild-pill"><?php echo esc_html( ( $guild_obj->icon ?: '🛡️' ) . ' ' . $guild_obj->title ); ?></span>
-                            <?php endif; ?>
-                            <div class="sgd-mytask-title"><?php echo esc_html( $item->title ); ?></div>
-                        </div>
-
-                        <div class="sgd-mytask-meta">
-                            <span class="sgd-mytask-source"><?php echo esc_html( $source_lbl ); ?></span>
-
-                            <?php if ( ! empty( $dl_meta['formatted'] ) ): ?>
-                                <span class="sgd-mytask-dot">&middot;</span>
-                                <span class="sgd-mytask-deadline tone-<?php echo esc_attr( $dl_meta['tone'] ); ?>">
-                                    📅 <?php echo esc_html( $dl_meta['formatted'] ); ?>
-                                    <?php if ( ! empty( $dl_meta['tag'] ) ): ?>
-                                        <span class="sgd-mytask-dl-chip"><?php echo esc_html( $dl_meta['tag'] ); ?></span>
-                                    <?php endif; ?>
-                                </span>
-                            <?php endif; ?>
-
-                            <?php if ( (int) $item->reward > 0 ): ?>
-                                <span class="sgd-mytask-dot">&middot;</span>
-                                <span class="sgd-mytask-reward">+<?php echo number_format( (int) $item->reward ); ?> 💎</span>
-                            <?php endif; ?>
-
-                            <?php if ( $help_st === 'requested' ): ?>
-                                <span class="sgd-mytask-dot">&middot;</span>
-                                <span class="sgd-todo-beacon is-requested">🚨 SOS ACTIVE</span>
-                            <?php elseif ( $help_st === 'dispatched' ): ?>
-                                <span class="sgd-mytask-dot">&middot;</span>
-                                <span class="sgd-todo-beacon is-dispatched">🛡️ Help Dispatched</span>
-                            <?php elseif ( $help_st === 'resolved' ): ?>
-                                <span class="sgd-mytask-dot">&middot;</span>
-                                <span class="sgd-todo-beacon is-resolved">✅ Help Resolved</span>
-                            <?php endif; ?>
-                        </div>
-
-                        <?php if ( $help_st !== 'none' && ! empty( $item->help_notes ) ): ?>
-                            <div class="sgd-todo-help-note-inline is-<?php echo esc_attr( $help_st ); ?>">
-                                <?php echo $help_st === 'requested' ? '🚨' : ( $help_st === 'dispatched' ? '🛡️' : '✅' ); ?>
-                                Alasan Bantuan: <?php echo esc_html( $item->help_notes ); ?>
-                            </div>
-                        <?php endif; ?>
-                        <?php if ( ! $is_open && $completed_u ): ?>
-                            <div class="sgd-todo-finished-by">
-                                ✅ Diselesaikan oleh <strong><?php echo esc_html( $completed_u->display_name ); ?></strong>
-                            </div>
-                        <?php endif; ?>
-                    </div>
-
-                    <!-- RIGHT ACTIONS -->
-                    <div class="sgd-mytask-right">
-                        <?php if ( $is_open ): ?>
-                            <?php if ( $is_urgent ): ?>
-                                <?php if ( $can_finish_u ): ?>
-                                    <form method="post"
-                                          action="<?php echo esc_url( $task_url ); ?>"
-                                          style="display:inline; margin:0;"
-                                          onsubmit="return confirm('Selesaikan Urgent Quest \'<?php echo esc_js( $item->title ); ?>\' sekarang dan klaim +<?php echo (int) $item->reward; ?> 💎?');">
-                                        <input type="hidden" name="sgd_action" value="sgd_todo_complete_urgent">
-                                        <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
-                                        <input type="hidden" name="return_page" value="task">
-                                        <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
-                                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">⚡ Finish Quest</button>
-                                    </form>
-                                <?php else: ?>
-                                    <span class="sgd-todo-level-lock" title="Level Anda saat ini Lv.<?php echo (int) $current_user_lv; ?>. Butuh minimal Lv.<?php echo (int) $min_level; ?>.">
-                                        🔒 Min. Lv.<?php echo (int) $min_level; ?>
-                                    </span>
+            // Sort groups: named projects first (with open/urgent/overdue at top), then Umum / Tanpa Proyek
+            uasort( $project_groups, function( $a, $b ) {
+                $a_has_proj = $a['project_id'] > 0 ? 1 : 0;
+                $b_has_proj = $b['project_id'] > 0 ? 1 : 0;
+                if ( $a_has_proj !== $b_has_proj ) {
+                    return $b_has_proj - $a_has_proj;
+                }
+                $a_has_open = $a['open_cnt'] > 0 ? 1 : 0;
+                $b_has_open = $b['open_cnt'] > 0 ? 1 : 0;
+                if ( $a_has_open !== $b_has_open ) {
+                    return $b_has_open - $a_has_open;
+                }
+                if ( $a['urgent_cnt'] !== $b['urgent_cnt'] ) {
+                    return $b['urgent_cnt'] - $a['urgent_cnt'];
+                }
+                return strcasecmp( $a['name'], $b['name'] );
+            } );
+        ?>
+            <?php foreach ( $project_groups as $grp ): ?>
+                <section class="sgd-mytask-project-group" data-project-id="<?php echo (int) $grp['project_id']; ?>">
+                    <button type="button"
+                            class="sgd-mytask-group-header"
+                            aria-expanded="true"
+                            onclick="(function(btn){var sec=btn.closest('.sgd-mytask-project-group');if(!sec)return;var closed=sec.classList.toggle('is-collapsed');btn.setAttribute('aria-expanded',closed?'false':'true');})(this);">
+                        <div class="sgd-mytask-group-title-wrap">
+                            <span class="sgd-mytask-group-icon"><?php echo esc_html( $grp['icon'] ); ?></span>
+                            <div class="sgd-mytask-group-heading">
+                                <span class="sgd-mytask-group-name"><?php echo esc_html( $grp['name'] ); ?></span>
+                                <?php if ( $grp['region'] !== '' ): ?>
+                                    <span class="sgd-mytask-group-region">📍 <?php echo esc_html( $grp['region'] ); ?></span>
                                 <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <div class="sgd-mytask-group-badges">
+                            <?php if ( $grp['urgent_cnt'] > 0 ): ?>
+                                <span class="sgd-mytask-group-pill is-red">⚡ <?php echo (int) $grp['urgent_cnt']; ?> Urgent</span>
                             <?php endif; ?>
+                            <?php if ( $grp['overdue_cnt'] > 0 ): ?>
+                                <span class="sgd-mytask-group-pill is-amber">⏰ <?php echo (int) $grp['overdue_cnt']; ?> Overdue</span>
+                            <?php endif; ?>
+                            <span class="sgd-mytask-group-pill is-forest sgd-mytask-group-count">
+                                <?php echo count( $grp['items'] ); ?> Tugas
+                            </span>
+                            <span class="sgd-mytask-group-chevron" aria-hidden="true">▾</span>
+                        </div>
+                    </button>
 
-                            <button type="button"
-                                    class="sgd-btn sgd-btn-sm <?php echo $help_st === 'requested' ? 'sgd-btn-amber' : 'sgd-btn-red'; ?> sgd-mytask-help-btn"
-                                    data-todo-id="<?php echo (int) $item->id; ?>"
-                                    data-todo-title="<?php echo esc_attr( $item->title ); ?>"
-                                    data-help-notes="<?php echo esc_attr( (string) ( $item->help_notes ?? '' ) ); ?>">
-                                <?php echo $help_st === 'requested' ? '🚨 Update Help' : '🚨 Ask for Help'; ?>
-                            </button>
-                        <?php else: ?>
-                            <span class="sgd-todo-status-badge is-closed">CLOSED</span>
-                        <?php endif; ?>
+                    <div class="sgd-mytask-list">
+                        <?php foreach ( $grp['items'] as $item ):
+                            $is_open      = ( $item->status !== 'closed' );
+                            $is_direct    = ( (int) $item->assigned_to === $current_user_id );
+                            $is_urgent    = ! empty( $item->is_urgent );
+                            $min_level    = max( 1, (int) ( $item->min_level ?? 1 ) );
+                            $guild_id     = (int) ( $item->guild_id ?? 0 );
+                            $guild_obj    = ( $guild_id > 0 && isset( $guilds_by_id[ $guild_id ] ) ) ? $guilds_by_id[ $guild_id ] : null;
+                            $guild_ok     = function_exists( 'sgd_user_matches_todo_guild' ) ? sgd_user_matches_todo_guild( $guild_id, $current_user_id ) : true;
+                            $can_finish_u = $is_open && $is_urgent && $guild_ok && ( $current_user_lv >= $min_level );
+                            $completed_u  = ( ! empty( $item->completed_by ) ) ? get_user_by( 'id', (int) $item->completed_by ) : null;
+                            $help_st      = (string) ( $item->help_status ?: 'none' );
+                            $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
+                            if ( $is_urgent ) {
+                                $source_lbl = '⚡ Urgent Quest · Anyone (Min. Lv.' . $min_level . ')';
+                            } else {
+                                $source_lbl = $is_direct ? 'Assigned to you' : '🌐 All Heroes';
+                            }
+                            $search_str = strtolower( $item->title . ' ' . $grp['name'] . ' ' . $source_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
+                        ?>
+                            <div class="sgd-mytask-card <?php echo ! $is_open ? 'is-closed' : ''; ?> <?php echo ( $is_open && $is_urgent ) ? 'is-urgent' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?> <?php echo ( $is_open && $help_st === 'requested' ) ? 'is-sos' : ''; ?>"
+                                 data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
+                                 data-urgent="<?php echo $is_urgent ? '1' : '0'; ?>"
+                                 data-overdue="<?php echo ! empty( $dl_meta['is_overdue'] ) ? '1' : '0'; ?>"
+                                 data-search="<?php echo esc_attr( $search_str ); ?>">
+
+                                <!-- LEFT STATUS CIRCLE -->
+                                <div class="sgd-mytask-check-col">
+                                    <?php if ( $can_manage ): ?>
+                                        <form method="post" action="<?php echo esc_url( $task_url ); ?>" style="margin:0;">
+                                            <input type="hidden" name="sgd_action" value="sgd_todo_toggle_status">
+                                            <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                            <input type="hidden" name="return_page" value="task">
+                                            <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                            <button type="submit"
+                                                    class="sgd-mytask-circle is-clickable <?php echo ! $is_open ? 'is-checked' : ''; ?>"
+                                                    title="<?php echo $is_open ? 'Tandai selesai (Closed)' : 'Buka kembali (Open)'; ?>"
+                                                    aria-label="<?php echo $is_open ? 'Mark closed' : 'Reopen task'; ?>">
+                                                <?php if ( ! $is_open ): ?>✓<?php endif; ?>
+                                            </button>
+                                        </form>
+                                    <?php else: ?>
+                                        <span class="sgd-mytask-circle <?php echo ! $is_open ? 'is-checked' : ''; ?>"
+                                              title="<?php echo $is_open ? 'Status: OPEN' : 'Status: CLOSED (Selesai)'; ?>">
+                                            <?php if ( ! $is_open ): ?>✓<?php endif; ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+
+                                <!-- CENTER TITLE & METADATA LINE -->
+                                <div class="sgd-mytask-body">
+                                    <div class="sgd-mytask-title-row">
+                                        <?php if ( $is_urgent ): ?>
+                                            <span class="sgd-todo-urgent-badge">⚡ URGENT · Min. Lv.<?php echo (int) $min_level; ?></span>
+                                        <?php endif; ?>
+                                        <?php if ( $guild_obj ): ?>
+                                            <span class="sgd-todo-guild-pill"><?php echo esc_html( ( $guild_obj->icon ?: '🛡️' ) . ' ' . $guild_obj->title ); ?></span>
+                                        <?php endif; ?>
+                                        <div class="sgd-mytask-title"><?php echo esc_html( $item->title ); ?></div>
+                                    </div>
+
+                                    <div class="sgd-mytask-meta">
+                                        <span class="sgd-mytask-source"><?php echo esc_html( $source_lbl ); ?></span>
+
+                                        <?php if ( ! empty( $dl_meta['formatted'] ) ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-mytask-deadline tone-<?php echo esc_attr( $dl_meta['tone'] ); ?>">
+                                                📅 <?php echo esc_html( $dl_meta['formatted'] ); ?>
+                                                <?php if ( ! empty( $dl_meta['tag'] ) ): ?>
+                                                    <span class="sgd-mytask-dl-chip"><?php echo esc_html( $dl_meta['tag'] ); ?></span>
+                                                <?php endif; ?>
+                                            </span>
+                                        <?php endif; ?>
+
+                                        <?php if ( (int) $item->reward > 0 ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-mytask-reward">+<?php echo number_format( (int) $item->reward ); ?> 💎</span>
+                                        <?php endif; ?>
+
+                                        <?php if ( $help_st === 'requested' ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-todo-beacon is-requested">🚨 SOS ACTIVE</span>
+                                        <?php elseif ( $help_st === 'dispatched' ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-todo-beacon is-dispatched">🛡️ Help Dispatched</span>
+                                        <?php elseif ( $help_st === 'resolved' ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-todo-beacon is-resolved">✅ Help Resolved</span>
+                                        <?php endif; ?>
+                                    </div>
+
+                                    <?php if ( $help_st !== 'none' && ! empty( $item->help_notes ) ): ?>
+                                        <div class="sgd-todo-help-note-inline is-<?php echo esc_attr( $help_st ); ?>">
+                                            <?php echo $help_st === 'requested' ? '🚨' : ( $help_st === 'dispatched' ? '🛡️' : '✅' ); ?>
+                                            Alasan Bantuan: <?php echo esc_html( $item->help_notes ); ?>
+                                        </div>
+                                    <?php endif; ?>
+                                    <?php if ( ! $is_open && $completed_u ): ?>
+                                        <div class="sgd-todo-finished-by">
+                                            ✅ Diselesaikan oleh <strong><?php echo esc_html( $completed_u->display_name ); ?></strong>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+
+                                <!-- RIGHT ACTIONS -->
+                                <div class="sgd-mytask-right">
+                                    <?php if ( $is_open ): ?>
+                                        <?php if ( $is_urgent ): ?>
+                                            <?php if ( $can_finish_u ): ?>
+                                                <form method="post"
+                                                      action="<?php echo esc_url( $task_url ); ?>"
+                                                      style="display:inline; margin:0;"
+                                                      onsubmit="return confirm('Selesaikan Urgent Quest \'<?php echo esc_js( $item->title ); ?>\' sekarang dan klaim +<?php echo (int) $item->reward; ?> 💎?');">
+                                                    <input type="hidden" name="sgd_action" value="sgd_todo_complete_urgent">
+                                                    <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                                    <input type="hidden" name="return_page" value="task">
+                                                    <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">⚡ Finish Quest</button>
+                                                </form>
+                                            <?php else: ?>
+                                                <span class="sgd-todo-level-lock" title="Level Anda saat ini Lv.<?php echo (int) $current_user_lv; ?>. Butuh minimal Lv.<?php echo (int) $min_level; ?>.">
+                                                    🔒 Min. Lv.<?php echo (int) $min_level; ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+
+                                        <button type="button"
+                                                class="sgd-btn sgd-btn-sm <?php echo $help_st === 'requested' ? 'sgd-btn-amber' : 'sgd-btn-red'; ?> sgd-mytask-help-btn"
+                                                data-todo-id="<?php echo (int) $item->id; ?>"
+                                                data-todo-title="<?php echo esc_attr( $item->title ); ?>"
+                                                data-help-notes="<?php echo esc_attr( (string) ( $item->help_notes ?? '' ) ); ?>">
+                                            <?php echo $help_st === 'requested' ? '🚨 Update Help' : '🚨 Ask for Help'; ?>
+                                        </button>
+                                    <?php else: ?>
+                                        <span class="sgd-todo-status-badge is-closed">CLOSED</span>
+                                    <?php endif; ?>
+                                </div>
+
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-
-                </div>
+                </section>
             <?php endforeach; ?>
+
+            <div class="sgd-mytask-empty" id="sgd-mytask-filter-empty" style="display:none;">
+                <span style="font-size:32px; display:block; margin-bottom:6px;">🔍</span>
+                <strong>Tidak ada tugas yang cocok dengan filter ini.</strong>
+                <p>Coba pilih filter lain atau hapus kata kunci pencarian.</p>
+            </div>
         <?php endif; ?>
     </div>
 </div>
@@ -311,24 +397,44 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 (function() {
     var activeFilter = 'all';
     var searchInput = document.getElementById('sgd-mytask-search');
-    var cards = document.querySelectorAll('#sgd-mytask-list .sgd-mytask-card');
+    var groups = document.querySelectorAll('#sgd-mytask-list .sgd-mytask-project-group');
+    var filterEmpty = document.getElementById('sgd-mytask-filter-empty');
     var pills = document.querySelectorAll('#sgd-mytask-filter-pills .sgd-todo-pill');
 
     function applyFilters() {
         var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
-        cards.forEach(function(card) {
-            var st = card.getAttribute('data-status');
-            var urgent = card.getAttribute('data-urgent') === '1';
-            var overdue = card.getAttribute('data-overdue') === '1';
-            var txt = card.getAttribute('data-search') || '';
-            var ok = true;
-            if (activeFilter === 'open' && st !== 'open') ok = false;
-            else if (activeFilter === 'closed' && st !== 'closed') ok = false;
-            else if (activeFilter === 'urgent' && !urgent) ok = false;
-            else if (activeFilter === 'overdue' && !overdue) ok = false;
-            if (ok && q && txt.indexOf(q) === -1) ok = false;
-            card.style.display = ok ? '' : 'none';
+        var totalVisible = 0;
+
+        groups.forEach(function(group) {
+            var groupCards = group.querySelectorAll('.sgd-mytask-card');
+            var visibleInGroup = 0;
+
+            groupCards.forEach(function(card) {
+                var st = card.getAttribute('data-status');
+                var urgent = card.getAttribute('data-urgent') === '1';
+                var overdue = card.getAttribute('data-overdue') === '1';
+                var txt = card.getAttribute('data-search') || '';
+                var ok = true;
+                if (activeFilter === 'open' && st !== 'open') ok = false;
+                else if (activeFilter === 'closed' && st !== 'closed') ok = false;
+                else if (activeFilter === 'urgent' && !urgent) ok = false;
+                else if (activeFilter === 'overdue' && !overdue) ok = false;
+                if (ok && q && txt.indexOf(q) === -1) ok = false;
+                card.style.display = ok ? '' : 'none';
+                if (ok) visibleInGroup++;
+            });
+
+            group.style.display = visibleInGroup > 0 ? '' : 'none';
+            var cntBadge = group.querySelector('.sgd-mytask-group-count');
+            if (cntBadge) {
+                cntBadge.textContent = visibleInGroup + ' Tugas';
+            }
+            totalVisible += visibleInGroup;
         });
+
+        if (filterEmpty) {
+            filterEmpty.style.display = (groups.length > 0 && totalVisible === 0) ? '' : 'none';
+        }
     }
 
     pills.forEach(function(pill) {
