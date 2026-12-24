@@ -80,20 +80,28 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                 </div>
             </div>
 
-            <!-- Quick Action: Switch RPG Class -->
+            <!-- Quick Action: Switch RPG Class (Locked when sgd_lock_avatar_change is active) -->
+            <?php $avatar_change_locked = apply_filters( 'sgd_lock_avatar_change', true ); ?>
             <div class="sgd-armory-class-picker-quick">
-                <form method="post" id="sgd-class-switch-form" class="sgd-class-switch-form">
-                    <input type="hidden" name="sgd_action" value="sgd_change_rpg_class">
-                    <input type="hidden" name="redirect_to" value="character">
-                    <label class="sgd-class-picker-label">Hero Class:</label>
-                    <select name="rpg_class" onchange="this.form.submit()" class="sgd-class-select">
-                        <option value="paladin" <?php selected( $active_rpg_class, 'paladin' ); ?>>🛡️ Paladin (Holy Crusader)</option>
-                        <option value="warrior" <?php selected( $active_rpg_class, 'warrior' ); ?>>⚔️ Warrior (Colossus)</option>
-                        <option value="mage" <?php selected( $active_rpg_class, 'mage' ); ?>>🧙‍♂️ Mage (Archmage)</option>
-                        <option value="hunter" <?php selected( $active_rpg_class, 'hunter' ); ?>>🏹 Hunter (Ranger General)</option>
-                        <option value="shaman" <?php selected( $active_rpg_class, 'shaman' ); ?>>⚡ Shaman (Stormcaller)</option>
-                    </select>
-                </form>
+                <?php if ( $avatar_change_locked ): ?>
+                    <div class="sgd-class-switch-form" style="opacity:0.85;" title="Perubahan avatar sedang dikunci sementara">
+                        <span class="sgd-class-picker-label">🔒 Avatar Terkunci:</span>
+                        <strong style="font-size:12.5px; color:var(--sgd-charcoal);"><?php echo esc_html( ucfirst( $active_rpg_class ) ); ?></strong>
+                    </div>
+                <?php else: ?>
+                    <form method="post" id="sgd-class-switch-form" class="sgd-class-switch-form">
+                        <input type="hidden" name="sgd_action" value="sgd_change_rpg_class">
+                        <input type="hidden" name="redirect_to" value="character">
+                        <label class="sgd-class-picker-label">Hero Class:</label>
+                        <select name="rpg_class" onchange="this.form.submit()" class="sgd-class-select">
+                            <option value="paladin" <?php selected( $active_rpg_class, 'paladin' ); ?>>🛡️ Paladin (Holy Crusader)</option>
+                            <option value="warrior" <?php selected( $active_rpg_class, 'warrior' ); ?>>⚔️ Warrior (Colossus)</option>
+                            <option value="mage" <?php selected( $active_rpg_class, 'mage' ); ?>>🧙‍♂️ Mage (Archmage)</option>
+                            <option value="hunter" <?php selected( $active_rpg_class, 'hunter' ); ?>>🏹 Hunter (Ranger General)</option>
+                            <option value="shaman" <?php selected( $active_rpg_class, 'shaman' ); ?>>⚡ Shaman (Stormcaller)</option>
+                        </select>
+                    </form>
+                <?php endif; ?>
             </div>
 
         </div>
@@ -182,6 +190,7 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
 
                     <!-- Stage Model Controls Bar -->
                     <div class="sgd-stage-model-controls">
+                        <?php if ( empty( $avatar_change_locked ) ): ?>
                         <div class="sgd-model-class-buttons">
                             <?php 
                             $classes_list = [
@@ -202,6 +211,7 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                                 </button>
                             <?php endforeach; ?>
                         </div>
+                        <?php endif; ?>
 
                         <div class="sgd-model-toggles">
                             <button type="button" class="sgd-toggle-fx-btn active" id="sgd-fx-glow-toggle" onclick="sgdToggleCombatAura()" title="Toggle 16-Bit Elemental Aura & Runes">

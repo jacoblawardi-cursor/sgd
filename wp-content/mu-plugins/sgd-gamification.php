@@ -3628,8 +3628,17 @@ function sgd_handle_form_actions() {
         exit;
     }
 
-    // Change RPG Character Class Action (WoW Armory)
+    // Change RPG Character Class / Avatar Action (temporarily locked)
     if ( $action === 'sgd_change_rpg_class' ) {
+        $avatar_locked = apply_filters( 'sgd_lock_avatar_change', true );
+        if ( $avatar_locked ) {
+            if ( ! empty( $_POST['is_ajax'] ) ) {
+                wp_send_json_error( [ 'message' => '🔒 Perubahan avatar sedang dikunci sementara.' ], 403 );
+            }
+            sgd_set_flash( 'error', '🔒 Perubahan avatar sedang dikunci sementara.' );
+            wp_safe_redirect( sgd_get_portal_url( 'character' ) );
+            exit;
+        }
         $rpg_class = sanitize_text_field( $_POST['rpg_class'] ?? 'paladin' );
         if ( ! empty( $rpg_class ) ) {
             sgd_set_user_rpg_class( $current_user_id, $rpg_class );
