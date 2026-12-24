@@ -3611,8 +3611,14 @@ function sgd_handle_form_actions() {
         exit;
     }
 
-    // Change Hero Avatar Action
+    // Change Hero Avatar Action (temporarily locked)
     if ( $action === 'sgd_change_avatar' ) {
+        $avatar_locked = apply_filters( 'sgd_lock_avatar_change', true );
+        if ( $avatar_locked ) {
+            sgd_set_flash( 'error', '🔒 Perubahan avatar sedang dikunci sementara.' );
+            wp_safe_redirect( wp_get_referer() ?: sgd_get_portal_url() );
+            exit;
+        }
         $avatar_icon = sanitize_text_field( $_POST['avatar_icon'] ?? '⚔️' );
         if ( ! empty( $avatar_icon ) ) {
             sgd_set_user_avatar( $current_user_id, $avatar_icon );

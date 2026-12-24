@@ -167,7 +167,8 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-portrait-icon-link" style="text-decoration:none; display:flex; align-items:center; justify-content:center; width:100%; height:100%;" title="Buka Lembar Karakter (Armory)">
                         <span class="sgd-portrait-icon sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $user_avatar, 42 ) : $user_avatar; ?></span>
                     </a>
-                    <?php if ( $is_logged_in ): ?>
+                    <?php $avatar_change_locked = apply_filters( 'sgd_lock_avatar_change', true ); ?>
+                    <?php if ( $is_logged_in && ! $avatar_change_locked ): ?>
                         <button type="button" class="sgd-avatar-modal-trigger" title="Change Hero Avatar">✎</button>
                     <?php endif; ?>
                     <span class="sgd-unit-level <?php echo $is_lvl30_plus ? 'sgd-level-gold-crest' : ''; ?>" title="Hero Level: <?php echo $xp_data['level']; ?><?php echo $is_lvl30_plus ? ' (Mythic Level 30+ Paragon!)' : ''; ?>">
@@ -702,6 +703,7 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
             </div>
         </div>
 
+        <?php if ( empty( $avatar_change_locked ) ): ?>
         <!-- HERO AVATAR WARDROBE MODAL (FOR EMPLOYEES) -->
         <div id="sgd-avatar-modal" class="sgd-modal" style="display:none;">
             <div class="sgd-modal-dialog" style="max-width:480px;">
@@ -772,4 +774,5 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
             }
         });
         </script>
+        <?php endif; ?>
     <?php endif; ?>
