@@ -356,8 +356,12 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                         $help_u       = ( (int) $item->help_requested_by > 0 ) ? get_user_by( 'id', (int) $item->help_requested_by ) : null;
                         $can_ask_help = $is_open && ( $can_manage || $is_mine_row );
                         $can_finish_u = $is_open && $is_urgent && $guild_ok && ( $current_user_lv >= $min_level );
+                        $can_finish   = function_exists( 'sgd_user_can_finish_todo' ) ? sgd_user_can_finish_todo( $item, $current_user_id ) : ( $is_open && ( $can_finish_u || ( ! $is_urgent && ( $can_manage || $is_mine_row ) ) ) );
+                        $comp_at_fmt  = ( ! empty( $item->completed_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $item->completed_at ) : '';
+                        $proof_photo  = trim( (string) ( $item->proof_photo_url ?? '' ) );
+                        $comp_comment = trim( (string) ( $item->completion_comment ?? '' ) );
                         $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
-                        $search_blob  = strtolower( $item->title . ' ' . $proj_lbl . ' ' . $guild_lbl . ' ' . $assigned_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
+                        $search_blob  = strtolower( $item->title . ' ' . $proj_lbl . ' ' . $guild_lbl . ' ' . $assigned_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment );
                     ?>
                         <tr class="sgd-todo-row <?php echo $is_urgent && $is_open ? 'is-urgent-row' : ''; ?> <?php echo $help_st === 'requested' && $is_open ? 'is-sos-row' : ''; ?> <?php echo ! $is_open ? 'is-closed-row' : ''; ?>"
                             data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
@@ -383,8 +387,42 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                                         <?php endif; ?>
                                     </div>
                                     <div class="sgd-todo-title-text"><?php echo esc_html( $item->title ); ?></div>
-                                    <?php if ( ! $is_open && $completed_u ): ?>
-                                        <div class="sgd-todo-finished-by">✅ Diselesaikan oleh <strong><?php echo esc_html( $completed_u->display_name ); ?></strong></div>
+                                    <?php if ( ! $is_open && ( $completed_u || $proof_photo !== '' || $comp_comment !== '' ) ): ?>
+                                        <div class="sgd-todo-proof-summary is-compact">
+                                            <?php if ( $proof_photo !== '' ): ?>
+                                                <button type="button"
+                                                        class="sgd-todo-proof-thumb-btn sgd-todo-proof-lightbox-trigger"
+                                                        data-proof-src="<?php echo esc_url( $proof_photo ); ?>"
+                                                        data-proof-title="<?php echo esc_attr( $item->title ); ?>"
+                                                        data-proof-by="<?php echo esc_attr( $completed_u ? $completed_u->display_name : '' ); ?>"
+                                                        data-proof-at="<?php echo esc_attr( $comp_at_fmt ); ?>"
+                                                        data-proof-comment="<?php echo esc_attr( $comp_comment ); ?>"
+                                                        title="Lihat foto bukti penyelesaian">
+                                                    <img src="<?php echo esc_url( $proof_photo ); ?>" alt="Bukti foto" class="sgd-todo-proof-thumb" loading="lazy">
+                                                </button>
+                                            <?php endif; ?>
+                                            <div class="sgd-todo-proof-details">
+                                                <?php if ( $completed_u ): ?>
+                                                    <div class="sgd-todo-finished-by" style="margin-top:0;">
+                                                        ✅ Diselesaikan oleh <strong><?php echo esc_html( $completed_u->display_name ); ?></strong><?php if ( $comp_at_fmt !== '' ): ?> <span class="sgd-todo-finished-at">· <?php echo esc_html( $comp_at_fmt ); ?></span><?php endif; ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                                <?php if ( $comp_comment !== '' ): ?>
+                                                    <div class="sgd-todo-proof-comment">💬 <?php echo esc_html( $comp_comment ); ?></div>
+                                                <?php endif; ?>
+                                                <?php if ( $proof_photo !== '' ): ?>
+                                                    <button type="button"
+                                                            class="sgd-todo-proof-view-link sgd-todo-proof-lightbox-trigger"
+                                                            data-proof-src="<?php echo esc_url( $proof_photo ); ?>"
+                                                            data-proof-title="<?php echo esc_attr( $item->title ); ?>"
+                                                            data-proof-by="<?php echo esc_attr( $completed_u ? $completed_u->display_name : '' ); ?>"
+                                                            data-proof-at="<?php echo esc_attr( $comp_at_fmt ); ?>"
+                                                            data-proof-comment="<?php echo esc_attr( $comp_comment ); ?>">
+                                                        📸 Lihat Bukti
+                                                    </button>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -481,27 +519,27 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                             <!-- ACTIONS -->
                             <td style="text-align:right; white-space:nowrap;">
                                 <div class="sgd-todo-actions">
-                                    <?php if ( $is_open && $is_urgent ): ?>
-                                        <?php if ( $can_finish_u ): ?>
-                                            <form method="post"
-                                                  action="<?php echo esc_url( $todo_url ); ?>"
-                                                  style="display:inline;"
-                                                  onsubmit="return confirm('Selesaikan Urgent Quest \'<?php echo esc_js( $item->title ); ?>\' sekarang dan klaim reward +<?php echo (int) $item->reward; ?> 💎?');">
-                                                <input type="hidden" name="sgd_action" value="sgd_todo_complete_urgent">
-                                                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
-                                                <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
-                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" title="Selesaikan Urgent Quest dan klaim reward">
-                                                    ⚡ Finish Quest
-                                                </button>
-                                            </form>
-                                        <?php elseif ( ! $guild_ok && $guild_obj ): ?>
-                                            <span class="sgd-todo-level-lock" title="Urgent Quest ini dibatasi khusus untuk anggota Guild <?php echo esc_attr( $guild_obj->title ); ?>.">
-                                                🔒 Guild: <?php echo esc_html( $guild_obj->title ); ?>
-                                            </span>
-                                        <?php else: ?>
-                                            <span class="sgd-todo-level-lock" title="Level Anda saat ini Lv.<?php echo (int) $current_user_lv; ?>. Butuh minimal Lv.<?php echo (int) $min_level; ?> untuk menyelesaikan.">
-                                                🔒 Min. Lv.<?php echo (int) $min_level; ?>
-                                            </span>
+                                    <?php if ( $is_open ): ?>
+                                        <?php if ( $can_finish ): ?>
+                                            <button type="button"
+                                                    class="sgd-btn sgd-btn-sm sgd-btn-green sgd-todo-finish-trigger"
+                                                    data-todo-id="<?php echo (int) $item->id; ?>"
+                                                    data-todo-title="<?php echo esc_attr( $item->title ); ?>"
+                                                    data-todo-reward="<?php echo (int) $item->reward; ?>"
+                                                    data-is-urgent="<?php echo $is_urgent ? '1' : '0'; ?>"
+                                                    title="Selesaikan tugas dengan foto bukti &amp; komentar">
+                                                <?php echo $is_urgent ? '⚡ Finish Quest' : '✅ Finish'; ?>
+                                            </button>
+                                        <?php elseif ( $is_urgent ): ?>
+                                            <?php if ( ! $guild_ok && $guild_obj ): ?>
+                                                <span class="sgd-todo-level-lock" title="Urgent Quest ini dibatasi khusus untuk anggota Guild <?php echo esc_attr( $guild_obj->title ); ?>.">
+                                                    🔒 Guild: <?php echo esc_html( $guild_obj->title ); ?>
+                                                </span>
+                                            <?php else: ?>
+                                                <span class="sgd-todo-level-lock" title="Level Anda saat ini Lv.<?php echo (int) $current_user_lv; ?>. Butuh minimal Lv.<?php echo (int) $min_level; ?> untuk menyelesaikan.">
+                                                    🔒 Min. Lv.<?php echo (int) $min_level; ?>
+                                                </span>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     <?php endif; ?>
 
@@ -560,6 +598,88 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                 <?php endif; ?>
             </tbody>
         </table>
+    </div>
+</div>
+
+<!-- FINISH TASK (PHOTO PROOF & COMMENT) MODAL -->
+<div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-todo-finish-modal" onclick="if(event.target===this)this.classList.remove('open');">
+    <div class="sgd-modal-box" style="max-width:500px;">
+        <div class="sgd-modal-header">
+            <h3 class="sgd-modal-title">✅ Finish Task — Photo Proof &amp; Comment</h3>
+            <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-todo-finish-modal').classList.remove('open');">&times;</button>
+        </div>
+        <form method="post" action="<?php echo esc_url( $todo_url ); ?>" enctype="multipart/form-data" id="sgd-todo-finish-form">
+            <input type="hidden" name="sgd_action" value="sgd_todo_complete">
+            <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+            <input type="hidden" name="return_page" value="todo-list">
+            <input type="hidden" name="todo_id" id="sgd-todo-finish-id" value="">
+            <div class="sgd-modal-body">
+                <div class="sgd-finish-task-banner">
+                    <div>
+                        <span class="sgd-finish-task-lbl">Tugas:</span>
+                        <strong id="sgd-todo-finish-title-display"></strong>
+                    </div>
+                    <span class="sgd-mytask-reward" id="sgd-todo-finish-reward-display">+0 💎</span>
+                </div>
+
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label" for="sgd-todo-proof-photo">📸 Photo Proof (Foto Bukti Penyelesaian) *</label>
+                    <label class="sgd-proof-upload-box" for="sgd-todo-proof-photo">
+                        <input type="file"
+                               id="sgd-todo-proof-photo"
+                               name="proof_photo"
+                               accept="image/*"
+                               class="sgd-proof-file-input"
+                               required>
+                        <div class="sgd-proof-upload-placeholder" id="sgd-todo-proof-placeholder">
+                            <span style="font-size:28px; line-height:1;">📷</span>
+                            <strong>Pilih atau Ambil Foto Bukti</strong>
+                            <small>JPG, PNG, WEBP, GIF</small>
+                        </div>
+                        <div class="sgd-proof-preview-wrap" id="sgd-todo-proof-preview-wrap" style="display:none;">
+                            <img id="sgd-todo-proof-preview-img" src="" alt="Preview bukti foto" class="sgd-proof-preview-img">
+                            <span class="sgd-proof-preview-name" id="sgd-todo-proof-preview-name"></span>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="sgd-form-group">
+                    <label class="sgd-form-label" for="sgd-todo-completion-comment">💬 Comment / Catatan Penyelesaian *</label>
+                    <textarea id="sgd-todo-completion-comment"
+                              name="completion_comment"
+                              rows="3"
+                              class="sgd-form-textarea"
+                              placeholder="Tuliskan ringkasan hasil pekerjaan yang sudah diselesaikan..."
+                              required></textarea>
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-todo-finish-modal').classList.remove('open');">Batal</button>
+                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" id="sgd-todo-finish-submit-btn">✅ Submit Proof &amp; Finish</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- PHOTO PROOF LIGHTBOX MODAL -->
+<div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-todo-proof-lightbox" onclick="if(event.target===this)this.classList.remove('open');">
+    <div class="sgd-modal-box" style="max-width:620px;">
+        <div class="sgd-modal-header">
+            <h3 class="sgd-modal-title" id="sgd-todo-lightbox-title">📸 Bukti Penyelesaian Tugas</h3>
+            <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-todo-proof-lightbox').classList.remove('open');">&times;</button>
+        </div>
+        <div class="sgd-modal-body">
+            <div class="sgd-proof-lightbox-frame">
+                <img id="sgd-todo-lightbox-img" src="" alt="Bukti penyelesaian" class="sgd-proof-lightbox-img">
+            </div>
+            <div class="sgd-proof-lightbox-meta" id="sgd-todo-lightbox-meta"></div>
+            <div class="sgd-proof-lightbox-comment" id="sgd-todo-lightbox-comment"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:12px;">
+                <a id="sgd-todo-lightbox-open" href="#" target="_blank" rel="noopener noreferrer" class="sgd-btn sgd-btn-sm sgd-btn-blue">🔗 Buka Gambar Penuh</a>
+                <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" onclick="document.getElementById('sgd-todo-proof-lightbox').classList.remove('open');">Tutup</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -686,6 +806,106 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             helpNotesEl.value = btn.getAttribute('data-help-notes') || '';
             helpModal.classList.add('open');
             helpNotesEl.focus();
+        });
+    });
+
+    // Finish task modal (photo proof + comment)
+    var finishModal = document.getElementById('sgd-todo-finish-modal');
+    var finishForm = document.getElementById('sgd-todo-finish-form');
+    var finishId = document.getElementById('sgd-todo-finish-id');
+    var finishTitle = document.getElementById('sgd-todo-finish-title-display');
+    var finishReward = document.getElementById('sgd-todo-finish-reward-display');
+    var finishPhoto = document.getElementById('sgd-todo-proof-photo');
+    var finishPlaceholder = document.getElementById('sgd-todo-proof-placeholder');
+    var finishPreviewWrap = document.getElementById('sgd-todo-proof-preview-wrap');
+    var finishPreviewImg = document.getElementById('sgd-todo-proof-preview-img');
+    var finishPreviewName = document.getElementById('sgd-todo-proof-preview-name');
+    var finishComment = document.getElementById('sgd-todo-completion-comment');
+    var finishSubmit = document.getElementById('sgd-todo-finish-submit-btn');
+
+    function resetTodoFinishPreview() {
+        if (finishPhoto) finishPhoto.value = '';
+        if (finishPreviewImg) finishPreviewImg.src = '';
+        if (finishPreviewName) finishPreviewName.textContent = '';
+        if (finishPreviewWrap) finishPreviewWrap.style.display = 'none';
+        if (finishPlaceholder) finishPlaceholder.style.display = '';
+    }
+
+    document.querySelectorAll('.sgd-todo-finish-trigger').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!finishModal) return;
+            var rwd = parseInt(btn.getAttribute('data-todo-reward') || '0', 10) || 0;
+            finishId.value = btn.getAttribute('data-todo-id') || '';
+            finishTitle.textContent = btn.getAttribute('data-todo-title') || '';
+            if (finishReward) {
+                finishReward.textContent = '+' + rwd.toLocaleString() + ' 💎';
+                finishReward.style.display = rwd > 0 ? '' : 'none';
+            }
+            if (finishComment) finishComment.value = '';
+            resetTodoFinishPreview();
+            if (finishSubmit) {
+                finishSubmit.disabled = false;
+                finishSubmit.textContent = '✅ Submit Proof & Finish';
+            }
+            finishModal.classList.add('open');
+        });
+    });
+
+    if (finishPhoto) {
+        finishPhoto.addEventListener('change', function() {
+            var file = finishPhoto.files && finishPhoto.files[0];
+            if (!file) {
+                resetTodoFinishPreview();
+                return;
+            }
+            if (finishPreviewName) finishPreviewName.textContent = file.name;
+            var reader = new FileReader();
+            reader.onload = function(ev) {
+                if (finishPreviewImg) finishPreviewImg.src = ev.target.result;
+                if (finishPlaceholder) finishPlaceholder.style.display = 'none';
+                if (finishPreviewWrap) finishPreviewWrap.style.display = '';
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    if (finishForm) {
+        finishForm.addEventListener('submit', function() {
+            if (finishSubmit) {
+                finishSubmit.disabled = true;
+                finishSubmit.textContent = '⏳ Mengunggah bukti...';
+            }
+        });
+    }
+
+    // Proof lightbox
+    var lightbox = document.getElementById('sgd-todo-proof-lightbox');
+    var lbTitle = document.getElementById('sgd-todo-lightbox-title');
+    var lbImg = document.getElementById('sgd-todo-lightbox-img');
+    var lbMeta = document.getElementById('sgd-todo-lightbox-meta');
+    var lbComment = document.getElementById('sgd-todo-lightbox-comment');
+    var lbOpen = document.getElementById('sgd-todo-lightbox-open');
+
+    document.querySelectorAll('.sgd-todo-proof-lightbox-trigger').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!lightbox) return;
+            var src = btn.getAttribute('data-proof-src') || '';
+            var title = btn.getAttribute('data-proof-title') || 'Bukti Penyelesaian Tugas';
+            var by = btn.getAttribute('data-proof-by') || '';
+            var at = btn.getAttribute('data-proof-at') || '';
+            var cmt = btn.getAttribute('data-proof-comment') || '';
+            if (lbTitle) lbTitle.textContent = '📸 ' + title;
+            if (lbImg) lbImg.src = src;
+            if (lbOpen) lbOpen.href = src;
+            if (lbMeta) {
+                lbMeta.textContent = by ? ('Diselesaikan oleh ' + by + (at ? ' · ' + at : '')) : at;
+                lbMeta.style.display = lbMeta.textContent ? '' : 'none';
+            }
+            if (lbComment) {
+                lbComment.textContent = cmt ? ('💬 ' + cmt) : '';
+                lbComment.style.display = cmt ? '' : 'none';
+            }
+            lightbox.classList.add('open');
         });
     });
 })();

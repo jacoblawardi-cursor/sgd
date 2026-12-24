@@ -32,6 +32,8 @@ function sgd_install_todo_list_table() {
         min_level INT UNSIGNED NOT NULL DEFAULT 1,
         completed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
         completed_at DATETIME DEFAULT NULL,
+        proof_photo_url TEXT DEFAULT NULL,
+        completion_comment TEXT DEFAULT NULL,
         status VARCHAR(20) NOT NULL DEFAULT 'open',
         help_status VARCHAR(20) NOT NULL DEFAULT 'none',
         help_requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -88,6 +90,12 @@ function sgd_ensure_todo_list_schema() {
     }
     if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'completed_at'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN completed_at DATETIME DEFAULT NULL AFTER completed_by" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'proof_photo_url'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN proof_photo_url TEXT DEFAULT NULL AFTER completed_at" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'completion_comment'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN completion_comment TEXT DEFAULT NULL AFTER proof_photo_url" );
     }
 }
 
@@ -163,6 +171,53 @@ function sgd_user_can_finish_urgent_todo( $item, $user_id = 0 ) {
         return false;
     }
     return sgd_get_todo_user_level( $user_id ) >= $min_level;
+}
+
+/**
+ * Check whether $user_id is eligible to finish any open To Do item (regular or urgent) with photo proof & comment.
+ */
+function sgd_user_can_finish_todo( $item, $user_id = 0 ) {
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 || ! $item ) {
+        return false;
+    }
+    $status = is_object( $item ) ? (string) ( $item->status ?? 'open' ) : (string) ( $item['status'] ?? 'open' );
+    if ( $status !== 'open' ) {
+        return false;
+    }
+    $is_urgent = is_object( $item ) ? ! empty( $item->is_urgent ) : ! empty( $item['is_urgent'] );
+    if ( $is_urgent ) {
+        return sgd_user_can_finish_urgent_todo( $item, $user_id );
+    }
+    if ( sgd_user_can_manage_todo_list( $user_id ) ) {
+        return true;
+    }
+    $assigned_to = is_object( $item ) ? (int) ( $item->assigned_to ?? 0 ) : (int) ( $item['assigned_to'] ?? 0 );
+    if ( $assigned_to === $user_id ) {
+        return true;
+    }
+    if ( $assigned_to === 0 ) {
+        $guild_id = max( 0, is_object( $item ) ? (int) ( $item->guild_id ?? 0 ) : (int) ( $item['guild_id'] ?? 0 ) );
+        return sgd_user_matches_todo_guild( $guild_id, $user_id );
+    }
+    return false;
+}
+
+/**
+ * Format a MySQL completion timestamp in Indonesian (e.g. "Kam, 24 Des 2026 · 17:35").
+ */
+function sgd_format_todo_completed_at( $mysql_dt ) {
+    $raw = trim( (string) $mysql_dt );
+    if ( $raw === '' || $raw === '0000-00-00 00:00:00' ) {
+        return '';
+    }
+    $ts = strtotime( $raw );
+    if ( ! $ts ) {
+        return '';
+    }
+    $hari_id  = [ 'Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab' ];
+    $bulan_id = [ 1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des' ];
+    return $hari_id[ (int) date( 'w', $ts ) ] . ', ' . date( 'j', $ts ) . ' ' . $bulan_id[ (int) date( 'n', $ts ) ] . ' ' . date( 'Y', $ts ) . ' · ' . date( 'H:i', $ts );
 }
 
 /**
@@ -379,6 +434,7 @@ function sgd_handle_todo_list_actions() {
         'sgd_todo_toggle_status',
         'sgd_todo_ask_help',
         'sgd_todo_update_help',
+        'sgd_todo_complete',
         'sgd_todo_complete_urgent',
     ];
     if ( ! in_array( $action, $todo_actions, true ) ) {
@@ -632,41 +688,89 @@ function sgd_handle_todo_list_actions() {
         exit;
     }
 
-    // 6. Anyone Meeting Min Level Can Finish an Open Urgent Quest
-    if ( $action === 'sgd_todo_complete_urgent' ) {
+    // 6. Finish Task (Regular or Urgent Quest) with Required Photo Proof & Comment
+    if ( $action === 'sgd_todo_complete' || $action === 'sgd_todo_complete_urgent' ) {
         $item_id = (int) ( $_POST['todo_id'] ?? 0 );
         $item    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
 
         if ( ! $item ) {
-            sgd_set_flash( 'error', '⚠️ Urgent Quest tidak ditemukan.' );
-            wp_safe_redirect( $todo_url );
-            exit;
-        }
-        if ( empty( $item->is_urgent ) ) {
-            sgd_set_flash( 'error', '⛔ Tugas ini bukan Urgent Quest. Hanya Direktur atau Manager yang dapat menutup tugas biasa.' );
+            sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan.' );
             wp_safe_redirect( $todo_url );
             exit;
         }
         if ( $item->status !== 'open' ) {
-            sgd_set_flash( 'error', '⚠️ Urgent Quest ini sudah diselesaikan sebelumnya.' );
+            sgd_set_flash( 'error', '⚠️ Tugas ini sudah diselesaikan sebelumnya.' );
             wp_safe_redirect( $todo_url );
             exit;
         }
 
-        $req_guild_id = max( 0, (int) ( $item->guild_id ?? 0 ) );
-        if ( $req_guild_id > 0 && ! sgd_user_matches_todo_guild( $req_guild_id, $current_user_id ) ) {
-            sgd_set_flash( 'error', "🔒 Urgent Quest \"{$item->title}\" dibatasi khusus untuk anggota Guild yang ditentukan." );
+        $is_urgent_item = ! empty( $item->is_urgent );
+        if ( $is_urgent_item ) {
+            $req_guild_id = max( 0, (int) ( $item->guild_id ?? 0 ) );
+            if ( $req_guild_id > 0 && ! sgd_user_matches_todo_guild( $req_guild_id, $current_user_id ) ) {
+                sgd_set_flash( 'error', "🔒 Urgent Quest \"{$item->title}\" dibatasi khusus untuk anggota Guild yang ditentukan." );
+                wp_safe_redirect( $todo_url );
+                exit;
+            }
+            $min_level  = max( 1, (int) ( $item->min_level ?? 1 ) );
+            $user_level = sgd_get_todo_user_level( $current_user_id );
+            if ( $user_level < $min_level ) {
+                sgd_set_flash( 'error', "🔒 Level Anda (Lv.{$user_level}) belum memenuhi syarat minimum (Min. Lv.{$min_level}) untuk menyelesaikan Urgent Quest \"{$item->title}\"." );
+                wp_safe_redirect( $todo_url );
+                exit;
+            }
+        } elseif ( ! sgd_user_can_finish_todo( $item, $current_user_id ) ) {
+            sgd_set_flash( 'error', '⛔ Anda hanya dapat menyelesaikan tugas yang ditugaskan kepada Anda atau Guild Anda.' );
             wp_safe_redirect( $todo_url );
             exit;
         }
 
-        $min_level  = max( 1, (int) ( $item->min_level ?? 1 ) );
-        $user_level = sgd_get_todo_user_level( $current_user_id );
-        if ( $user_level < $min_level ) {
-            sgd_set_flash( 'error', "🔒 Level Anda (Lv.{$user_level}) belum memenuhi syarat minimum (Min. Lv.{$min_level}) untuk menyelesaikan Urgent Quest \"{$item->title}\"." );
+        // Require completion comment
+        $completion_comment = trim( sanitize_textarea_field( wp_unslash( $_POST['completion_comment'] ?? '' ) ) );
+        if ( $completion_comment === '' ) {
+            sgd_set_flash( 'error', '⚠️ Komentar / catatan penyelesaian wajib diisi sebelum menyelesaikan tugas.' );
             wp_safe_redirect( $todo_url );
             exit;
         }
+
+        // Require photo proof upload
+        if ( empty( $_FILES['proof_photo'] ) || empty( $_FILES['proof_photo']['name'] ) ) {
+            sgd_set_flash( 'error', '⚠️ Foto bukti penyelesaian wajib diunggah sebelum menyelesaikan tugas.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        $upload_err = (int) ( $_FILES['proof_photo']['error'] ?? UPLOAD_ERR_NO_FILE );
+        if ( $upload_err !== UPLOAD_ERR_OK ) {
+            sgd_set_flash( 'error', '⚠️ Gagal mengunggah foto bukti (kode error: ' . $upload_err . '). Pastikan ukuran foto tidak terlalu besar.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+        require_once ABSPATH . 'wp-admin/includes/image.php';
+        require_once ABSPATH . 'wp-admin/includes/media.php';
+
+        $allowed_mimes = [
+            'jpg|jpeg|jpe' => 'image/jpeg',
+            'png'          => 'image/png',
+            'gif'          => 'image/gif',
+            'webp'         => 'image/webp',
+            'heic'         => 'image/heic',
+            'heif'         => 'image/heif',
+        ];
+        $uploaded = wp_handle_upload( $_FILES['proof_photo'], [
+            'test_form' => false,
+            'mimes'     => $allowed_mimes,
+        ] );
+
+        if ( ! $uploaded || isset( $uploaded['error'] ) || empty( $uploaded['url'] ) ) {
+            $err_detail = isset( $uploaded['error'] ) ? (string) $uploaded['error'] : 'Format file harus berupa gambar (JPG, PNG, WEBP, GIF).';
+            sgd_set_flash( 'error', '⚠️ Upload foto bukti gagal: ' . $err_detail );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        $proof_photo_url = esc_url_raw( $uploaded['url'] );
 
         // Atomic guarded update so rewards cannot be double-claimed concurrently
         $updated = $wpdb->query( $wpdb->prepare(
@@ -674,11 +778,15 @@ function sgd_handle_todo_list_actions() {
              SET status = 'closed',
                  completed_by = %d,
                  completed_at = %s,
+                 proof_photo_url = %s,
+                 completion_comment = %s,
                  help_status = CASE WHEN help_status = 'requested' THEN 'resolved' ELSE help_status END,
                  updated_at = %s
-             WHERE id = %d AND status = 'open' AND is_urgent = 1",
+             WHERE id = %d AND status = 'open'",
             $current_user_id,
             $now,
+            $proof_photo_url,
+            $completion_comment,
             $now,
             $item_id
         ) );
@@ -692,9 +800,13 @@ function sgd_handle_todo_list_actions() {
             if ( function_exists( 'sgd_add_xp' ) ) {
                 sgd_add_xp( $current_user_id, $reward_xp );
             }
-            sgd_set_flash( 'celebration', "⚡ Urgent Quest \"{$item->title}\" berhasil diselesaikan! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!" );
+            if ( $is_urgent_item ) {
+                sgd_set_flash( 'celebration', "⚡ Urgent Quest \"{$item->title}\" berhasil diselesaikan dengan bukti foto & komentar! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!" );
+            } else {
+                sgd_set_flash( 'celebration', "✅ Tugas \"{$item->title}\" berhasil diselesaikan dengan bukti foto & komentar! Anda memperoleh +{$reward_diamonds} 💎 & +{$reward_xp} XP!" );
+            }
         } else {
-            sgd_set_flash( 'error', '⚠️ Urgent Quest ini baru saja diselesaikan oleh anggota lain.' );
+            sgd_set_flash( 'error', '⚠️ Tugas ini baru saja diselesaikan oleh anggota lain.' );
         }
 
         wp_safe_redirect( $todo_url );
