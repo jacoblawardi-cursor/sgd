@@ -1067,6 +1067,10 @@ if ( $lens === 'technician' ) {
                                 🔒 Bonus Harian
                             </a>
                         <?php endif; ?>
+                    <?php else: ?>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                            ✅ Bonus Harian (Diklaim)
+                        </a>
                     <?php endif; ?>
                 </div>
             </div>

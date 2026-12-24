@@ -185,6 +185,10 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                         <span class="sgd-mb-ico">🎁</span>
                         <span class="sgd-mb-lbl">Rewards</span>
                     </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
+                        <span class="sgd-mb-ico">🎰</span>
+                        <span class="sgd-mb-lbl">Bonus Harian</span>
+                    </a>
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
                         <span class="sgd-mb-ico">🪪</span>
                         <span class="sgd-mb-lbl">Profil</span>

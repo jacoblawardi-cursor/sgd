@@ -139,35 +139,48 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
         <?php endif; ?>
     </div>
 
-    <!-- BONUS HARIAN (DAILY SPIN WHEEL) STATUS STRIP -->
-    <?php if ( ! $has_spun_today_task ): ?>
-        <?php if ( ! empty( $wheel_elig_task['unlocked'] ) ): ?>
-            <div class="sgd-mytask-wheel-banner is-unlocked">
-                <div class="sgd-mytask-wheel-banner-text">
-                    <span class="sgd-mytask-wheel-ico">🎰</span>
-                    <div>
-                        <strong>Bonus Harian (Spin Wheel) Terbuka!</strong>
-                        <p>Tugas harian Anda hari ini sudah selesai. Putar roda sekarang untuk klaim hadiah harian gratis.</p>
-                    </div>
+    <!-- BONUS HARIAN (DAILY SPIN WHEEL) STATUS STRIP (ALWAYS VISIBLE) -->
+    <?php if ( $has_spun_today_task ):
+        $today_wheel_prize = get_user_meta( $current_user_id, 'sgd_last_wheel_reward', true ) ?: 'Hadiah Harian';
+    ?>
+        <div class="sgd-mytask-wheel-banner is-claimed">
+            <div class="sgd-mytask-wheel-banner-text">
+                <span class="sgd-mytask-wheel-ico">🎉</span>
+                <div>
+                    <strong>Bonus Harian Hari Ini Sudah Diklaim</strong>
+                    <p>Hadiah hari ini: <strong><?php echo esc_html( $today_wheel_prize ); ?></strong> · Reset kembali pukul 00:00.</p>
                 </div>
-                <a href="<?php echo esc_url( $wheel_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
-                    🎰 Putar Bonus Harian
-                </a>
             </div>
-        <?php else: ?>
-            <div class="sgd-mytask-wheel-banner is-locked">
-                <div class="sgd-mytask-wheel-banner-text">
-                    <span class="sgd-mytask-wheel-ico">🔒</span>
-                    <div>
-                        <strong>Bonus Harian Terkunci (<?php echo (int) ( $wheel_elig_task['completed_today'] ?? 0 ); ?>/<?php echo max( 1, (int) ( $wheel_elig_task['required_today'] ?? 1 ) ); ?> Selesai)</strong>
-                        <p><?php echo esc_html( $wheel_elig_task['reason'] ?? 'Selesaikan tugas harian Anda hari ini untuk membuka Spin Wheel.' ); ?></p>
-                    </div>
+            <a href="<?php echo esc_url( $wheel_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                🎰 Lihat Bonus Harian
+            </a>
+        </div>
+    <?php elseif ( ! empty( $wheel_elig_task['unlocked'] ) ): ?>
+        <div class="sgd-mytask-wheel-banner is-unlocked">
+            <div class="sgd-mytask-wheel-banner-text">
+                <span class="sgd-mytask-wheel-ico">🎰</span>
+                <div>
+                    <strong>Bonus Harian (Spin Wheel) Terbuka!</strong>
+                    <p>Tugas harian Anda hari ini sudah selesai. Putar roda sekarang untuk klaim hadiah harian gratis.</p>
                 </div>
-                <a href="<?php echo esc_url( $wheel_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
-                    Lihat Bonus
-                </a>
             </div>
-        <?php endif; ?>
+            <a href="<?php echo esc_url( $wheel_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                🎰 Putar Bonus Harian
+            </a>
+        </div>
+    <?php else: ?>
+        <div class="sgd-mytask-wheel-banner is-locked">
+            <div class="sgd-mytask-wheel-banner-text">
+                <span class="sgd-mytask-wheel-ico">🔒</span>
+                <div>
+                    <strong>Bonus Harian Terkunci (<?php echo (int) ( $wheel_elig_task['completed_today'] ?? 0 ); ?>/<?php echo max( 1, (int) ( $wheel_elig_task['required_today'] ?? 1 ) ); ?> Selesai)</strong>
+                    <p><?php echo esc_html( $wheel_elig_task['reason'] ?? 'Selesaikan tugas harian Anda hari ini untuk membuka Spin Wheel.' ); ?></p>
+                </div>
+            </div>
+            <a href="<?php echo esc_url( $wheel_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                Lihat Bonus
+            </a>
+        </div>
     <?php endif; ?>
 
     <!-- FILTER PILLS & SEARCH -->

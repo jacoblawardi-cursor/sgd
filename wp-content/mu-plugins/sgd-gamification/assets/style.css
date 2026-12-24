@@ -20771,6 +20771,12 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
   border-left: 4px solid var(--sgd-amber);
 }
 
+.sgd-mytask-wheel-banner.is-claimed {
+  background: var(--sgd-gold-tint);
+  border-color: var(--sgd-gold-border);
+  border-left: 4px solid var(--sgd-gold);
+}
+
 .sgd-mytask-wheel-banner-text {
   display: flex;
   align-items: center;
