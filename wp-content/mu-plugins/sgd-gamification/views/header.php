@@ -6,7 +6,9 @@ $is_logged_in = is_user_logged_in();
 $user_id = $current_user->ID;
 $user_diamonds = sgd_get_diamonds( $user_id );
 $is_admin = current_user_can( 'administrator' );
-$default_tab = $is_logged_in ? 'daily' : 'home';
+$user_role_tier = ( $is_logged_in && function_exists( 'sgd_get_user_role_tier' ) ) ? sgd_get_user_role_tier( $user_id ) : 'teknisi';
+$is_teknisi_nav = ( $is_logged_in && $user_role_tier === 'teknisi' );
+$default_tab = $is_logged_in ? ( $is_teknisi_nav ? 'task' : 'daily' ) : 'home';
 $active_tab = sanitize_text_field( $_GET['sgd_page'] ?? $default_tab );
 if ( $active_tab === 'hari-ini' ) $active_tab = 'home';
 $active_theme = function_exists( 'sgd_get_current_theme' ) ? sgd_get_current_theme() : 'sgd';
@@ -553,19 +555,22 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         </div>
     <?php endif; ?>
 
-    <!-- Main Navigation Bar (Work First, Rewards & Rankings After) -->
+    <!-- Main Navigation Bar (Simplified for Teknisi: Task, Rewards, Profile) -->
     <nav class="sgd-nav-tabs">
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
-            🌿 HARI INI
-        </a>
-        <?php if ( false ): // Temporarily hidden: Kanban ?>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>">
-            🎯 KANBAN
-            <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
-                <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
+        <?php if ( ! $is_teknisi_nav ): ?>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
+                🌿 HARI INI
+            </a>
+            <?php if ( false ): // Temporarily hidden: Kanban ?>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>">
+                🎯 KANBAN
+                <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
+                    <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
+                <?php endif; ?>
+            </a>
             <?php endif; ?>
-        </a>
         <?php endif; ?>
+
         <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
             📌 TASK
             <?php if ( ! empty( $my_task_counts_hdr['overdue'] ) ): ?>
@@ -574,55 +579,63 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                 <span class="sgd-badge-count"><?php echo (int) $my_task_counts_hdr['open']; ?></span>
             <?php endif; ?>
         </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
-            ✅ TO DO LIST
-            <?php if ( ! empty( $todo_counts_hdr['sos'] ) ): ?>
-                <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo (int) $todo_counts_hdr['sos']; ?></span>
-            <?php elseif ( ! empty( $todo_counts_hdr['open'] ) ): ?>
-                <span class="sgd-badge-count"><?php echo (int) $todo_counts_hdr['open']; ?></span>
+
+        <?php if ( ! $is_teknisi_nav ): ?>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
+                ✅ TO DO LIST
+                <?php if ( ! empty( $todo_counts_hdr['sos'] ) ): ?>
+                    <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo (int) $todo_counts_hdr['sos']; ?></span>
+                <?php elseif ( ! empty( $todo_counts_hdr['open'] ) ): ?>
+                    <span class="sgd-badge-count"><?php echo (int) $todo_counts_hdr['open']; ?></span>
+                <?php endif; ?>
+            </a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">
+                🏗️ PROJECT MANAGER
+                <?php if ( $projects_count_hdr > 0 ): ?>
+                    <span class="sgd-badge-count"><?php echo (int) $projects_count_hdr; ?></span>
+                <?php endif; ?>
+            </a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
+                📜 TUGAS HARIAN
+                <?php if ( $daily_total_badge > 0 ): ?>
+                    <span class="sgd-badge-count"><?php echo $daily_total_badge; ?></span>
+                <?php endif; ?>
+            </a>
+            <?php if ( false ): // Temporarily hidden: Laporan Harian ?>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'laporan-harian' ) ? 'active' : ''; ?>">
+                📋 LAPORAN HARIAN
+            </a>
             <?php endif; ?>
-        </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">
-            🏗️ PROJECT MANAGER
-            <?php if ( $projects_count_hdr > 0 ): ?>
-                <span class="sgd-badge-count"><?php echo (int) $projects_count_hdr; ?></span>
-            <?php endif; ?>
-        </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
-            📜 TUGAS HARIAN
-            <?php if ( $daily_total_badge > 0 ): ?>
-                <span class="sgd-badge-count"><?php echo $daily_total_badge; ?></span>
-            <?php endif; ?>
-        </a>
-        <?php if ( false ): // Temporarily hidden: Laporan Harian ?>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'laporan-harian' ) ? 'active' : ''; ?>">
-            📋 LAPORAN HARIAN
-        </a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
+                ⚡ KRITIS
+                <?php if ( $urgent_count > 0 ): ?>
+                    <span class="sgd-badge-count sgd-badge-red"><?php echo $urgent_count; ?></span>
+                <?php endif; ?>
+            </a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
+                🤝 BANTUAN TIM
+            </a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
+                👑 PERINGKAT
+            </a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
+                🏆 PENCAPAIAN
+            </a>
         <?php endif; ?>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
-            ⚡ KRITIS
-            <?php if ( $urgent_count > 0 ): ?>
-                <span class="sgd-badge-count sgd-badge-red"><?php echo $urgent_count; ?></span>
-            <?php endif; ?>
-        </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
-            🤝 BANTUAN TIM
-        </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
-            👑 PERINGKAT
-        </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
-            🏆 PENCAPAIAN
-        </a>
+
         <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
             🎁 REWARDS
         </a>
         <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
             🪪 PROFIL
         </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
-            🎰 BONUS HARIAN
-        </a>
+
+        <?php if ( ! $is_teknisi_nav ): ?>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
+                🎰 BONUS HARIAN
+            </a>
+        <?php endif; ?>
+
         <?php if ( $can_access_guild_hdr ): ?>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'guild' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'guild' || $active_tab === 'guilds' ) ? 'active' : ''; ?>">
                 🛡️ GUILD

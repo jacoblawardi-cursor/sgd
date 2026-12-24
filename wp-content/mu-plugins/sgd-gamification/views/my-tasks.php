@@ -86,11 +86,13 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 &middot; <strong><?php echo (int) $open_cnt; ?></strong> terbuka<?php if ( $overdue_cnt > 0 ): ?>, <span class="sgd-mytask-overdue-inline"><?php echo (int) $overdue_cnt; ?> lewat deadline</span><?php endif; ?>.
             </p>
         </div>
-        <div class="sgd-mytask-header-actions">
-            <a href="<?php echo esc_url( $todo_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
-                ✅ Semua To Do List
-            </a>
-        </div>
+        <?php if ( $can_manage ): ?>
+            <div class="sgd-mytask-header-actions">
+                <a href="<?php echo esc_url( $todo_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                    ✅ Semua To Do List
+                </a>
+            </div>
+        <?php endif; ?>
     </div>
 
     <!-- FILTER PILLS & SEARCH -->

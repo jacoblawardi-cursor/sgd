@@ -3,7 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 require_once __DIR__ . '/header.php';
 
-$default_page = is_user_logged_in() ? 'daily' : 'home';
+$is_teknisi_default = ( is_user_logged_in() && function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( get_current_user_id() ) === 'teknisi' );
+$default_page = is_user_logged_in() ? ( $is_teknisi_default ? 'task' : 'daily' ) : 'home';
 $page = sanitize_text_field( $_GET['sgd_page'] ?? $default_page );
 
 switch ( $page ) {
