@@ -1721,6 +1721,23 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
     ];
 }
 
+/**
+ * Check whether a user can assign/create Daily Tasks (Administrator, Direktur, or Manager).
+ */
+function sgd_user_can_assign_daily_task( $user_id = 0 ) {
+    $user_id = (int) ( $user_id ?: get_current_user_id() );
+    if ( $user_id <= 0 ) {
+        return false;
+    }
+    if ( user_can( $user_id, 'administrator' ) ) {
+        return true;
+    }
+    if ( function_exists( 'sgd_get_user_role_tier' ) ) {
+        return in_array( sgd_get_user_role_tier( $user_id ), [ 'direktur', 'manager' ], true );
+    }
+    return false;
+}
+
 // Automated Daily Recurring Quest Reset Engine
 function sgd_run_daily_reset() {
     global $wpdb;
@@ -4472,61 +4489,72 @@ function sgd_handle_form_actions() {
         exit;
     }
 
-    // ADMIN ACTIONS (Require current_user_can('administrator'))
-    if ( current_user_can( 'administrator' ) ) {
+    // Create / Update Daily & Urgent Task (Administrator, Direktur, and Manager)
+    if ( $action === 'sgd_admin_save_task' ) {
+        $can_assign_daily_act = function_exists( 'sgd_user_can_assign_daily_task' )
+            ? sgd_user_can_assign_daily_task( $current_user_id )
+            : current_user_can( 'administrator' );
 
-        // Admin Create / Update Task
-        if ( $action === 'sgd_admin_save_task' ) {
-            $task_id = (int) ( $_POST['task_id'] ?? 0 );
-            $type = ( $_POST['task_type'] === 'urgent' ) ? 'urgent' : 'daily';
-            $title = sanitize_text_field( $_POST['title'] ?? '' );
-            $description = sanitize_textarea_field( $_POST['description'] ?? '' );
-            $category = sanitize_text_field( $_POST['category'] ?? 'General' );
-            $task_icon = function_exists( 'sgd_sanitize_quest_icon' ) ? sgd_sanitize_quest_icon( $_POST['task_icon'] ?? '' ) : '';
-            $reward = (int) ( $_POST['reward_diamonds'] ?? ( $type === 'urgent' ? 1000 : 200 ) );
-            $reward_xp = (int) ( $_POST['reward_xp'] ?? ( ! empty($_POST['reward_diamonds']) ? $_POST['reward_diamonds'] : 200 ) );
-            $assigned_to = (int) ( $_POST['assigned_to'] ?? 0 );
-            $scheduled_date = sgd_sanitize_scheduled_date( $_POST['scheduled_date'] ?? '' );
-            $is_recurring = isset( $_POST['is_recurring'] ) ? 1 : ( ( ! isset( $_POST['task_id'] ) && $type === 'daily' && empty( $scheduled_date ) ) ? 1 : 0 );
-
-            if ( empty( $title ) ) {
-                sgd_set_flash( 'error', 'Task title cannot be empty.' );
-            } else {
-                $data = [
-                    'type'            => $type,
-                    'title'           => $title,
-                    'description'     => $description,
-                    'category'        => $category,
-                    'icon'            => $task_icon,
-                    'reward_diamonds' => $reward,
-                    'reward_xp'       => $reward_xp,
-                    'assigned_to'     => $assigned_to,
-                    'scheduled_date'  => $scheduled_date,
-                    'is_recurring'    => $is_recurring,
-                ];
-
-                if ( $task_id > 0 ) {
-                    $wpdb->update( $table_tasks, $data, [ 'id' => $task_id ] );
-                    sgd_set_flash( 'success', 'Tugas berhasil diperbarui.' );
-                } else {
-                    $data['status'] = 'open';
-                    $data['help_status'] = 'none';
-                    $wpdb->insert( $table_tasks, $data );
-
-                    $date_note = $scheduled_date ? ' untuk dikerjakan tanggal ' . date( 'd M Y', strtotime( $scheduled_date ) ) : '';
-                    if ( $assigned_to > 0 ) {
-                        $target_hero = get_user_by( 'id', $assigned_to );
-                        $hero_name = $target_hero ? $target_hero->display_name : 'Karyawan';
-                        sgd_set_flash( 'success', "🎯 Tugas '{$title}' ditugaskan ke {$hero_name}{$date_note}!" );
-                    } else {
-                        sgd_set_flash( 'success', "🎯 Tugas baru '{$title}' dibuat{$date_note}!" );
-                    }
-                }
-            }
-            $redirect_page = sanitize_text_field( $_POST['redirect_to'] ?? 'admin' );
+        if ( ! $can_assign_daily_act ) {
+            sgd_set_flash( 'error', '⛔ Akses Ditolak: Hanya Administrator, Direktur, atau Manager yang dapat menugaskan Tugas Harian.' );
+            $redirect_page = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
             wp_safe_redirect( sgd_get_portal_url( $redirect_page ) );
             exit;
         }
+
+        $task_id = (int) ( $_POST['task_id'] ?? 0 );
+        $type = ( ( $_POST['task_type'] ?? 'daily' ) === 'urgent' ) ? 'urgent' : 'daily';
+        $title = sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) );
+        $description = sanitize_textarea_field( wp_unslash( $_POST['description'] ?? '' ) );
+        $category = sanitize_text_field( wp_unslash( $_POST['category'] ?? 'General' ) );
+        $task_icon = function_exists( 'sgd_sanitize_quest_icon' ) ? sgd_sanitize_quest_icon( $_POST['task_icon'] ?? '' ) : '';
+        $reward = (int) ( $_POST['reward_diamonds'] ?? ( $type === 'urgent' ? 1000 : 200 ) );
+        $reward_xp = (int) ( $_POST['reward_xp'] ?? ( ! empty( $_POST['reward_diamonds'] ) ? $_POST['reward_diamonds'] : 200 ) );
+        $assigned_to = (int) ( $_POST['assigned_to'] ?? 0 );
+        $scheduled_date = sgd_sanitize_scheduled_date( $_POST['scheduled_date'] ?? '' );
+        $is_recurring = isset( $_POST['is_recurring'] ) ? 1 : ( ( ! isset( $_POST['task_id'] ) && $type === 'daily' && empty( $scheduled_date ) ) ? 1 : 0 );
+
+        if ( empty( $title ) ) {
+            sgd_set_flash( 'error', 'Task title cannot be empty.' );
+        } else {
+            $data = [
+                'type'            => $type,
+                'title'           => $title,
+                'description'     => $description,
+                'category'        => $category,
+                'icon'            => $task_icon,
+                'reward_diamonds' => $reward,
+                'reward_xp'       => $reward_xp,
+                'assigned_to'     => $assigned_to,
+                'scheduled_date'  => $scheduled_date,
+                'is_recurring'    => $is_recurring,
+            ];
+
+            if ( $task_id > 0 ) {
+                $wpdb->update( $table_tasks, $data, [ 'id' => $task_id ] );
+                sgd_set_flash( 'success', 'Tugas berhasil diperbarui.' );
+            } else {
+                $data['status'] = 'open';
+                $data['help_status'] = 'none';
+                $wpdb->insert( $table_tasks, $data );
+
+                $date_note = $scheduled_date ? ' untuk dikerjakan tanggal ' . date( 'd M Y', strtotime( $scheduled_date ) ) : '';
+                if ( $assigned_to > 0 ) {
+                    $target_hero = get_user_by( 'id', $assigned_to );
+                    $hero_name = $target_hero ? $target_hero->display_name : 'Karyawan';
+                    sgd_set_flash( 'success', "🎯 Tugas '{$title}' ditugaskan ke {$hero_name}{$date_note}!" );
+                } else {
+                    sgd_set_flash( 'success', "🎯 Tugas baru '{$title}' dibuat{$date_note}!" );
+                }
+            }
+        }
+        $redirect_page = sanitize_text_field( $_POST['redirect_to'] ?? ( current_user_can( 'administrator' ) ? 'admin' : 'daily' ) );
+        wp_safe_redirect( sgd_get_portal_url( $redirect_page ) );
+        exit;
+    }
+
+    // ADMIN ACTIONS (Require current_user_can('administrator'))
+    if ( current_user_can( 'administrator' ) ) {
 
         // Admin Quick Update Task 16-Bit Icon (directly from Daily / Urgent pages)
         if ( $action === 'sgd_admin_update_task_icon' ) {

@@ -5,10 +5,12 @@ global $wpdb;
 $table_tasks = $wpdb->prefix . 'sgd_tasks';
 $current_user_id = get_current_user_id();
 $is_admin = current_user_can( 'administrator' );
-$all_users = get_users();
+$can_assign_daily = function_exists( 'sgd_user_can_assign_daily_task' ) ? sgd_user_can_assign_daily_task( $current_user_id ) : $is_admin;
+$assign_role_badge = $is_admin ? 'ADMINISTRATOR' : ( function_exists( 'sgd_get_user_role_tier' ) ? strtoupper( sgd_get_user_role_tier( $current_user_id ) ) : 'MANAGER' );
+$all_users = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
 
 // Filter: all vs personal (respect scheduled_date so future tasks appear automatically on their scheduled date)
-$filter = sanitize_text_field( $_GET['filter'] ?? ( $is_admin ? 'all' : 'mine' ) );
+$filter = sanitize_text_field( $_GET['filter'] ?? ( $can_assign_daily ? 'all' : 'mine' ) );
 $today_ymd = current_time( 'Y-m-d' );
 $req_date = isset( $_GET['sgd_date'] ) && function_exists( 'sgd_sanitize_scheduled_date' )
     ? sgd_sanitize_scheduled_date( $_GET['sgd_date'] )
@@ -20,7 +22,7 @@ $next_date = date( 'Y-m-d', strtotime( '+1 day', $view_ts ) );
 $is_viewing_today = ( $view_date === $today_ymd );
 $can_verify_daily = function_exists( 'sgd_is_supervisor_or_above' ) ? sgd_is_supervisor_or_above( $current_user_id ) : $is_admin;
 
-if ( $is_admin && $filter === 'all' ) {
+if ( $can_assign_daily && $filter === 'all' ) {
     $daily_tasks = $wpdb->get_results( "SELECT * FROM $table_tasks WHERE type = 'daily' ORDER BY status ASC, (scheduled_date IS NULL) ASC, scheduled_date ASC, id DESC" );
 } elseif ( $filter === 'mine' ) {
     $daily_tasks = $wpdb->get_results( $wpdb->prepare(
@@ -107,26 +109,26 @@ foreach ( (array) $daily_tasks as $dt_row ) {
 $total_submitted_count = count( $submitted_work_tasks ) + count( $submitted_daily_tasks );
 ?>
 
-<!-- ADMIN QUICK CREATOR FOR CUSTOM EMPLOYEE DAILY TASK -->
-<?php if ( $is_admin ): ?>
-    <div class="sgd-admin-dispatch-box" style="background:linear-gradient(135deg, #241c0b 0%, #110d05 100%); border:2px solid var(--wow-gold); border-radius:8px; padding:20px; margin-bottom:25px; box-shadow:0 8px 25px rgba(0,0,0,0.8);">
+<!-- ADMIN / DIREKTUR / MANAGER QUICK CREATOR FOR CUSTOM EMPLOYEE DAILY TASK -->
+<?php if ( $can_assign_daily ): ?>
+    <div class="sgd-admin-dispatch-box sgd-add-task-sgd-theme" style="background:var(--sgd-surface, #FFFFFF); border:1.5px solid var(--sgd-forest-border, #B8D4C8); border-left:4px solid var(--sgd-forest, #1F4E3D); border-radius:12px; padding:20px; margin-bottom:25px; box-shadow:0 4px 16px rgba(31,36,33,0.06);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
-                <div style="font-family:var(--font-pixel); font-size:9px; color:#ffd700; letter-spacing:1px;">
-                    👑 GRAND MARSHAL ADMIN DISPATCH
+                <div style="font-size:11px; font-weight:800; color:var(--sgd-forest, #1F4E3D); letter-spacing:0.8px;">
+                    📋 PENUGASAN TUGAS HARIAN
                 </div>
-                <h3 style="font-family:var(--font-title); font-size:18px; color:#fff; margin-top:2px;">
-                    🎯 Assign Custom Daily Task to Specific Employee
+                <h3 style="font-size:18px; font-weight:800; color:var(--sgd-charcoal, #1F2421); margin:2px 0 0 0;">
+                    🎯 Tugaskan Tugas Harian ke Karyawan
                 </h3>
             </div>
-            <span style="font-size:12px; color:#c69b3a; font-family:var(--font-pixel);">
-                ADMINISTRATOR MODE
+            <span style="font-size:11px; font-weight:800; padding:4px 10px; border-radius:999px; background:var(--sgd-forest-tint, #EAF3EF); border:1px solid var(--sgd-forest-border, #B8D4C8); color:var(--sgd-forest, #1F4E3D);">
+                <?php echo esc_html( $assign_role_badge ); ?> MODE
             </span>
         </div>
 
         <details class="sgd-add-task-sgd-theme sgd-add-task-details-box" open>
-            <summary style="font-family:var(--font-pixel); font-size:9px; color:var(--wow-gold-light); cursor:pointer;">
-                ➕ CLICK TO EXPAND / COLLAPSE CUSTOM TASK CREATOR
+            <summary style="font-size:12px; font-weight:800; color:var(--sgd-forest, #1F4E3D); cursor:pointer;">
+                ➕ Buka / Tutup Form Tambah Tugas Harian
             </summary>
 
             <form method="post" style="margin-top:15px;">
@@ -138,12 +140,14 @@ $total_submitted_count = count( $submitted_work_tasks ) + count( $submitted_dail
                     
                     <!-- TARGET EMPLOYEE SELECTOR -->
                     <div class="sgd-form-group">
-                        <label class="sgd-form-label">🎯 Target Employee (Assignee) *</label>
-                        <select name="assigned_to" class="sgd-form-select" required style="border-color:#ffd700; background:#181d2e;">
-                            <option value="0">🌐 Open to All Employees</option>
-                            <?php foreach ( $all_users as $u ): ?>
-                                <option value="<?php echo $u->ID; ?>" <?php echo ( $u->user_login === 'employee' ) ? 'selected' : ''; ?>>
-                                    👤 Specific: <?php echo esc_html( $u->display_name ); ?> (<?php echo esc_html( $u->user_login ); ?>)
+                        <label class="sgd-form-label">🎯 Target Karyawan (Assignee) *</label>
+                        <select name="assigned_to" class="sgd-form-select" required>
+                            <option value="0">🌐 Terbuka untuk Semua Karyawan</option>
+                            <?php foreach ( $all_users as $u ):
+                                $u_tier = function_exists( 'sgd_get_user_role_tier' ) ? ucfirst( sgd_get_user_role_tier( $u->ID ) ) : 'Staff';
+                            ?>
+                                <option value="<?php echo (int) $u->ID; ?>">
+                                    👤 <?php echo esc_html( $u->display_name . ' [' . $u_tier . ']' ); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -184,13 +188,13 @@ $total_submitted_count = count( $submitted_work_tasks ) + count( $submitted_dail
 
                 <div class="sgd-form-group" style="display:flex; align-items:center; gap:8px;">
                     <input type="checkbox" name="is_recurring" id="daily_is_recurring" value="1" checked style="width:18px; height:18px; cursor:pointer;">
-                    <label for="daily_is_recurring" style="color:#ffd700; font-size:12px; cursor:pointer; font-weight:bold;">
-                        🔄 Recurring Daily Quest (Auto-resets every midnight via WP-Cron)
+                    <label for="daily_is_recurring" style="color:var(--sgd-forest, #1F4E3D); font-size:12.5px; cursor:pointer; font-weight:700;">
+                        🔄 Tugas Harian Berulang (Otomatis reset setiap tengah malam)
                     </label>
                 </div>
 
-                <button type="submit" class="sgd-btn sgd-btn-gold">
-                    🎯 Assign Custom Daily Task (+200 XP ⭐)
+                <button type="submit" class="sgd-btn sgd-btn-green">
+                    🎯 Tugaskan Tugas Harian
                 </button>
             </form>
         </details>
