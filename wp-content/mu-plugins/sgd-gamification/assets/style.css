@@ -20163,8 +20163,91 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
 }
 
 /* ==========================================================================
-   MOBILE APP-STYLE STICKY BOTTOM NAVIGATION BAR (<= 768px)
+   MOBILE BURGER DRAWER MENU (<= 900px) & STICKY BOTTOM APP BAR (<= 768px)
    ========================================================================== */
+.sgd-mobile-burger-menu {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .sgd-mobile-burger-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--sgd-border);
+  }
+
+  .sgd-mobile-burger-heading {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.9px;
+    color: var(--sgd-text-muted);
+    padding: 0 2px;
+  }
+
+  .sgd-mobile-burger-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sgd-mobile-burger-link {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    text-decoration: none;
+    background: var(--sgd-ivory);
+    border: 1.5px solid var(--sgd-border);
+    color: var(--sgd-charcoal);
+    font-family: var(--sgd-font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+  }
+
+  .sgd-mobile-burger-link:active {
+    transform: scale(0.98);
+  }
+
+  .sgd-mobile-burger-link .sgd-mb-ico {
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .sgd-mobile-burger-link .sgd-mb-lbl {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sgd-mobile-burger-link.active {
+    background: var(--sgd-forest);
+    border-color: var(--sgd-forest);
+    color: #FFFFFF;
+  }
+
+  .sgd-mobile-burger-link.is-gold {
+    background: var(--sgd-gold-tint);
+    border-color: var(--sgd-gold-border);
+    color: #6B4E0C;
+  }
+
+  .sgd-mobile-burger-link.is-gold.active {
+    background: var(--sgd-gold-bright);
+    border-color: var(--sgd-gold);
+    color: var(--sgd-charcoal);
+  }
+
+  /* Ensure drawer scroll clears the sticky bottom app bar on mobile */
+  .sgd-top-hud .sgd-hud-inner {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .sgd-tab-btn .sgd-nav-ico {
   line-height: 1;
 }

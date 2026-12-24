@@ -160,7 +160,38 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         </div>
 
         <div class="sgd-hud-inner" id="sgd-hud-drawer">
-            
+
+            <!-- MOBILE BURGER NAVIGATION MENU (<= 900px ONLY) -->
+            <div class="sgd-mobile-burger-menu" aria-label="Menu Navigasi Mobile">
+                <div class="sgd-mobile-burger-heading">MENU CEPAT</div>
+                <div class="sgd-mobile-burger-grid">
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
+                        <span class="sgd-mb-ico">🌿</span>
+                        <span class="sgd-mb-lbl">Hari Ini</span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
+                        <span class="sgd-mb-ico">🤝</span>
+                        <span class="sgd-mb-lbl">Bantuan Tim</span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
+                        <span class="sgd-mb-ico">👑</span>
+                        <span class="sgd-mb-lbl">Peringkat</span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
+                        <span class="sgd-mb-ico">🏆</span>
+                        <span class="sgd-mb-lbl">Pencapaian</span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
+                        <span class="sgd-mb-ico">🎁</span>
+                        <span class="sgd-mb-lbl">Rewards</span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
+                        <span class="sgd-mb-ico">🪪</span>
+                        <span class="sgd-mb-lbl">Profil</span>
+                    </a>
+                </div>
+            </div>
+
             <!-- Character Unit Frame -->
             <div class="sgd-unit-frame">
                 <div class="sgd-portrait sgd-fancy-portrait <?php echo $is_lvl30_plus ? 'sgd-portrait-lvl30' : ''; ?>" title="<?php echo $is_logged_in ? 'Click to open Character Armory' : ''; ?>">
