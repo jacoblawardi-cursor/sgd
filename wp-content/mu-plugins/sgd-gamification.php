@@ -1630,9 +1630,11 @@ function sgd_record_user_daily_completion( $user_id ) {
 }
 
 /**
- * Determine whether a user has completed their daily task(s) today to unlock the Daily Spin Wheel.
- * Unlocked when the user has completed at least 1 task today (To Do / Task or Daily Quest)
- * AND has zero remaining directly-assigned daily tasks / today-deadline tasks left open.
+ * Determine whether a user has completed their daily task today to unlock the Daily Spin Wheel.
+ * - If the user has directly-assigned Daily Tasks (wp_sgd_tasks, type='daily') for today:
+ *   unlocked as soon as their assigned Daily Tasks are done (no need to finish all other To Do tasks that day).
+ * - Otherwise (no directly-assigned Daily Tasks):
+ *   unlocked as soon as at least 1 task is completed today (Daily Task or To Do List).
  */
 function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
     $user_id = (int) ( $user_id ?: get_current_user_id() );
@@ -1649,21 +1651,17 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
     }
 
     global $wpdb;
-    $today           = current_time( 'Y-m-d' );
-    $completed_today = 0;
-    $remaining_todo  = 0;
-    $remaining_daily = 0;
+    $today              = current_time( 'Y-m-d' );
+    $todo_done_today    = 0;
+    $daily_done_today   = 0;
+    $remaining_daily    = 0;
+    $assigned_daily_cnt = 0;
 
-    // 1. Check To Do List / Task completions & today-deadline assignments
+    // 1. Check To Do List / Task completions today
     $table_todo = $wpdb->prefix . 'sgd_todo_list';
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_todo'" ) === $table_todo ) {
-        $completed_today += (int) $wpdb->get_var( $wpdb->prepare(
+        $todo_done_today = (int) $wpdb->get_var( $wpdb->prepare(
             "SELECT COUNT(*) FROM `$table_todo` WHERE status = 'closed' AND completed_by = %d AND DATE(completed_at) = %s",
-            $user_id,
-            $today
-        ) );
-        $remaining_todo = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_todo` WHERE status = 'open' AND assigned_to = %d AND deadline = %s",
             $user_id,
             $today
         ) );
@@ -1672,7 +1670,7 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
     // 2. Check Daily Tasks table (wp_sgd_tasks)
     $table_tasks = $wpdb->prefix . 'sgd_tasks';
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_tasks'" ) === $table_tasks ) {
-        $completed_today += (int) $wpdb->get_var( $wpdb->prepare(
+        $daily_done_today = (int) $wpdb->get_var( $wpdb->prepare(
             "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND completed_by = %d AND status IN ('completed', 'submitted', 'pending_verification') AND DATE(completed_time) = %s",
             $user_id,
             $today
@@ -1682,13 +1680,18 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
             $user_id,
             $today
         ) );
+        $assigned_daily_cnt = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND assigned_to = %d AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
+            $user_id,
+            $today
+        ) );
     }
 
     // 3. Fallback check on sgd_task_logs in case a recurring daily task was reset after completion today
-    if ( $completed_today === 0 ) {
+    if ( $daily_done_today === 0 ) {
         $table_logs = $wpdb->prefix . 'sgd_task_logs';
         if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_logs'" ) === $table_logs ) {
-            $completed_today += (int) $wpdb->get_var( $wpdb->prepare(
+            $daily_done_today = (int) $wpdb->get_var( $wpdb->prepare(
                 "SELECT COUNT(*) FROM `$table_logs` WHERE user_id = %d AND task_type = 'daily' AND DATE(completed_time) = %s",
                 $user_id,
                 $today
@@ -1696,26 +1699,36 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
         }
     }
 
-    $remaining_today = $remaining_todo + $remaining_daily;
-    $required_today  = max( 1, $completed_today + $remaining_today );
-    $unlocked        = ( $completed_today >= 1 && $remaining_today === 0 );
+    $completed_today = $todo_done_today + $daily_done_today;
+
+    if ( $assigned_daily_cnt > 0 ) {
+        // User has directly assigned daily task(s): unlock once daily task(s) are finished (other To Do tasks don't block)
+        $remaining_today = $remaining_daily;
+        $required_today  = max( 1, $assigned_daily_cnt );
+        $done_for_prog   = min( $required_today, max( $daily_done_today, $assigned_daily_cnt - $remaining_daily ) );
+        $unlocked        = ( $remaining_daily === 0 && ( $daily_done_today >= 1 || $completed_today >= 1 ) );
+    } else {
+        // No directly-assigned daily task: unlock as soon as at least 1 task is completed today
+        $remaining_today = ( $completed_today >= 1 ) ? 0 : 1;
+        $required_today  = 1;
+        $done_for_prog   = min( 1, $completed_today );
+        $unlocked        = ( $completed_today >= 1 );
+    }
 
     if ( $unlocked ) {
         $reason = 'Tugas harian Anda sudah selesai! Roda Bonus Harian kini terbuka.';
-    } elseif ( $remaining_today > 0 && $completed_today > 0 ) {
-        $reason = "Masih ada {$remaining_today} tugas hari ini yang belum diselesaikan. Selesaikan semua untuk membuka Bonus Harian.";
-    } elseif ( $remaining_today > 0 ) {
-        $reason = "Selesaikan {$remaining_today} tugas hari ini terlebih dahulu untuk membuka Bonus Harian.";
+    } elseif ( $assigned_daily_cnt > 0 && $remaining_daily > 0 ) {
+        $reason = "Selesaikan {$remaining_daily} Tugas Harian Anda hari ini terlebih dahulu untuk membuka Bonus Harian (tidak perlu menyelesaikan semua tugas proyek hari ini).";
     } else {
         $reason = 'Selesaikan minimal 1 tugas Anda hari ini terlebih dahulu untuk membuka Bonus Harian.';
     }
 
     return [
         'unlocked'        => $unlocked,
-        'completed_today' => $completed_today,
+        'completed_today' => $done_for_prog,
         'remaining_today' => $remaining_today,
         'required_today'  => $required_today,
-        'remaining_todo'  => $remaining_todo,
+        'remaining_todo'  => 0,
         'remaining_daily' => $remaining_daily,
         'reason'          => $reason,
     ];
