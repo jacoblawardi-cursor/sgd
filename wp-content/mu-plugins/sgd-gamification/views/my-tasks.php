@@ -10,6 +10,7 @@ $current_user    = wp_get_current_user();
 $current_user_id = (int) $current_user->ID;
 $current_user_lv = function_exists( 'sgd_get_todo_user_level' ) ? sgd_get_todo_user_level( $current_user_id ) : 1;
 $can_manage      = function_exists( 'sgd_user_can_manage_todo_list' ) ? sgd_user_can_manage_todo_list( $current_user_id ) : current_user_can( 'administrator' );
+$is_id_lang      = ( function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $current_user_id ) === 'teknisi' );
 $all_projects    = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [];
 $projects_by_id  = [];
 foreach ( $all_projects as $pr ) {
@@ -76,14 +77,19 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 
 <div class="sgd-mytask-wrap">
 
-    <!-- HEADER (CLEAN "ASSIGNED TO ME" LIST LAYOUT) -->
+    <!-- HEADER (CLEAN "ASSIGNED TO ME" / "TUGAS SAYA" LIST LAYOUT) -->
     <div class="sgd-mytask-header">
         <div>
-            <div class="sgd-mytask-kicker">📌 MY PERSONAL TASK LIST</div>
-            <h1 class="sgd-mytask-heading">Assigned to me</h1>
+            <div class="sgd-mytask-kicker"><?php echo $is_id_lang ? '📌 DAFTAR TUGAS SAYA' : '📌 MY PERSONAL TASK LIST'; ?></div>
+            <h1 class="sgd-mytask-heading"><?php echo $is_id_lang ? 'Tugas Saya' : 'Assigned to me'; ?></h1>
             <p class="sgd-mytask-sub">
-                Tugas To Do List yang ditugaskan kepada <strong><?php echo esc_html( $current_user->display_name ); ?></strong>
-                &middot; <strong><?php echo (int) $open_cnt; ?></strong> terbuka<?php if ( $overdue_cnt > 0 ): ?>, <span class="sgd-mytask-overdue-inline"><?php echo (int) $overdue_cnt; ?> lewat deadline</span><?php endif; ?>.
+                <?php if ( $is_id_lang ): ?>
+                    Daftar tugas untuk <strong><?php echo esc_html( $current_user->display_name ); ?></strong>
+                    &middot; <strong><?php echo (int) $open_cnt; ?></strong> aktif<?php if ( $overdue_cnt > 0 ): ?>, <span class="sgd-mytask-overdue-inline"><?php echo (int) $overdue_cnt; ?> terlambat</span><?php endif; ?>.
+                <?php else: ?>
+                    Tugas To Do List yang ditugaskan kepada <strong><?php echo esc_html( $current_user->display_name ); ?></strong>
+                    &middot; <strong><?php echo (int) $open_cnt; ?></strong> terbuka<?php if ( $overdue_cnt > 0 ): ?>, <span class="sgd-mytask-overdue-inline"><?php echo (int) $overdue_cnt; ?> lewat deadline</span><?php endif; ?>.
+                <?php endif; ?>
             </p>
         </div>
         <?php if ( $can_manage ): ?>
@@ -102,23 +108,23 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 📋 Semua <span><?php echo count( $my_items ); ?></span>
             </button>
             <button type="button" class="sgd-todo-pill" data-filter="open">
-                🟢 Open <span><?php echo (int) $open_cnt; ?></span>
+                🟢 <?php echo $is_id_lang ? 'Aktif' : 'Open'; ?> <span><?php echo (int) $open_cnt; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill <?php echo $urgent_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="urgent">
-                ⚡ Urgent <span><?php echo (int) $urgent_cnt; ?></span>
+                ⚡ <?php echo $is_id_lang ? 'Mendesak' : 'Urgent'; ?> <span><?php echo (int) $urgent_cnt; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill <?php echo $overdue_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="overdue">
-                ⏰ Overdue <span><?php echo (int) $overdue_cnt; ?></span>
+                ⏰ <?php echo $is_id_lang ? 'Terlambat' : 'Overdue'; ?> <span><?php echo (int) $overdue_cnt; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill" data-filter="closed">
-                ✅ Closed <span><?php echo (int) $closed_cnt; ?></span>
+                ✅ <?php echo $is_id_lang ? 'Selesai' : 'Closed'; ?> <span><?php echo (int) $closed_cnt; ?></span>
             </button>
         </div>
 
         <input type="text"
                id="sgd-mytask-search"
                class="sgd-todo-search-input"
-               placeholder="🔍 Cari tugas saya..."
+               placeholder="🔍 Cari tugas atau proyek..."
                autocomplete="off">
     </div>
 
@@ -199,10 +205,10 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 
                         <div class="sgd-mytask-group-badges">
                             <?php if ( $grp['urgent_cnt'] > 0 ): ?>
-                                <span class="sgd-mytask-group-pill is-red">⚡ <?php echo (int) $grp['urgent_cnt']; ?> Urgent</span>
+                                <span class="sgd-mytask-group-pill is-red">⚡ <?php echo (int) $grp['urgent_cnt']; ?> <?php echo $is_id_lang ? 'Mendesak' : 'Urgent'; ?></span>
                             <?php endif; ?>
                             <?php if ( $grp['overdue_cnt'] > 0 ): ?>
-                                <span class="sgd-mytask-group-pill is-amber">⏰ <?php echo (int) $grp['overdue_cnt']; ?> Overdue</span>
+                                <span class="sgd-mytask-group-pill is-amber">⏰ <?php echo (int) $grp['overdue_cnt']; ?> <?php echo $is_id_lang ? 'Terlambat' : 'Overdue'; ?></span>
                             <?php endif; ?>
                             <span class="sgd-mytask-group-pill is-forest sgd-mytask-group-count">
                                 <?php echo count( $grp['items'] ); ?> Tugas
@@ -225,9 +231,15 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                             $help_st      = (string) ( $item->help_status ?: 'none' );
                             $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
                             if ( $is_urgent ) {
-                                $source_lbl = '⚡ Urgent Quest · Anyone (Min. Lv.' . $min_level . ')';
+                                $source_lbl = $is_id_lang
+                                    ? '⚡ Tugas Mendesak · Terbuka untuk Semua (Min. Lv.' . $min_level . ')'
+                                    : '⚡ Urgent Quest · Anyone (Min. Lv.' . $min_level . ')';
                             } else {
-                                $source_lbl = $is_direct ? 'Assigned to you' : '🌐 All Heroes';
+                                if ( $is_id_lang ) {
+                                    $source_lbl = $is_direct ? 'Ditugaskan ke Anda' : '🌐 Semua Tim';
+                                } else {
+                                    $source_lbl = $is_direct ? 'Assigned to you' : '🌐 All Heroes';
+                                }
                             }
                             $search_str = strtolower( $item->title . ' ' . $grp['name'] . ' ' . $source_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) );
                         ?>
@@ -254,7 +266,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                         </form>
                                     <?php else: ?>
                                         <span class="sgd-mytask-circle <?php echo ! $is_open ? 'is-checked' : ''; ?>"
-                                              title="<?php echo $is_open ? 'Status: OPEN' : 'Status: CLOSED (Selesai)'; ?>">
+                                              title="<?php echo $is_open ? ( $is_id_lang ? 'Status: Aktif (Belum Selesai)' : 'Status: OPEN' ) : ( $is_id_lang ? 'Status: Selesai' : 'Status: CLOSED (Selesai)' ); ?>">
                                             <?php if ( ! $is_open ): ?>✓<?php endif; ?>
                                         </span>
                                     <?php endif; ?>
@@ -264,7 +276,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                 <div class="sgd-mytask-body">
                                     <div class="sgd-mytask-title-row">
                                         <?php if ( $is_urgent ): ?>
-                                            <span class="sgd-todo-urgent-badge">⚡ URGENT · Min. Lv.<?php echo (int) $min_level; ?></span>
+                                            <span class="sgd-todo-urgent-badge">⚡ <?php echo $is_id_lang ? 'MENDESAK' : 'URGENT'; ?> · Min. Lv.<?php echo (int) $min_level; ?></span>
                                         <?php endif; ?>
                                         <?php if ( $guild_obj ): ?>
                                             <span class="sgd-todo-guild-pill"><?php echo esc_html( ( $guild_obj->icon ?: '🛡️' ) . ' ' . $guild_obj->title ); ?></span>
@@ -292,13 +304,13 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 
                                         <?php if ( $help_st === 'requested' ): ?>
                                             <span class="sgd-mytask-dot">&middot;</span>
-                                            <span class="sgd-todo-beacon is-requested">🚨 SOS ACTIVE</span>
+                                            <span class="sgd-todo-beacon is-requested"><?php echo $is_id_lang ? '🚨 BUTUH BANTUAN' : '🚨 SOS ACTIVE'; ?></span>
                                         <?php elseif ( $help_st === 'dispatched' ): ?>
                                             <span class="sgd-mytask-dot">&middot;</span>
-                                            <span class="sgd-todo-beacon is-dispatched">🛡️ Help Dispatched</span>
+                                            <span class="sgd-todo-beacon is-dispatched"><?php echo $is_id_lang ? '🛡️ Bantuan Dikirim' : '🛡️ Help Dispatched'; ?></span>
                                         <?php elseif ( $help_st === 'resolved' ): ?>
                                             <span class="sgd-mytask-dot">&middot;</span>
-                                            <span class="sgd-todo-beacon is-resolved">✅ Help Resolved</span>
+                                            <span class="sgd-todo-beacon is-resolved"><?php echo $is_id_lang ? '✅ Bantuan Selesai' : '✅ Help Resolved'; ?></span>
                                         <?php endif; ?>
                                     </div>
 
@@ -328,7 +340,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                                     <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
                                                     <input type="hidden" name="return_page" value="task">
                                                     <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
-                                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">⚡ Finish Quest</button>
+                                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">⚡ <?php echo $is_id_lang ? 'Selesaikan Tugas' : 'Finish Quest'; ?></button>
                                                 </form>
                                             <?php else: ?>
                                                 <span class="sgd-todo-level-lock" title="Level Anda saat ini Lv.<?php echo (int) $current_user_lv; ?>. Butuh minimal Lv.<?php echo (int) $min_level; ?>.">
@@ -342,10 +354,14 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                                 data-todo-id="<?php echo (int) $item->id; ?>"
                                                 data-todo-title="<?php echo esc_attr( $item->title ); ?>"
                                                 data-help-notes="<?php echo esc_attr( (string) ( $item->help_notes ?? '' ) ); ?>">
-                                            <?php echo $help_st === 'requested' ? '🚨 Update Help' : '🚨 Ask for Help'; ?>
+                                            <?php if ( $is_id_lang ): ?>
+                                                <?php echo $help_st === 'requested' ? '🚨 Ubah Kendala' : '🚨 Minta Bantuan'; ?>
+                                            <?php else: ?>
+                                                <?php echo $help_st === 'requested' ? '🚨 Update Help' : '🚨 Ask for Help'; ?>
+                                            <?php endif; ?>
                                         </button>
                                     <?php else: ?>
-                                        <span class="sgd-todo-status-badge is-closed">CLOSED</span>
+                                        <span class="sgd-todo-status-badge is-closed"><?php echo $is_id_lang ? 'SELESAI' : 'CLOSED'; ?></span>
                                     <?php endif; ?>
                                 </div>
 
@@ -368,7 +384,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 <div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-mytask-help-modal" onclick="if(event.target===this)this.classList.remove('open');">
     <div class="sgd-modal-box" style="max-width:480px;">
         <div class="sgd-modal-header">
-            <h3 class="sgd-modal-title">🚨 Ask for Help — Aktifkan Help Beacon</h3>
+            <h3 class="sgd-modal-title"><?php echo $is_id_lang ? '🚨 Minta Bantuan — Lapor Kendala' : '🚨 Ask for Help — Aktifkan Help Beacon'; ?></h3>
             <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-mytask-help-modal').classList.remove('open');">&times;</button>
         </div>
         <form method="post" action="<?php echo esc_url( $task_url ); ?>">
@@ -381,12 +397,12 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                     Tugas: <strong id="sgd-mytask-help-title-display"></strong>
                 </div>
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label" for="sgd-mytask-help-notes">Alasan Butuh Bantuan (Reason) *</label>
-                    <textarea id="sgd-mytask-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="Jelaskan kendala atau bantuan yang dibutuhkan (akan langsung tampil di kolom Help Beacon pada To Do List)..." required></textarea>
+                    <label class="sgd-form-label" for="sgd-mytask-help-notes"><?php echo $is_id_lang ? 'Alasan Butuh Bantuan *' : 'Alasan Butuh Bantuan (Reason) *'; ?></label>
+                    <textarea id="sgd-mytask-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="<?php echo $is_id_lang ? 'Jelaskan kendala di lapangan atau bantuan yang dibutuhkan...' : 'Jelaskan kendala atau bantuan yang dibutuhkan (akan langsung tampil di kolom Help Beacon pada To Do List)...'; ?>" required></textarea>
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-mytask-help-modal').classList.remove('open');">Batal</button>
-                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red">🚨 Kirim Help Beacon</button>
+                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-red"><?php echo $is_id_lang ? '🚨 Kirim Permintaan Bantuan' : '🚨 Kirim Help Beacon'; ?></button>
                 </div>
             </div>
         </form>

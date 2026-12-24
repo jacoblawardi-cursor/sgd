@@ -572,7 +572,7 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         <?php endif; ?>
 
         <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
-            <span class="sgd-nav-ico">📌</span><span class="sgd-nav-lbl">TASK</span>
+            <span class="sgd-nav-ico">📌</span><span class="sgd-nav-lbl"><?php echo $is_teknisi_nav ? 'TUGAS' : 'TASK'; ?></span>
             <?php if ( ! empty( $my_task_counts_hdr['overdue'] ) ): ?>
                 <span class="sgd-badge-count sgd-badge-red"><?php echo (int) $my_task_counts_hdr['open']; ?></span>
             <?php elseif ( ! empty( $my_task_counts_hdr['open'] ) ): ?>
