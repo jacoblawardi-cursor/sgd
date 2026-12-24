@@ -20744,3 +20744,82 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ==========================================================================
+   MY TASKS — DAILY TASKS GROUP & BONUS HARIAN STATUS BANNER
+   ========================================================================== */
+.sgd-mytask-wheel-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: 1.5px solid var(--sgd-border);
+}
+
+.sgd-mytask-wheel-banner.is-unlocked {
+  background: var(--sgd-forest-tint);
+  border-color: var(--sgd-forest-border);
+  border-left: 4px solid var(--sgd-forest);
+}
+
+.sgd-mytask-wheel-banner.is-locked {
+  background: var(--sgd-amber-tint);
+  border-color: var(--sgd-amber-border);
+  border-left: 4px solid var(--sgd-amber);
+}
+
+.sgd-mytask-wheel-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sgd-mytask-wheel-ico {
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sgd-mytask-wheel-banner-text strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--sgd-charcoal);
+}
+
+.sgd-mytask-wheel-banner-text p {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  color: var(--sgd-text-muted);
+}
+
+.sgd-mytask-project-group.is-daily-group {
+  border-color: var(--sgd-forest-border);
+  background: #F4F9F6;
+}
+
+.sgd-daily-recurring-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sgd-forest-tint);
+  border: 1px solid var(--sgd-forest-border);
+  color: var(--sgd-forest);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sgd-mytask-daily-desc {
+  font-size: 12.5px;
+  color: var(--sgd-text-muted);
+  margin: 4px 0 5px 0;
+  line-height: 1.45;
+}

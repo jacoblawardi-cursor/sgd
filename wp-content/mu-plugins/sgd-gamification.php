@@ -1673,12 +1673,12 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
     $table_tasks = $wpdb->prefix . 'sgd_tasks';
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_tasks'" ) === $table_tasks ) {
         $completed_today += (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND completed_by = %d AND status IN ('completed', 'pending_verification') AND DATE(completed_time) = %s",
+            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND completed_by = %d AND status IN ('completed', 'submitted', 'pending_verification') AND DATE(completed_time) = %s",
             $user_id,
             $today
         ) );
         $remaining_daily = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND assigned_to = %d AND status IN ('open', 'in_progress') AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
+            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND assigned_to = %d AND status IN ('open', 'in_progress', 'needs_revision') AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
             $user_id,
             $today
         ) );
@@ -4254,15 +4254,18 @@ function sgd_handle_form_actions() {
 
             sgd_set_flash( 'success', '🚨 SOS Flare Sent! The Guild Master & Dispatch Board have been alerted to dispatch help to your location!' );
         }
-        $redirect_tab = ( $task && $task->type === 'urgent' ) ? 'urgent' : 'daily';
-        wp_safe_redirect( sgd_get_portal_url( $redirect_tab ) );
+        $req_redir = sanitize_text_field( $_POST['redirect_to'] ?? '' );
+        $redirect_tab = in_array( $req_redir, [ 'task', 'daily', 'urgent', 'home' ], true )
+            ? $req_redir
+            : ( ( $task && $task->type === 'urgent' ) ? 'urgent' : 'daily' );
+        wp_safe_redirect( sgd_get_portal_url( $redirect_tab === 'home' ? '' : $redirect_tab ) );
         exit;
     }
 
     // FINISH JOB WITH PHOTO PROOF UPLOAD
     if ( $action === 'sgd_finish_job' ) {
         $task_id = (int) ( $_POST['task_id'] ?? 0 );
-        $proof_notes = sanitize_textarea_field( $_POST['proof_notes'] ?? '' );
+        $proof_notes = trim( sanitize_textarea_field( wp_unslash( $_POST['proof_notes'] ?? '' ) ) );
         $task = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table_tasks WHERE id = %d", $task_id ) );
 
         if ( ! $task ) {
@@ -4270,6 +4273,12 @@ function sgd_handle_form_actions() {
             wp_safe_redirect( sgd_get_portal_url() );
             exit;
         }
+
+        $req_redir = sanitize_text_field( $_POST['redirect_to'] ?? '' );
+        $finish_redirect_tab = in_array( $req_redir, [ 'task', 'daily', 'urgent', 'home' ], true )
+            ? $req_redir
+            : ( ( $task->type === 'urgent' ) ? 'urgent' : 'daily' );
+        $finish_redirect_url = sgd_get_portal_url( $finish_redirect_tab === 'home' ? '' : $finish_redirect_tab );
 
         // Verify photo proof upload
         $photo_url = '';
@@ -4285,14 +4294,12 @@ function sgd_handle_form_actions() {
                 $photo_url = $movefile['url'];
             } else {
                 sgd_set_flash( 'error', 'Photo Upload Failed: ' . ( $movefile['error'] ?? 'Unknown error' ) );
-                $redirect_tab = ( $task->type === 'urgent' ) ? 'urgent' : 'daily';
-                wp_safe_redirect( sgd_get_portal_url( $redirect_tab ) );
+                wp_safe_redirect( $finish_redirect_url );
                 exit;
             }
         } else {
             sgd_set_flash( 'error', 'Proof of completion is required! Please attach a photo/screenshot of your completed job.' );
-            $redirect_tab = ( $task->type === 'urgent' ) ? 'urgent' : 'daily';
-            wp_safe_redirect( sgd_get_portal_url( $redirect_tab ) );
+            wp_safe_redirect( $finish_redirect_url );
             exit;
         }
 
@@ -4310,9 +4317,17 @@ function sgd_handle_form_actions() {
                 'help_status'        => ( $task->help_status === 'requested' ) ? 'resolved' : $task->help_status,
             ], [ 'id' => $task_id ] );
 
-            sgd_set_flash( 'success', '📤 Bukti kerja berhasil dikirim (Submitted)! Status menunggu verifikasi supervisor sebelum dihitung selesai.' );
-            $redirect_tab = sanitize_text_field( $_POST['redirect_to'] ?? ( ( $task->type === 'urgent' ) ? 'urgent' : 'daily' ) );
-            wp_safe_redirect( sgd_get_portal_url( $redirect_tab === 'home' ? '' : $redirect_tab ) );
+            $wheel_unlocked_msg = '';
+            if ( get_user_meta( $current_user_id, 'sgd_last_wheel_spin', true ) !== current_time( 'Y-m-d' )
+                && function_exists( 'sgd_get_user_wheel_eligibility' ) ) {
+                $we_sub = sgd_get_user_wheel_eligibility( $current_user_id );
+                if ( ! empty( $we_sub['unlocked'] ) ) {
+                    $wheel_unlocked_msg = ' 🎰 Bonus Harian (Spin Wheel) kini terbuka!';
+                }
+            }
+
+            sgd_set_flash( 'celebration', '📤 Bukti tugas harian berhasil dikirim! Menunggu verifikasi supervisor.' . $wheel_unlocked_msg );
+            wp_safe_redirect( $finish_redirect_url );
             exit;
         }
 
@@ -4420,8 +4435,7 @@ function sgd_handle_form_actions() {
         } else {
             sgd_set_flash( 'celebration', "🏆 QUEST ACCOMPLISHED! You delivered proof of honor and earned +{$total_xp_awarded} XP! ⭐" );
         }
-        $redirect_tab = ( $task->type === 'urgent' ) ? 'urgent' : 'daily';
-        wp_safe_redirect( sgd_get_portal_url( $redirect_tab ) );
+        wp_safe_redirect( $finish_redirect_url );
         exit;
     }
 

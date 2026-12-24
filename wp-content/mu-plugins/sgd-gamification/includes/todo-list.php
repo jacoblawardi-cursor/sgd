@@ -416,6 +416,19 @@ function sgd_get_user_assigned_todo_counts( $user_id = 0 ) {
             }
         }
     }
+
+    // Include directly-assigned open Daily Tasks (wp_sgd_tasks) so the Tugas badge reflects daily duties too
+    global $wpdb;
+    $table_tasks = $wpdb->prefix . 'sgd_tasks';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_tasks'" ) === $table_tasks ) {
+        $open_daily = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND assigned_to = %d AND status IN ('open', 'in_progress', 'needs_revision') AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
+            $user_id,
+            $today
+        ) );
+        $open += $open_daily;
+    }
+
     return [ 'open' => $open, 'overdue' => $overdue, 'total' => count( $items ) ];
 }
 

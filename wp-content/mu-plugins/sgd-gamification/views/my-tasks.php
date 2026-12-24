@@ -70,6 +70,44 @@ foreach ( $my_items as $mi ) {
     }
 }
 
+// Fetch assigned Daily Tasks (Tugas Harian from wp_sgd_tasks) for today so Teknisi & all users see them right here
+global $wpdb;
+$today_ymd      = current_time( 'Y-m-d' );
+$table_dt       = $wpdb->prefix . 'sgd_tasks';
+$my_daily_tasks = [];
+$daily_open_cnt = 0;
+$daily_done_cnt = 0;
+if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_dt'" ) === $table_dt ) {
+    $my_daily_tasks = (array) $wpdb->get_results( $wpdb->prepare(
+        "SELECT * FROM `$table_dt`
+         WHERE type = 'daily'
+           AND (assigned_to = %d OR assigned_to = 0)
+           AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)
+         ORDER BY (status IN ('open', 'in_progress', 'needs_revision')) DESC, (assigned_to = %d) DESC, id DESC",
+        $current_user_id,
+        $today_ymd,
+        $current_user_id
+    ) );
+    foreach ( $my_daily_tasks as $dt_it ) {
+        $dt_st = (string) ( $dt_it->status ?? 'open' );
+        if ( in_array( $dt_st, [ 'completed', 'submitted', 'pending_verification' ], true ) ) {
+            $daily_done_cnt++;
+            $closed_cnt++;
+        } else {
+            $daily_open_cnt++;
+            $open_cnt++;
+        }
+    }
+}
+$total_all_tasks = count( $my_items ) + count( $my_daily_tasks );
+
+// Daily Spin Wheel (Bonus Harian) status banner
+$has_spun_today_task = ( get_user_meta( $current_user_id, 'sgd_last_wheel_spin', true ) === $today_ymd );
+$wheel_elig_task     = function_exists( 'sgd_get_user_wheel_eligibility' )
+    ? sgd_get_user_wheel_eligibility( $current_user_id )
+    : [ 'unlocked' => false, 'completed_today' => 0, 'required_today' => 1, 'reason' => '' ];
+$wheel_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'wheel' ) : home_url( '/?sgd_page=wheel' );
+
 $todo_nonce = wp_create_nonce( 'sgd_todo_list_action' );
 $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'task' ) : home_url( '/?sgd_page=task' );
 $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'todo-list' ) : home_url( '/?sgd_page=todo-list' );
@@ -101,11 +139,42 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
         <?php endif; ?>
     </div>
 
+    <!-- BONUS HARIAN (DAILY SPIN WHEEL) STATUS STRIP -->
+    <?php if ( ! $has_spun_today_task ): ?>
+        <?php if ( ! empty( $wheel_elig_task['unlocked'] ) ): ?>
+            <div class="sgd-mytask-wheel-banner is-unlocked">
+                <div class="sgd-mytask-wheel-banner-text">
+                    <span class="sgd-mytask-wheel-ico">🎰</span>
+                    <div>
+                        <strong>Bonus Harian (Spin Wheel) Terbuka!</strong>
+                        <p>Tugas harian Anda hari ini sudah selesai. Putar roda sekarang untuk klaim hadiah harian gratis.</p>
+                    </div>
+                </div>
+                <a href="<?php echo esc_url( $wheel_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                    🎰 Putar Bonus Harian
+                </a>
+            </div>
+        <?php else: ?>
+            <div class="sgd-mytask-wheel-banner is-locked">
+                <div class="sgd-mytask-wheel-banner-text">
+                    <span class="sgd-mytask-wheel-ico">🔒</span>
+                    <div>
+                        <strong>Bonus Harian Terkunci (<?php echo (int) ( $wheel_elig_task['completed_today'] ?? 0 ); ?>/<?php echo max( 1, (int) ( $wheel_elig_task['required_today'] ?? 1 ) ); ?> Selesai)</strong>
+                        <p><?php echo esc_html( $wheel_elig_task['reason'] ?? 'Selesaikan tugas harian Anda hari ini untuk membuka Spin Wheel.' ); ?></p>
+                    </div>
+                </div>
+                <a href="<?php echo esc_url( $wheel_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                    Lihat Bonus
+                </a>
+            </div>
+        <?php endif; ?>
+    <?php endif; ?>
+
     <!-- FILTER PILLS & SEARCH -->
     <div class="sgd-todo-toolbar">
         <div class="sgd-todo-filter-pills" id="sgd-mytask-filter-pills">
             <button type="button" class="sgd-todo-pill is-active" data-filter="all">
-                📋 Semua <span><?php echo count( $my_items ); ?></span>
+                📋 Semua <span><?php echo (int) $total_all_tasks; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill" data-filter="open">
                 🟢 <?php echo $is_id_lang ? 'Aktif' : 'Open'; ?> <span><?php echo (int) $open_cnt; ?></span>
@@ -128,15 +197,197 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                autocomplete="off">
     </div>
 
-    <!-- STACKED "ASSIGNED TO ME" CARDS GROUPED BY PROJECT -->
+    <!-- STACKED "ASSIGNED TO ME" CARDS GROUPED BY DAILY & PROJECT -->
     <div class="sgd-mytask-groups" id="sgd-mytask-list">
-        <?php if ( empty( $my_items ) ): ?>
+        <?php if ( empty( $my_items ) && empty( $my_daily_tasks ) ): ?>
             <div class="sgd-mytask-empty">
                 <span style="font-size:36px; display:block; margin-bottom:8px;">✨</span>
                 <strong>Belum ada tugas yang ditugaskan kepada Anda.</strong>
-                <p>Semua tugas To Do List yang diberikan oleh Direktur atau Manager akan otomatis muncul di sini lengkap dengan tenggat waktunya.</p>
+                <p>Semua tugas harian dan To Do List yang diberikan oleh Direktur atau Manager akan otomatis muncul di sini.</p>
             </div>
-        <?php else:
+        <?php else: ?>
+            <?php if ( ! empty( $my_daily_tasks ) ): ?>
+                <section class="sgd-mytask-project-group is-daily-group" data-project-id="daily">
+                    <button type="button"
+                            class="sgd-mytask-group-header"
+                            aria-expanded="true"
+                            onclick="(function(btn){var sec=btn.closest('.sgd-mytask-project-group');if(!sec)return;var closed=sec.classList.toggle('is-collapsed');btn.setAttribute('aria-expanded',closed?'false':'true');})(this);">
+                        <div class="sgd-mytask-group-title-wrap">
+                            <span class="sgd-mytask-group-icon">📜</span>
+                            <div class="sgd-mytask-group-heading">
+                                <span class="sgd-mytask-group-name">Tugas Harian (Rutin Setiap Hari)</span>
+                                <span class="sgd-mytask-group-region">🔄 Reset otomatis setiap tengah malam</span>
+                            </div>
+                        </div>
+
+                        <div class="sgd-mytask-group-badges">
+                            <?php if ( $daily_open_cnt > 0 ): ?>
+                                <span class="sgd-mytask-group-pill is-amber">⏳ <?php echo (int) $daily_open_cnt; ?> Belum Selesai</span>
+                            <?php else: ?>
+                                <span class="sgd-mytask-group-pill is-forest">✅ Selesai Hari Ini</span>
+                            <?php endif; ?>
+                            <span class="sgd-mytask-group-pill is-forest sgd-mytask-group-count">
+                                <?php echo count( $my_daily_tasks ); ?> Tugas
+                            </span>
+                            <span class="sgd-mytask-group-chevron" aria-hidden="true">▾</span>
+                        </div>
+                    </button>
+
+                    <div class="sgd-mytask-list">
+                        <?php foreach ( $my_daily_tasks as $dt ):
+                            $dt_st        = (string) ( $dt->status ?? 'open' );
+                            $dt_is_done   = in_array( $dt_st, [ 'completed', 'submitted', 'pending_verification' ], true );
+                            $dt_is_sub    = in_array( $dt_st, [ 'submitted', 'pending_verification' ], true );
+                            $dt_is_rev    = ( $dt_st === 'needs_revision' );
+                            $dt_is_direct = ( (int) ( $dt->assigned_to ?? 0 ) === $current_user_id );
+                            $dt_is_rec    = ! empty( $dt->is_recurring );
+                            $dt_xp        = ! empty( $dt->reward_xp ) ? (int) $dt->reward_xp : ( ! empty( $dt->reward_diamonds ) ? (int) $dt->reward_diamonds : 200 );
+                            $dt_help_st   = (string) ( $dt->help_status ?: 'none' );
+                            $dt_proof     = trim( (string) ( $dt->proof_image_url ?? '' ) );
+                            $dt_notes     = trim( (string) ( $dt->proof_notes ?? '' ) );
+                            $dt_comp_u    = ! empty( $dt->completed_by ) ? get_user_by( 'id', (int) $dt->completed_by ) : null;
+                            $dt_comp_fmt  = ( ! empty( $dt->completed_time ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dt->completed_time ) : '';
+                            $dt_src_lbl   = $dt_is_direct ? 'Ditugaskan ke Anda' : '🌐 Semua Tim';
+                            $dt_search    = strtolower( $dt->title . ' tugas harian ' . ( $dt->category ?? '' ) . ' ' . ( $dt->description ?? '' ) . ' ' . $dt_notes );
+                        ?>
+                            <div class="sgd-mytask-card <?php echo $dt_is_done ? 'is-closed' : ''; ?> <?php echo ( ! $dt_is_done && $dt_help_st === 'requested' ) ? 'is-sos' : ''; ?>"
+                                 data-status="<?php echo esc_attr( $dt_is_done ? 'closed' : 'open' ); ?>"
+                                 data-urgent="0"
+                                 data-overdue="0"
+                                 data-search="<?php echo esc_attr( $dt_search ); ?>">
+
+                                <!-- LEFT STATUS CIRCLE -->
+                                <div class="sgd-mytask-check-col">
+                                    <?php if ( ! $dt_is_done ): ?>
+                                        <button type="button"
+                                                class="sgd-mytask-circle is-clickable sgd-mytask-daily-finish-trigger"
+                                                data-task-id="<?php echo (int) $dt->id; ?>"
+                                                data-task-title="<?php echo esc_attr( $dt->title ); ?>"
+                                                data-task-xp="<?php echo (int) $dt_xp; ?>"
+                                                title="Selesaikan tugas harian (upload foto bukti &amp; komentar)"
+                                                aria-label="Selesaikan tugas harian">
+                                        </button>
+                                    <?php else: ?>
+                                        <span class="sgd-mytask-circle is-checked" title="<?php echo $dt_is_sub ? 'Menunggu Verifikasi Supervisor' : 'Selesai'; ?>">
+                                            <?php echo $dt_is_sub ? '⏳' : '✓'; ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+
+                                <!-- BODY -->
+                                <div class="sgd-mytask-body">
+                                    <div class="sgd-mytask-title-row">
+                                        <?php if ( $dt_is_rec ): ?>
+                                            <span class="sgd-daily-recurring-badge">🔄 Rutin Harian</span>
+                                        <?php endif; ?>
+                                        <?php if ( $dt_is_rev ): ?>
+                                            <span class="sgd-todo-urgent-badge">⚠️ Perlu Revisi</span>
+                                        <?php endif; ?>
+                                        <div class="sgd-mytask-title"><?php echo esc_html( $dt->title ); ?></div>
+                                    </div>
+
+                                    <?php if ( ! empty( $dt->description ) ): ?>
+                                        <div class="sgd-mytask-daily-desc"><?php echo esc_html( $dt->description ); ?></div>
+                                    <?php endif; ?>
+
+                                    <div class="sgd-mytask-meta">
+                                        <span class="sgd-mytask-source"><?php echo esc_html( $dt_src_lbl ); ?></span>
+                                        <?php if ( ! empty( $dt->category ) ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-mytask-source">🏷️ <?php echo esc_html( $dt->category ); ?></span>
+                                        <?php endif; ?>
+                                        <span class="sgd-mytask-dot">&middot;</span>
+                                        <span class="sgd-mytask-reward">+<?php echo number_format( $dt_xp ); ?> XP ⭐</span>
+                                        <?php if ( $dt_is_sub ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-todo-beacon is-dispatched">⏳ Menunggu Verifikasi</span>
+                                        <?php endif; ?>
+                                        <?php if ( $dt_help_st === 'requested' ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-todo-beacon is-requested">🚨 BUTUH BANTUAN</span>
+                                        <?php endif; ?>
+                                    </div>
+
+                                    <?php if ( $dt_is_rev && ! empty( $dt->verification_notes ) ): ?>
+                                        <div class="sgd-todo-help-note-inline is-requested">
+                                            ⚠️ Catatan Revisi: <?php echo esc_html( $dt->verification_notes ); ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <?php if ( $dt_help_st !== 'none' && ! empty( $dt->help_notes ) ): ?>
+                                        <div class="sgd-todo-help-note-inline is-<?php echo esc_attr( $dt_help_st ); ?>">
+                                            🚨 Alasan Bantuan: <?php echo esc_html( $dt->help_notes ); ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <?php if ( $dt_is_done && ( $dt_comp_u || $dt_proof !== '' || $dt_notes !== '' ) ): ?>
+                                        <div class="sgd-todo-proof-summary">
+                                            <?php if ( $dt_proof !== '' ): ?>
+                                                <button type="button"
+                                                        class="sgd-todo-proof-thumb-btn sgd-proof-lightbox-trigger"
+                                                        data-proof-src="<?php echo esc_url( $dt_proof ); ?>"
+                                                        data-proof-title="<?php echo esc_attr( $dt->title ); ?>"
+                                                        data-proof-by="<?php echo esc_attr( $dt_comp_u ? $dt_comp_u->display_name : '' ); ?>"
+                                                        data-proof-at="<?php echo esc_attr( $dt_comp_fmt ); ?>"
+                                                        data-proof-comment="<?php echo esc_attr( $dt_notes ); ?>"
+                                                        title="Lihat foto bukti penyelesaian">
+                                                    <img src="<?php echo esc_url( $dt_proof ); ?>" alt="Bukti foto" class="sgd-todo-proof-thumb" loading="lazy">
+                                                </button>
+                                            <?php endif; ?>
+                                            <div class="sgd-todo-proof-details">
+                                                <?php if ( $dt_comp_u ): ?>
+                                                    <div class="sgd-todo-finished-by" style="margin-top:0;">
+                                                        <?php echo $dt_is_sub ? '📤 Dikirim oleh' : '✅ Diselesaikan oleh'; ?> <strong><?php echo esc_html( $dt_comp_u->display_name ); ?></strong><?php if ( $dt_comp_fmt !== '' ): ?> <span class="sgd-todo-finished-at">· <?php echo esc_html( $dt_comp_fmt ); ?></span><?php endif; ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                                <?php if ( $dt_notes !== '' ): ?>
+                                                    <div class="sgd-todo-proof-comment">💬 <?php echo esc_html( $dt_notes ); ?></div>
+                                                <?php endif; ?>
+                                                <?php if ( $dt_proof !== '' ): ?>
+                                                    <button type="button"
+                                                            class="sgd-todo-proof-view-link sgd-proof-lightbox-trigger"
+                                                            data-proof-src="<?php echo esc_url( $dt_proof ); ?>"
+                                                            data-proof-title="<?php echo esc_attr( $dt->title ); ?>"
+                                                            data-proof-by="<?php echo esc_attr( $dt_comp_u ? $dt_comp_u->display_name : '' ); ?>"
+                                                            data-proof-at="<?php echo esc_attr( $dt_comp_fmt ); ?>"
+                                                            data-proof-comment="<?php echo esc_attr( $dt_notes ); ?>">
+                                                        📸 Lihat Foto Bukti
+                                                    </button>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+
+                                <!-- RIGHT ACTIONS -->
+                                <div class="sgd-mytask-right">
+                                    <?php if ( ! $dt_is_done ): ?>
+                                        <button type="button"
+                                                class="sgd-btn sgd-btn-sm sgd-btn-green sgd-mytask-daily-finish-trigger"
+                                                data-task-id="<?php echo (int) $dt->id; ?>"
+                                                data-task-title="<?php echo esc_attr( $dt->title ); ?>"
+                                                data-task-xp="<?php echo (int) $dt_xp; ?>">
+                                            ✅ Selesaikan
+                                        </button>
+                                        <button type="button"
+                                                class="sgd-btn sgd-btn-sm <?php echo $dt_help_st === 'requested' ? 'sgd-btn-amber' : 'sgd-btn-red'; ?> sgd-mytask-daily-help-btn"
+                                                data-task-id="<?php echo (int) $dt->id; ?>"
+                                                data-task-title="<?php echo esc_attr( $dt->title ); ?>"
+                                                data-help-notes="<?php echo esc_attr( (string) ( $dt->help_notes ?? '' ) ); ?>">
+                                            <?php echo $dt_help_st === 'requested' ? '🚨 Ubah Kendala' : '🚨 Minta Bantuan'; ?>
+                                        </button>
+                                    <?php else: ?>
+                                        <span class="sgd-todo-status-badge is-closed"><?php echo $dt_is_sub ? 'DIKIRIM' : 'SELESAI'; ?></span>
+                                    <?php endif; ?>
+                                </div>
+
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </section>
+            <?php endif; ?>
+
+        <?php
             $project_groups = [];
             foreach ( $my_items as $item ) {
                 $pid = (int) ( $item->project_id ?? 0 );
@@ -434,10 +685,12 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
             <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-mytask-finish-modal').classList.remove('open');">&times;</button>
         </div>
         <form method="post" action="<?php echo esc_url( $task_url ); ?>" enctype="multipart/form-data" id="sgd-mytask-finish-form">
-            <input type="hidden" name="sgd_action" value="sgd_todo_complete">
+            <input type="hidden" name="sgd_action" id="sgd-mytask-finish-action" value="sgd_todo_complete">
             <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
             <input type="hidden" name="return_page" value="task">
+            <input type="hidden" name="redirect_to" value="task">
             <input type="hidden" name="todo_id" id="sgd-mytask-finish-id" value="">
+            <input type="hidden" name="task_id" id="sgd-mytask-finish-daily-id" value="">
             <div class="sgd-modal-body">
                 <div class="sgd-finish-task-banner">
                     <div>
@@ -476,6 +729,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                               class="sgd-form-textarea"
                               placeholder="<?php echo $is_id_lang ? 'Tuliskan ringkasan pekerjaan yang sudah diselesaikan di lapangan...' : 'Jelaskan hasil pekerjaan yang sudah diselesaikan...'; ?>"
                               required></textarea>
+                    <input type="hidden" name="proof_notes" id="sgd-mytask-proof-notes-mirror" value="">
                 </div>
 
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
@@ -517,11 +771,13 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
             <h3 class="sgd-modal-title"><?php echo $is_id_lang ? '🚨 Minta Bantuan — Lapor Kendala' : '🚨 Ask for Help — Aktifkan Help Beacon'; ?></h3>
             <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-mytask-help-modal').classList.remove('open');">&times;</button>
         </div>
-        <form method="post" action="<?php echo esc_url( $task_url ); ?>">
-            <input type="hidden" name="sgd_action" value="sgd_todo_ask_help">
+        <form method="post" action="<?php echo esc_url( $task_url ); ?>" id="sgd-mytask-help-form">
+            <input type="hidden" name="sgd_action" id="sgd-mytask-help-action" value="sgd_todo_ask_help">
             <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
             <input type="hidden" name="return_page" value="task">
+            <input type="hidden" name="redirect_to" value="task">
             <input type="hidden" name="todo_id" id="sgd-mytask-help-id" value="">
+            <input type="hidden" name="task_id" id="sgd-mytask-help-daily-id" value="">
             <div class="sgd-modal-body">
                 <div style="font-size:12.5px; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--sgd-amber-tint); border:1px solid var(--sgd-amber-border);">
                     Tugas: <strong id="sgd-mytask-help-title-display"></strong>
@@ -529,6 +785,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 <div class="sgd-form-group">
                     <label class="sgd-form-label" for="sgd-mytask-help-notes"><?php echo $is_id_lang ? 'Alasan Butuh Bantuan *' : 'Alasan Butuh Bantuan (Reason) *'; ?></label>
                     <textarea id="sgd-mytask-help-notes" name="help_notes" rows="3" class="sgd-form-textarea" placeholder="<?php echo $is_id_lang ? 'Jelaskan kendala di lapangan atau bantuan yang dibutuhkan...' : 'Jelaskan kendala atau bantuan yang dibutuhkan (akan langsung tampil di kolom Help Beacon pada To Do List)...'; ?>" required></textarea>
+                    <input type="hidden" name="help_note" id="sgd-mytask-help-note-mirror" value="">
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
                     <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-mytask-help-modal').classList.remove('open');">Batal</button>
@@ -597,24 +854,52 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
     }
 
     var helpModal = document.getElementById('sgd-mytask-help-modal');
+    var helpForm = document.getElementById('sgd-mytask-help-form');
+    var helpAction = document.getElementById('sgd-mytask-help-action');
     var helpId = document.getElementById('sgd-mytask-help-id');
+    var helpDailyId = document.getElementById('sgd-mytask-help-daily-id');
     var helpTitle = document.getElementById('sgd-mytask-help-title-display');
     var helpNotes = document.getElementById('sgd-mytask-help-notes');
+    var helpNoteMirror = document.getElementById('sgd-mytask-help-note-mirror');
 
     document.querySelectorAll('.sgd-mytask-help-btn').forEach(function(btn) {
         btn.addEventListener('click', function() {
             if (!helpModal) return;
+            if (helpAction) helpAction.value = 'sgd_todo_ask_help';
             helpId.value = btn.getAttribute('data-todo-id') || '';
+            if (helpDailyId) helpDailyId.value = '';
             helpTitle.textContent = btn.getAttribute('data-todo-title') || '';
             helpNotes.value = btn.getAttribute('data-help-notes') || '';
             helpModal.classList.add('open');
         });
     });
 
-    // Finish task modal (photo proof + comment)
+    document.querySelectorAll('.sgd-mytask-daily-help-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!helpModal) return;
+            if (helpAction) helpAction.value = 'sgd_need_help';
+            helpId.value = '';
+            if (helpDailyId) helpDailyId.value = btn.getAttribute('data-task-id') || '';
+            helpTitle.textContent = btn.getAttribute('data-task-title') || '';
+            helpNotes.value = btn.getAttribute('data-help-notes') || '';
+            helpModal.classList.add('open');
+        });
+    });
+
+    if (helpForm) {
+        helpForm.addEventListener('submit', function() {
+            if (helpNoteMirror && helpNotes) {
+                helpNoteMirror.value = helpNotes.value;
+            }
+        });
+    }
+
+    // Finish task modal (photo proof + comment — handles both To Do List & Daily Tasks)
     var finishModal = document.getElementById('sgd-mytask-finish-modal');
     var finishForm = document.getElementById('sgd-mytask-finish-form');
+    var finishAction = document.getElementById('sgd-mytask-finish-action');
     var finishId = document.getElementById('sgd-mytask-finish-id');
+    var finishDailyId = document.getElementById('sgd-mytask-finish-daily-id');
     var finishTitle = document.getElementById('sgd-mytask-finish-title-display');
     var finishReward = document.getElementById('sgd-mytask-finish-reward-display');
     var finishPhoto = document.getElementById('sgd-mytask-proof-photo');
@@ -623,6 +908,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
     var finishPreviewImg = document.getElementById('sgd-mytask-proof-preview-img');
     var finishPreviewName = document.getElementById('sgd-mytask-proof-preview-name');
     var finishComment = document.getElementById('sgd-mytask-completion-comment');
+    var finishNotesMirror = document.getElementById('sgd-mytask-proof-notes-mirror');
     var finishSubmit = document.getElementById('sgd-mytask-finish-submit-btn');
 
     function resetFinishPhotoPreview() {
@@ -637,11 +923,35 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
         btn.addEventListener('click', function() {
             if (!finishModal) return;
             var rwd = parseInt(btn.getAttribute('data-todo-reward') || '0', 10) || 0;
+            if (finishAction) finishAction.value = 'sgd_todo_complete';
             finishId.value = btn.getAttribute('data-todo-id') || '';
+            if (finishDailyId) finishDailyId.value = '';
             finishTitle.textContent = btn.getAttribute('data-todo-title') || '';
             if (finishReward) {
                 finishReward.textContent = '+' + rwd.toLocaleString() + ' 💎';
                 finishReward.style.display = rwd > 0 ? '' : 'none';
+            }
+            if (finishComment) finishComment.value = '';
+            resetFinishPhotoPreview();
+            if (finishSubmit) {
+                finishSubmit.disabled = false;
+                finishSubmit.textContent = '✅ <?php echo $is_id_lang ? 'Kirim Bukti & Selesaikan' : 'Submit Proof & Finish'; ?>';
+            }
+            finishModal.classList.add('open');
+        });
+    });
+
+    document.querySelectorAll('.sgd-mytask-daily-finish-trigger').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!finishModal) return;
+            var xp = parseInt(btn.getAttribute('data-task-xp') || '200', 10) || 200;
+            if (finishAction) finishAction.value = 'sgd_finish_job';
+            finishId.value = '';
+            if (finishDailyId) finishDailyId.value = btn.getAttribute('data-task-id') || '';
+            finishTitle.textContent = btn.getAttribute('data-task-title') || '';
+            if (finishReward) {
+                finishReward.textContent = '+' + xp.toLocaleString() + ' XP ⭐';
+                finishReward.style.display = '';
             }
             if (finishComment) finishComment.value = '';
             resetFinishPhotoPreview();
@@ -673,6 +983,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 
     if (finishForm) {
         finishForm.addEventListener('submit', function() {
+            if (finishNotesMirror && finishComment) {
+                finishNotesMirror.value = finishComment.value;
+            }
             if (finishSubmit) {
                 finishSubmit.disabled = true;
                 finishSubmit.textContent = '⏳ Mengunggah bukti...';
