@@ -692,13 +692,12 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                 </div>
 
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label" for="sgd-todo-completion-comment">💬 Comment / Catatan Penyelesaian *</label>
+                    <label class="sgd-form-label" for="sgd-todo-completion-comment">💬 Comment / Catatan Penyelesaian (Opsional)</label>
                     <textarea id="sgd-todo-completion-comment"
                               name="completion_comment"
                               rows="3"
                               class="sgd-form-textarea"
-                              placeholder="Tuliskan ringkasan hasil pekerjaan yang sudah diselesaikan..."
-                              required></textarea>
+                              placeholder="Opsional — tambahkan catatan hasil pekerjaan jika perlu..."></textarea>
                 </div>
 
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">

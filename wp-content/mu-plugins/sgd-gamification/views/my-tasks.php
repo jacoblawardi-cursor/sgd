@@ -722,13 +722,12 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 </div>
 
                 <div class="sgd-form-group">
-                    <label class="sgd-form-label" for="sgd-mytask-completion-comment">💬 <?php echo $is_id_lang ? 'Komentar / Catatan Penyelesaian *' : 'Comment / Completion Notes *'; ?></label>
+                    <label class="sgd-form-label" for="sgd-mytask-completion-comment">💬 <?php echo $is_id_lang ? 'Komentar / Catatan Penyelesaian (Opsional)' : 'Comment / Completion Notes (Optional)'; ?></label>
                     <textarea id="sgd-mytask-completion-comment"
                               name="completion_comment"
                               rows="3"
                               class="sgd-form-textarea"
-                              placeholder="<?php echo $is_id_lang ? 'Tuliskan ringkasan pekerjaan yang sudah diselesaikan di lapangan...' : 'Jelaskan hasil pekerjaan yang sudah diselesaikan...'; ?>"
-                              required></textarea>
+                              placeholder="<?php echo $is_id_lang ? 'Opsional — tambahkan catatan jika perlu...' : 'Opsional — tambahkan catatan hasil pekerjaan jika perlu...'; ?>"></textarea>
                     <input type="hidden" name="proof_notes" id="sgd-mytask-proof-notes-mirror" value="">
                 </div>
 
