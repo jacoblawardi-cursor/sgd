@@ -739,7 +739,14 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <div id="sgd-dt-proof-img-wrap" style="margin-bottom:8px;">
                     <img id="sgd-dt-proof-img" src="" alt="Foto bukti" style="width:100%; max-height:220px; object-fit:cover; border-radius:10px; border:1px solid var(--fig-border); cursor:pointer;">
                 </div>
-                <p id="sgd-dt-proof-comment" style="font-size:13px; color:var(--fig-ink); margin:0;"></p>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <p id="sgd-dt-proof-comment" style="font-size:13px; color:var(--fig-ink); margin:0; flex:1; min-width:0;"></p>
+                    <button type="button" class="sgd-fig-link-cta" id="sgd-dt-open-full-proof" style="display:none; flex-shrink:0;">
+                        <?php echo $ico ? $ico( 'camera', 14 ) : ''; ?>
+                        <span>Lihat foto penuh</span>
+                        <?php echo $ico ? $ico( 'chevron', 14 ) : '›'; ?>
+                    </button>
+                </div>
             </section>
 
             <!-- 5. STATUS TERVERIFIKASI (FIGMA 61:1165) / CATATAN SUPERVISOR (61:1080) / KENDALA / OPERASIONAL -->
@@ -832,10 +839,10 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             </section>
         </div>
 
-        <!-- STICKY BOTTOM PRIMARY ACTION (FIGMA 60:911) -->
+        <!-- STICKY BOTTOM PRIMARY ACTION (FIGMA 60:911 / 61:1165) -->
         <footer class="sgd-fig-detail-footer" id="sgd-dt-footer">
             <button type="button" class="sgd-fig-cta-lg" id="sgd-dt-primary-cta">
-                <?php echo $ico ? $ico( 'arrow', 18 ) : '→'; ?>
+                <span id="sgd-dt-primary-cta-ico" style="display:inline-flex;"><?php echo $ico ? $ico( 'arrow', 18 ) : '→'; ?></span>
                 <span id="sgd-dt-primary-cta-text">Kirim bukti</span>
             </button>
         </footer>
@@ -1223,6 +1230,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
     var dtProofImgWrap = document.getElementById('sgd-dt-proof-img-wrap');
     var dtProofImg = document.getElementById('sgd-dt-proof-img');
     var dtProofComment = document.getElementById('sgd-dt-proof-comment');
+    var dtOpenFullProof = document.getElementById('sgd-dt-open-full-proof');
     var dtRevBox = document.getElementById('sgd-dt-rev-box');
     var dtRevText = document.getElementById('sgd-dt-rev-text');
     var dtVerCard = document.getElementById('sgd-dt-verified-card');
@@ -1244,6 +1252,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
     var dtBtnHelp = document.getElementById('sgd-dt-btn-help');
     var dtBtnBlocker = document.getElementById('sgd-dt-btn-blocker');
     var dtPrimaryCta = document.getElementById('sgd-dt-primary-cta');
+    var dtPrimaryCtaIco = document.getElementById('sgd-dt-primary-cta-ico');
     var dtPrimaryCtaText = document.getElementById('sgd-dt-primary-cta-text');
     var activeDetail = null;
 
@@ -1327,17 +1336,22 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             if (hasProof) {
                 if (dtProofMeta) dtProofMeta.textContent = (d.proofBy ? d.proofBy : '') + (d.proofAt ? (d.proofBy ? ' · ' : '') + d.proofAt : '');
                 if (dtProofImgWrap) dtProofImgWrap.style.display = d.proofSrc ? '' : 'none';
+                var openFullProofFn = function() {
+                    if (!lightbox || !d.proofSrc) return;
+                    if (lbTitle) lbTitle.textContent = d.title || 'Detail Bukti Pekerjaan';
+                    if (lbImg) { lbImg.src = d.proofSrc; lbImg.style.display = ''; }
+                    if (lbOpen) { lbOpen.href = d.proofSrc; lbOpen.style.display = ''; }
+                    if (lbMeta) { lbMeta.textContent = dtProofMeta ? dtProofMeta.textContent : ''; lbMeta.style.display = lbMeta.textContent ? '' : 'none'; }
+                    if (lbComment) { lbComment.textContent = d.proofComment ? ('Catatan: ' + d.proofComment) : ''; lbComment.style.display = d.proofComment ? '' : 'none'; }
+                    lightbox.classList.add('open');
+                };
                 if (dtProofImg) {
                     dtProofImg.src = d.proofSrc || '';
-                    dtProofImg.onclick = function() {
-                        if (!lightbox || !d.proofSrc) return;
-                        if (lbTitle) lbTitle.textContent = d.title || 'Detail Bukti Pekerjaan';
-                        if (lbImg) { lbImg.src = d.proofSrc; lbImg.style.display = ''; }
-                        if (lbOpen) { lbOpen.href = d.proofSrc; lbOpen.style.display = ''; }
-                        if (lbMeta) { lbMeta.textContent = dtProofMeta ? dtProofMeta.textContent : ''; lbMeta.style.display = lbMeta.textContent ? '' : 'none'; }
-                        if (lbComment) { lbComment.textContent = d.proofComment ? ('Catatan: ' + d.proofComment) : ''; lbComment.style.display = d.proofComment ? '' : 'none'; }
-                        lightbox.classList.add('open');
-                    };
+                    dtProofImg.onclick = openFullProofFn;
+                }
+                if (dtOpenFullProof) {
+                    dtOpenFullProof.style.display = d.proofSrc ? '' : 'none';
+                    dtOpenFullProof.onclick = openFullProofFn;
                 }
                 if (dtProofComment) {
                     dtProofComment.textContent = d.proofComment ? ('Catatan: ' + d.proofComment) : 'Bukti foto terlampir.';
@@ -1384,15 +1398,16 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             dtPrimaryCta.disabled = false;
             dtPrimaryCta.style.opacity = '';
             if (isOpen && d.canFinish) {
-                dtPrimaryCtaText.textContent = d.statusKey === 'revision' ? 'Kirim ulang bukti' : 'Kirim bukti';
+                if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'inline-flex';
+                dtPrimaryCtaText.textContent = d.statusKey === 'revision' ? 'Perbaiki bukti' : 'Kirim bukti';
             } else if (isOpen && d.isUrgent && !d.canFinish) {
+                if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'none';
                 dtPrimaryCta.disabled = true;
                 dtPrimaryCta.style.opacity = '0.55';
                 dtPrimaryCtaText.textContent = 'Butuh minimal Level ' + (d.minLevel || 1);
-            } else if (hasProof && d.proofSrc) {
-                dtPrimaryCtaText.textContent = 'Lihat foto bukti penuh';
             } else {
-                dtPrimaryCtaText.textContent = 'Tutup detail';
+                if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'none';
+                dtPrimaryCtaText.textContent = 'Kembali ke tugas';
             }
         }
 
@@ -1478,20 +1493,6 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                     finishSubmit.textContent = 'Kirim untuk verifikasi';
                 }
                 finishModal.classList.add('open');
-            } else if (activeDetail.proofSrc && lightbox) {
-                if (lbTitle) lbTitle.textContent = activeDetail.title || 'Detail Bukti Pekerjaan';
-                if (lbImg) { lbImg.src = activeDetail.proofSrc; lbImg.style.display = ''; }
-                if (lbOpen) { lbOpen.href = activeDetail.proofSrc; lbOpen.style.display = ''; }
-                if (lbMeta) {
-                    var m = (activeDetail.proofBy ? 'Dikirim oleh ' + activeDetail.proofBy : '') + (activeDetail.proofAt ? ' · ' + activeDetail.proofAt : '');
-                    lbMeta.textContent = m;
-                    lbMeta.style.display = m ? '' : 'none';
-                }
-                if (lbComment) {
-                    lbComment.textContent = activeDetail.proofComment ? ('Catatan: ' + activeDetail.proofComment) : '';
-                    lbComment.style.display = activeDetail.proofComment ? '' : 'none';
-                }
-                lightbox.classList.add('open');
             } else {
                 closeDetailModal();
             }
