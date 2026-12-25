@@ -79,9 +79,26 @@ body.sgd-theme-sgd {
   padding-bottom: 92px !important;
 }
 
+/* Remove WordPress admin toolbar gap on SGD portal so app starts cleanly at Forest Green header */
+html[data-sgd-theme="sgd"] {
+  margin-top: 0 !important;
+}
+body.sgd-theme-sgd #wpadminbar {
+  display: none !important;
+}
+
 body.sgd-theme-sgd .sgd-container {
   max-width: 1120px;
   padding: 0 18px;
+}
+
+/* Clean breathing space below sticky header on mobile & desktop */
+body.sgd-theme-sgd .sgd-mytask-wrap,
+body.sgd-theme-sgd .sgd-fig-rewards-wrap,
+body.sgd-theme-sgd .sgd-fig-profile-wrap,
+body.sgd-theme-sgd .sgd-fig-sup-wrap,
+body.sgd-theme-sgd .sgd-todo-page-wrap {
+  padding-top: 16px;
 }
 
 /* ==========================================================================
@@ -941,8 +958,8 @@ body.sgd-theme-sgd .sgd-todo-filter-pills {
   display: flex !important;
   flex-wrap: nowrap;
   overflow-x: auto;
-  gap: 6px !important;
-  padding-bottom: 4px;
+  gap: 5px !important;
+  padding-bottom: 2px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -951,17 +968,18 @@ body.sgd-theme-sgd .sgd-todo-filter-pills::-webkit-scrollbar {
   display: none;
 }
 
+html[data-sgd-theme="sgd"] body.sgd-theme-sgd .sgd-todo-pill,
 body.sgd-theme-sgd .sgd-todo-pill {
-  height: 36px;
+  height: 33px;
   background: var(--fig-surface) !important;
   border: 1px solid var(--fig-border) !important;
-  border-radius: 10px !important;
-  padding: 0 10px !important;
+  border-radius: 9px !important;
+  padding: 0 7px !important;
   display: inline-flex !important;
   align-items: center;
-  gap: 6px !important;
+  gap: 4px !important;
   font-family: var(--fig-font) !important;
-  font-size: 12.5px !important;
+  font-size: 11px !important;
   font-weight: 600 !important;
   color: var(--fig-ink) !important;
   white-space: nowrap;
@@ -969,24 +987,55 @@ body.sgd-theme-sgd .sgd-todo-pill {
   box-shadow: none !important;
 }
 
+html[data-sgd-theme="sgd"] body.sgd-theme-sgd .sgd-todo-pill span,
 body.sgd-theme-sgd .sgd-todo-pill span {
   background: var(--fig-pill-bg) !important;
   color: var(--fig-muted) !important;
   border-radius: 999px !important;
-  padding: 1px 6px !important;
-  font-size: 11px !important;
+  padding: 1px 5px !important;
+  font-size: 10.5px !important;
   font-weight: 700 !important;
+  line-height: 1.3;
 }
 
+html[data-sgd-theme="sgd"] body.sgd-theme-sgd .sgd-todo-pill.is-active,
 body.sgd-theme-sgd .sgd-todo-pill.is-active {
   background: var(--fig-forest) !important;
   border-color: var(--fig-forest) !important;
   color: #FFFFFF !important;
 }
 
+html[data-sgd-theme="sgd"] body.sgd-theme-sgd .sgd-todo-pill.is-active span,
 body.sgd-theme-sgd .sgd-todo-pill.is-active span {
   background: #336753 !important;
   color: var(--fig-on-green-cream) !important;
+}
+
+/* Compact Completed Row (Figma TaskRowCompletedCollapsed) */
+body.sgd-theme-sgd .sgd-mytask-card.is-compact-done {
+  padding: 12px 13px !important;
+  gap: 8px !important;
+}
+
+.sgd-fig-done-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sgd-fig-done-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sgd-fig-done-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 body.sgd-theme-sgd .sgd-todo-pill.is-pending-pill:not(.is-active) {
