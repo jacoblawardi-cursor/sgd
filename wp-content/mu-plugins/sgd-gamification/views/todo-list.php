@@ -96,38 +96,40 @@ $total_todo_rows = count( $todo_items ) + count( $pending_daily_verif );
 $todo_nonce = wp_create_nonce( 'sgd_todo_list_action' );
 $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'todo-list' ) : home_url( '/?sgd_page=todo-list' );
 $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'task' ) : home_url( '/?sgd_page=task' );
+$allowed_todo_filters = [ 'open', 'pending', 'all', 'closed', 'mine', 'urgent', 'overdue', 'sos' ];
+$req_filter = sanitize_key( $_GET['filter'] ?? 'open' );
+$initial_todo_filter = in_array( $req_filter, $allowed_todo_filters, true ) ? $req_filter : 'open';
+$ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
 ?>
 
 <div class="sgd-todo-page-wrap">
 
-    <!-- PAGE HEADER -->
+    <!-- PAGE HEADER (FIGMA 61:2173 ANTREAN VERIFIKASI & TO DO LIST) -->
     <div class="sgd-todo-header">
         <div>
-            <div class="sgd-todo-kicker">✅ SIMPLE TASK REGISTER</div>
-            <h1 class="sgd-todo-heading">To Do List</h1>
+            <h1 class="sgd-todo-heading"><?php echo $initial_todo_filter === 'pending' ? 'Antrean Verifikasi' : 'To Do List'; ?></h1>
             <p class="sgd-todo-sub">
                 <?php if ( $can_manage ): ?>
-                    Daftar tugas ringkas bergaya tabel dengan tenggat waktu (deadline). Direktur &amp; Manager dapat menambah, mengubah, menutup (Open/Close), serta menindaklanjuti Help Beacon dari Teknisi.
+                    Kelola tugas tim, tinjau bukti penyelesaian, dan tindaklanjuti kendala lapangan.
                 <?php else: ?>
-                    Daftar tugas operasional ringkas. Jika mengalami kendala pada tugas yang masih <strong>OPEN</strong>, klik <strong>🚨 Ask for Help</strong> untuk menyalakan Help Beacon ke Manager &amp; Direktur.
+                    Daftar tugas operasional tim. Jika mengalami kendala pada tugas aktif, kirim permintaan bantuan ke supervisor.
                 <?php endif; ?>
             </p>
         </div>
 
         <div class="sgd-todo-header-actions">
             <?php if ( $sos_cnt > 0 ): ?>
-                <span class="sgd-todo-sos-pill">🚨 <?php echo (int) $sos_cnt; ?> Help Beacon Aktif</span>
+                <span class="sgd-fig-pill is-red"><span class="sgd-fig-dot"></span> <?php echo (int) $sos_cnt; ?> Kendala Aktif</span>
             <?php endif; ?>
-            <a href="<?php echo esc_url( $task_url ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
-                📌 Assigned to Me
+            <a href="<?php echo esc_url( $task_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
+                <?php echo $ico_todo ? $ico_todo( 'tasks', 15 ) : '📌'; ?> Tugas Saya
             </a>
             <?php if ( $can_manage ): ?>
                 <button type="button"
-                        class="sgd-btn sgd-btn-sm sgd-btn-green"
+                        class="sgd-btn sgd-btn-sm sgd-fig-btn-primary"
                         id="sgd-todo-toggle-form-btn"
-                        style="background:#1F4E3D !important; border-color:#163A2D !important; color:#fff !important; font-family:var(--sgd-font-sans) !important;"
                         onclick="(function(){var p=document.getElementById('sgd-todo-editor-panel');if(!p)return;p.style.display=(p.style.display==='none'?'':'none');})();">
-                    <?php echo $edit_item ? '✏️ Edit To Do #' . (int) $edit_item->id : '➕ Tambah To Do'; ?>
+                    <?php echo $edit_item ? 'Edit Tugas #' . (int) $edit_item->id : '+ Buat Tugas'; ?>
                 </button>
             <?php endif; ?>
         </div>
@@ -336,32 +338,44 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
         </div>
     <?php endif; ?>
 
+    <!-- SEGMENTED QUICK SWITCH (FIGMA 61:2173 — PEKERJAAN vs ANTREAN VERIFIKASI) -->
+    <?php if ( $can_manage ): ?>
+        <div class="sgd-fig-seg-switch" id="sgd-todo-seg-switch">
+            <button type="button" class="sgd-fig-seg-btn <?php echo $initial_todo_filter !== 'pending' ? 'is-active' : ''; ?>" data-seg-filter="open">
+                Pekerjaan Aktif (<?php echo (int) $open_cnt; ?>)
+            </button>
+            <button type="button" class="sgd-fig-seg-btn <?php echo $initial_todo_filter === 'pending' ? 'is-active' : ''; ?>" data-seg-filter="pending">
+                Antrean Verifikasi (<?php echo (int) $pending_cnt; ?>)
+            </button>
+        </div>
+    <?php endif; ?>
+
     <!-- FILTER BAR & LIVE SEARCH -->
     <div class="sgd-todo-toolbar">
         <div class="sgd-todo-filter-pills" id="sgd-todo-filter-pills">
-            <button type="button" class="sgd-todo-pill is-active" data-filter="open">
-                🟢 Open <span><?php echo (int) $open_cnt; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'open' ? 'is-active' : ''; ?>" data-filter="open">
+                Aktif <span><?php echo (int) $open_cnt; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill <?php echo $pending_cnt > 0 ? 'is-pending-pill' : ''; ?>" data-filter="pending">
-                ⏳ Verifikasi <span><?php echo (int) $pending_cnt; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'pending' ? 'is-active' : ''; ?> <?php echo $pending_cnt > 0 ? 'is-pending-pill' : ''; ?>" data-filter="pending">
+                Verifikasi <span><?php echo (int) $pending_cnt; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill" data-filter="all">
-                🌐 All <span><?php echo (int) $total_todo_rows; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'all' ? 'is-active' : ''; ?>" data-filter="all">
+                Semua <span><?php echo (int) $total_todo_rows; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill" data-filter="closed">
-                ⚪ Closed <span><?php echo (int) $closed_cnt; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'closed' ? 'is-active' : ''; ?>" data-filter="closed">
+                Selesai <span><?php echo (int) $closed_cnt; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill" data-filter="mine">
-                👤 My Tasks <span><?php echo (int) $mine_cnt; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'mine' ? 'is-active' : ''; ?>" data-filter="mine">
+                Tugas Saya <span><?php echo (int) $mine_cnt; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill <?php echo $urgent_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="urgent">
-                ⚡ Urgent <span><?php echo (int) $urgent_cnt; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'urgent' ? 'is-active' : ''; ?> <?php echo $urgent_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="urgent">
+                Mendesak <span><?php echo (int) $urgent_cnt; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill <?php echo $overdue_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="overdue">
-                ⏰ Overdue <span><?php echo (int) $overdue_cnt; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'overdue' ? 'is-active' : ''; ?> <?php echo $overdue_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="overdue">
+                Terlambat <span><?php echo (int) $overdue_cnt; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill <?php echo $sos_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="sos">
-                🚨 Help Beacon <span><?php echo (int) $sos_cnt; ?></span>
+            <button type="button" class="sgd-todo-pill <?php echo $initial_todo_filter === 'sos' ? 'is-active' : ''; ?> <?php echo $sos_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="sos">
+                Kendala <span><?php echo (int) $sos_cnt; ?></span>
             </button>
         </div>
 
@@ -999,12 +1013,16 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
 
 <script>
 (function() {
-    var activeFilter = 'open';
+    var activeFilter = '<?php echo esc_js( $initial_todo_filter ); ?>';
     var searchInput = document.getElementById('sgd-todo-search');
     var projectFilter = document.getElementById('sgd-todo-project-filter');
     var guildFilter = document.getElementById('sgd-todo-guild-filter');
     var rows = document.querySelectorAll('#sgd-todo-table tbody tr.sgd-todo-row');
     var pills = document.querySelectorAll('#sgd-todo-filter-pills .sgd-todo-pill');
+
+    pills.forEach(function(p) {
+        p.classList.toggle('is-active', p.getAttribute('data-filter') === activeFilter);
+    });
 
     function applyTodoFilters() {
         var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
@@ -1069,10 +1087,27 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
         projectFilter.addEventListener('change', applyTodoFilters);
     }
 
+    var segBtns = document.querySelectorAll('#sgd-todo-seg-switch .sgd-fig-seg-btn');
+    function syncSegButtons() {
+        segBtns.forEach(function(b) {
+            var sf = b.getAttribute('data-seg-filter');
+            b.classList.toggle('is-active', sf === 'pending' ? activeFilter === 'pending' : activeFilter !== 'pending');
+        });
+    }
+    segBtns.forEach(function(b) {
+        b.addEventListener('click', function() {
+            activeFilter = b.getAttribute('data-seg-filter') || 'open';
+            pills.forEach(function(x) { x.classList.toggle('is-active', x.getAttribute('data-filter') === activeFilter); });
+            syncSegButtons();
+            applyTodoFilters();
+        });
+    });
+
     pills.forEach(function(p) {
         p.addEventListener('click', function() {
             activeFilter = p.getAttribute('data-filter') || 'all';
             pills.forEach(function(x) { x.classList.toggle('is-active', x === p); });
+            syncSegButtons();
             applyTodoFilters();
         });
     });
@@ -1080,7 +1115,7 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
         searchInput.addEventListener('input', applyTodoFilters);
     }
 
-    // Apply default 'open' filter immediately on page load
+    syncSegButtons();
     applyTodoFilters();
 
     // Teknisi Ask for Help modal trigger

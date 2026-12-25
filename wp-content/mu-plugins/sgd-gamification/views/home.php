@@ -281,63 +281,188 @@ if ( $lens === 'technician' ) {
 }
 ?>
 
+<?php
+// Live Supervisor / Team Verification & Blocker metrics from To Do List + Daily Tasks
+$table_todo_home = $wpdb->prefix . 'sgd_todo_list';
+$todo_pending_rows = [];
+$todo_sos_rows     = [];
+$todo_rev_cnt      = 0;
+if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_todo_home'" ) === $table_todo_home ) {
+    $todo_pending_rows = (array) $wpdb->get_results(
+        "SELECT t.*, p.name AS project_name
+         FROM `$table_todo_home` t
+         LEFT JOIN `{$wpdb->prefix}sgd_projects` p ON t.project_id = p.id
+         WHERE t.status = 'pending_verification'
+         ORDER BY t.completed_at ASC, t.id ASC
+         LIMIT 6"
+    );
+    $todo_sos_rows = (array) $wpdb->get_results(
+        "SELECT t.*, p.name AS project_name
+         FROM `$table_todo_home` t
+         LEFT JOIN `{$wpdb->prefix}sgd_projects` p ON t.project_id = p.id
+         WHERE t.status IN ('open', 'needs_revision') AND t.help_status = 'requested'
+         ORDER BY t.updated_at ASC, t.id ASC
+         LIMIT 4"
+    );
+    $todo_rev_cnt = (int) $wpdb->get_var(
+        "SELECT COUNT(*) FROM `$table_todo_home` WHERE status = 'needs_revision'"
+    );
+}
+$fig_verif_total   = count( $todo_pending_rows ) + count( $submitted_daily_tasks ) + count( $all_submitted_jobs );
+$fig_followup_tot  = $todo_rev_cnt + count( $critical_overdue_jobs );
+$fig_blocked_total = count( $todo_sos_rows ) + count( $sos_requests ) + count( $all_blocked_jobs );
+$ico_home          = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
+$verif_queue_url   = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'pending' ], home_url( '/' ) );
+$sos_queue_url     = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'sos' ], home_url( '/' ) );
+$overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'overdue' ], home_url( '/' ) );
+?>
+
 <div class="sgd-today-shell">
 
-    <!-- 1. UNIFIED "HARI INI" OPERATIONAL HEADER -->
-    <section class="sgd-today-header">
-        <div>
-            <div class="sgd-today-eyebrow">
-                <span class="sgd-today-date-chip">
-                    🌿 <?php echo $is_viewing_today ? 'HARI INI' : 'JADWAL'; ?> · <?php echo esc_html( $today_label ); ?>
-                </span>
-                <span class="sgd-today-role-chip"><?php echo esc_html( $lens_meta['badge'] ); ?></span>
-                <span style="font-size:12px; color:var(--sgd-text-muted);">
-                    <?php echo $is_logged_in ? esc_html( $current_user->display_name ) : 'Tamu SGD'; ?>
-                </span>
-                <?php if ( ! $is_viewing_today ): ?>
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-pill sgd-pill-amber" style="text-decoration:none;">
-                        ↩️ Kembali ke Hari Ini
-                    </a>
+    <!-- 1. FIGMA 61:2062 — SUPERVISOR / OPERATIONAL "HARI INI" VIEW -->
+    <section class="sgd-fig-sup-wrap">
+        <div class="sgd-fig-page-head" style="margin-bottom:0;">
+            <div>
+                <h1 class="sgd-fig-h1">Hari Ini</h1>
+                <p class="sgd-fig-sub"><?php echo esc_html( $today_label ); ?></p>
+                <div class="sgd-fig-scope-line">
+                    <?php echo $ico_home ? $ico_home( 'lock', 14 ) : '🔒'; ?>
+                    <span>Tim dan proyek yang ditugaskan</span>
+                </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div style="display:inline-flex; align-items:center; gap:4px; background:var(--fig-surface); border:1px solid var(--fig-border); border-radius:10px; padding:3px 6px;">
+                    <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $prev_date ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary" style="padding:4px 8px; border:none;" title="Hari sebelumnya">‹</a>
+                    <input type="date" id="sgd-hari-ini-date-picker" value="<?php echo esc_attr( $view_date ); ?>" onchange="if(this.value) window.location.href='<?php echo esc_js( add_query_arg( 'sgd_page', 'home', home_url( '/' ) ) ); ?>&sgd_date=' + encodeURIComponent(this.value);" style="border:none; background:transparent; font-family:var(--fig-font); font-size:12px; font-weight:600; color:var(--fig-ink); cursor:pointer; padding:2px 4px;">
+                    <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $next_date ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary" style="padding:4px 8px; border:none;" title="Hari berikutnya">›</a>
+                </div>
+                <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary" id="sgd-btn-open-quick-task" onclick="document.getElementById('sgd-modal-quick-create-task').classList.add('open');">
+                    <?php echo $ico_home ? $ico_home( 'plus', 14 ) : '+'; ?> Buat tugas
+                </button>
+            </div>
+        </div>
+
+        <!-- 3 KPI CARDS (FIGMA 61:2062) -->
+        <div class="sgd-fig-kpi-grid">
+            <a href="<?php echo esc_url( $verif_queue_url ); ?>" class="sgd-fig-kpi-card">
+                <div class="sgd-fig-kpi-top">
+                    <span class="sgd-fig-kpi-num"><?php echo (int) $fig_verif_total; ?></span>
+                    <?php echo $ico_home ? $ico_home( 'chevron', 16 ) : '›'; ?>
+                </div>
+                <div class="sgd-fig-kpi-lbl">Menunggu verifikasi</div>
+            </a>
+
+            <a href="<?php echo esc_url( $overdue_queue_url ); ?>" class="sgd-fig-kpi-card">
+                <div class="sgd-fig-kpi-top">
+                    <span class="sgd-fig-kpi-num"><?php echo (int) $fig_followup_tot; ?></span>
+                    <?php echo $ico_home ? $ico_home( 'chevron', 16 ) : '›'; ?>
+                </div>
+                <div class="sgd-fig-kpi-lbl">Perlu tindak lanjut</div>
+            </a>
+
+            <a href="<?php echo esc_url( $sos_queue_url ); ?>" class="sgd-fig-kpi-card">
+                <div class="sgd-fig-kpi-top">
+                    <span class="sgd-fig-kpi-num"><?php echo (int) $fig_blocked_total; ?></span>
+                    <span style="color:var(--fig-amber-ink);"><?php echo $ico_home ? $ico_home( 'flag', 16 ) : '⚑'; ?></span>
+                </div>
+                <div class="sgd-fig-kpi-lbl is-amber">Kendala terblokir</div>
+            </a>
+        </div>
+
+        <!-- PRIORITAS TIM (TERTUA DIDAHULUKAN) -->
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:2px;">
+            <h2 class="sgd-fig-section-title">Prioritas tim</h2>
+            <span style="font-size:12px; color:var(--fig-muted);">Tertua didahulukan</span>
+        </div>
+
+        <?php if ( empty( $todo_pending_rows ) && empty( $todo_sos_rows ) ): ?>
+            <div class="sgd-fig-card" style="text-align:center; padding:18px 14px;">
+                <strong style="display:block; font-size:14px; color:var(--fig-ink);">Tidak ada antrean prioritas saat ini</strong>
+                <span style="font-size:12.5px; color:var(--fig-muted);">Semua bukti pekerjaan dan kendala tim sudah tertangani.</span>
+            </div>
+        <?php else: ?>
+            <?php foreach ( array_slice( $todo_pending_rows, 0, 2 ) as $tp ):
+                $tp_user = ! empty( $tp->completed_by ) ? get_user_by( 'id', (int) $tp->completed_by ) : ( ! empty( $tp->assigned_to ) ? get_user_by( 'id', (int) $tp->assigned_to ) : null );
+                $tp_time = ! empty( $tp->completed_at ) ? date_i18n( 'd M · H.i', strtotime( $tp->completed_at ) ) . ' WIB' : '';
+            ?>
+                <a href="<?php echo esc_url( $verif_queue_url ); ?>" class="sgd-fig-nav-card" style="flex-direction:column; align-items:stretch; gap:8px;">
+                    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+                        <div>
+                            <div style="font-size:15.5px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $tp->title ); ?></div>
+                            <div style="font-size:13px; color:var(--fig-muted); margin-top:2px;">
+                                <?php echo esc_html( $tp_user ? $tp_user->display_name : 'Teknisi' ); ?> &middot; <?php echo esc_html( $tp->project_name ?: 'Umum / Tanpa Proyek' ); ?>
+                            </div>
+                        </div>
+                        <span style="color:var(--fig-forest);"><?php echo $ico_home ? $ico_home( 'chevron', 17 ) : '›'; ?></span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Menunggu verifikasi</span>
+                        <?php if ( $tp_time !== '' ): ?>
+                            <span style="font-size:12px; color:var(--fig-muted);"><?php echo esc_html( $tp_time ); ?></span>
+                        <?php endif; ?>
+                    </div>
+                </a>
+            <?php endforeach; ?>
+
+            <?php foreach ( array_slice( $todo_sos_rows, 0, 2 ) as $ts ):
+                $ts_user = ! empty( $ts->assigned_to ) ? get_user_by( 'id', (int) $ts->assigned_to ) : null;
+            ?>
+                <a href="<?php echo esc_url( $sos_queue_url ); ?>" class="sgd-fig-nav-card" style="flex-direction:column; align-items:stretch; gap:8px;">
+                    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+                        <div>
+                            <div style="font-size:15.5px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $ts->title ); ?></div>
+                            <div style="font-size:13px; color:var(--fig-muted); margin-top:2px;">
+                                <?php echo esc_html( $ts->help_notes ?: ( $ts->project_name ?: 'Membutuhkan bantuan supervisor' ) ); ?>
+                            </div>
+                        </div>
+                        <span style="color:var(--fig-amber-ink);"><?php echo $ico_home ? $ico_home( 'chevron', 17 ) : '›'; ?></span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Terblokir</span>
+                        <span style="font-size:12px; color:var(--fig-muted);"><?php echo esc_html( $ts_user ? $ts_user->display_name : 'Tim lapangan' ); ?> · perlu tindak lanjut</span>
+                    </div>
+                </a>
+            <?php endforeach; ?>
+        <?php endif; ?>
+
+        <!-- ULASAN DAILY QUEST CARD -->
+        <a href="<?php echo esc_url( $verif_queue_url ); ?>" class="sgd-fig-nav-card" style="flex-direction:column; align-items:stretch; gap:6px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <strong style="font-size:15.5px; color:var(--fig-ink);">Ulasan Daily Quest</strong>
+                <div style="display:inline-flex; align-items:center; gap:6px;">
+                    <span class="sgd-fig-pill <?php echo count( $submitted_daily_tasks ) > 0 ? 'is-amber' : 'is-green'; ?>">
+                        <span class="sgd-fig-dot"></span> <?php echo count( $submitted_daily_tasks ); ?> menunggu
+                    </span>
+                    <span style="color:var(--fig-forest);"><?php echo $ico_home ? $ico_home( 'chevron', 17 ) : '›'; ?></span>
+                </div>
+            </div>
+            <div style="font-size:13px; color:var(--fig-muted);">
+                <?php if ( ! empty( $submitted_daily_tasks ) ):
+                    $first_dq = $submitted_daily_tasks[0];
+                    $first_dq_u = ! empty( $first_dq->completed_by ) ? get_user_by( 'id', (int) $first_dq->completed_by ) : null;
+                ?>
+                    <strong style="color:var(--fig-ink);"><?php echo esc_html( $first_dq->title ); ?></strong>
+                    <?php if ( $first_dq_u ): ?> &middot; <?php echo esc_html( $first_dq_u->display_name ); ?><?php endif; ?>
+                <?php else: ?>
+                    Tanggal aktivitas: <?php echo esc_html( $today_label ); ?>
                 <?php endif; ?>
             </div>
-            <h1 class="sgd-today-title"><?php echo esc_html( $lens_meta['headline'] ); ?></h1>
-            <p class="sgd-today-subtitle"><?php echo esc_html( $lens_meta['subline'] ); ?></p>
-        </div>
+        </a>
 
-        <div class="sgd-today-header-actions">
-            <!-- Date Navigator so users can view tasks scheduled for any date -->
-            <div class="sgd-date-switcher-pill" style="display:inline-flex; align-items:center; gap:4px; background:var(--sgd-ivory); border:1.5px solid var(--sgd-border-strong); border-radius:8px; padding:3px 6px;">
-                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $prev_date ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari sebelumnya">◀</a>
-                <input type="date" id="sgd-hari-ini-date-picker" value="<?php echo esc_attr( $view_date ); ?>" onchange="if(this.value) window.location.href='<?php echo esc_js( add_query_arg( 'sgd_page', 'home', home_url( '/' ) ) ); ?>&sgd_date=' + encodeURIComponent(this.value);" style="border:none; background:transparent; font-family:var(--sgd-font-sans); font-size:12px; font-weight:700; color:var(--sgd-charcoal); cursor:pointer; padding:2px 4px;" title="Pilih tanggal untuk melihat tugas terjadwal pada tanggal tersebut">
-                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $next_date ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue" style="padding:4px 8px; border:none; box-shadow:none;" title="Hari berikutnya">▶</a>
-            </div>
+        <!-- PRIMARY & SECONDARY SUPERVISOR CTAS (FIGMA 61:2062) -->
+        <a href="<?php echo esc_url( $verif_queue_url ); ?>" class="sgd-fig-cta-lg">
+            <?php echo $ico_home ? $ico_home( 'arrow', 18 ) : '→'; ?>
+            <span>Buka antrean verifikasi</span>
+        </a>
 
-            <button type="button" class="sgd-btn sgd-btn-green" id="sgd-btn-open-quick-task" onclick="document.getElementById('sgd-modal-quick-create-task').classList.add('open');">
-                + Buat Tugas Baru
-            </button>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-btn sgd-btn-green">
-                📌 Task
-            </a>
-            <?php if ( false ): // Temporarily hidden: Kanban ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-btn sgd-btn-blue">
-                🎯 Kanban
-            </a>
-            <?php endif; ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-btn sgd-btn-blue">
-                ✅ To Do List
-            </a>
-        </div>
-    </section>
-
-    <!-- 2. FOUR OPERATIONAL METRIC TILES (NO GOLD — WORK STATUS FIRST) -->
-    <section class="sgd-today-metrics">
-        <?php foreach ( $strip_metrics as $sm ): ?>
-            <a href="<?php echo esc_url( $sm['url'] ); ?>" class="sgd-metric-tile <?php echo esc_attr( $sm['tone'] ); ?>"<?php if ( ! empty( $sm['opens_submitted'] ) ): ?> onclick="var d=document.getElementById('sgd-submitted-drawer'); if(d){ d.open=true; }"<?php endif; ?>>
-                <span class="sgd-metric-label"><?php echo esc_html( $sm['label'] ); ?></span>
-                <span class="sgd-metric-value"><?php echo (int) $sm['value']; ?></span>
-                <span class="sgd-metric-hint"><?php echo esc_html( $sm['hint'] ); ?></span>
-            </a>
-        <?php endforeach; ?>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-fig-cta-secondary">
+            <span style="display:inline-flex; align-items:center; gap:9px;">
+                <?php echo $ico_home ? $ico_home( 'doc', 17 ) : '📋'; ?>
+                <span>Proyek &amp; Pekerjaan</span>
+            </span>
+            <?php echo $ico_home ? $ico_home( 'chevron', 17 ) : '›'; ?>
+        </a>
     </section>
 
     <!-- 3. PRIMARY UNIFIED WORKSPACE (ADAPTIVE CONTENT IN ONE LAYOUT) -->

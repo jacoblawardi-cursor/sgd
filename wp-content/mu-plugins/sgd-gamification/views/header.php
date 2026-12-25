@@ -94,10 +94,51 @@ $flash = sgd_get_flash();
         } catch(e) {}
     })();
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?php echo esc_url( SGD_PLUGIN_URL . '/assets/style.css' ); ?>?v=<?php echo time(); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url( SGD_PLUGIN_URL . '/assets/sgd-figma.css' ); ?>?v=<?php echo time(); ?>">
     <?php wp_head(); ?>
 </head>
 <body class="sgd-wow-body sgd-body-theme sgd-theme-<?php echo esc_attr( $active_theme ); ?>">
+
+<?php
+if ( ! function_exists( 'sgd_figma_icon' ) ) {
+    function sgd_figma_icon( $name, $size = 20 ) {
+        $s = (int) $size;
+        $icons = [
+            'tasks'   => '<rect x="4" y="3" width="16" height="18" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.5l1.5 1.5 3-3M8.5 14l1.5 1.5 3-3M14.5 9h2M14.5 14.5h2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+            'gift'    => '<rect x="3.5" y="8" width="17" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 12v7.5A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V12M12 8v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 8H8.5a2.25 2.25 0 1 1 0-4.5C10.8 3.5 12 8 12 8zm0 0h3.5a2.25 2.25 0 1 0 0-4.5C13.2 3.5 12 8 12 8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+            'profile' => '<circle cx="12" cy="8" r="3.75" stroke="currentColor" stroke-width="1.8"/><path d="M5 19.5c.8-3.4 3.4-5.2 7-5.2s6.2 1.8 7 5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+            'shield'  => '<path d="M12 3l7 2.8v5.4c0 4.6-2.9 8.4-7 9.8-4.1-1.4-7-5.2-7-9.8V5.8L12 3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2.1 2.1L15.3 9.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+            'home'    => '<rect x="3.5" y="4" width="17" height="16.5" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9.5h17M8 2.5v3M16 2.5v3M8.5 14l2 2 4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+            'project' => '<path d="M4 19.5h16M6 19.5V7l6-3.5L18 7v12.5M9.5 11h1.5M13 11h1.5M9.5 14.5h1.5M13 14.5h1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+            'menu'    => '<path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+            'search'  => '<circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+            'heart'   => '<path d="M12 19.6l-1.2-1.1C6.2 14.4 3.5 11.9 3.5 8.7 3.5 6.2 5.4 4.3 7.9 4.3c1.4 0 2.8.7 4.1 2 1.3-1.3 2.7-2 4.1-2 2.5 0 4.4 1.9 4.4 4.4 0 3.2-2.7 5.7-7.3 9.8L12 19.6z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+            'gem'     => '<path d="M6.5 4.5h11L21 9.5l-9 10.5L3 9.5l3.5-5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 9.5h18M9 4.5l-1 5 4 10.5 4-10.5-1-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+            'flame'   => '<path d="M12.3 3.5c.8 2.8 3.9 4.7 3.9 8.7a4.7 4.7 0 0 1-9.4 0c0-2 .9-3.6 2-4.8.2 1.2 1 2 2 2.2-.3-2.3.5-4.3 1.5-6.1z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+            'clock'   => '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+            'pin'     => '<path d="M12 20.5s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="10.5" r="2.2" stroke="currentColor" stroke-width="1.7"/>',
+            'doc'     => '<path d="M6 3.5h8l4 4v13H6v-17z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.5v4h4M9 12h6M9 15.5h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+            'check'   => '<path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+            'chevron' => '<path d="M9.5 6.5L15 12l-5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+            'lock'    => '<rect x="5" y="10.5" width="14" height="9.5" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V7.8a3.5 3.5 0 1 1 7 0v2.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+            'flag'    => '<path d="M5.5 4v16.5M5.5 5h11l-1.8 4 1.8 4h-11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+            'arrow'   => '<path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+            'camera'  => '<path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.3-2h5l1.3 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="1.8"/>',
+            'help'    => '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M9.7 9.6a2.4 2.4 0 0 1 4.6.8c0 1.6-2.3 2-2.3 3.4M12 16.8h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+            'users'   => '<circle cx="9.5" cy="8.5" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M4 18.5c.6-2.8 2.7-4.3 5.5-4.3s4.9 1.5 5.5 4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M16.5 14.3c1.9.3 3.3 1.4 3.8 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+            'trophy'  => '<path d="M7 4.5h10v4.5a5 5 0 0 1-10 0V4.5zM7 6H4.5a2 2 0 0 0 2 3.5H7M17 6h2.5a2 2 0 0 1-2 3.5H17M12 14v4.5M8.5 19.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+            'plus'    => '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+            'bolt'    => '<path d="M13 3L5.5 13h5.5l-1 8L18.5 11H13l0-8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+        ];
+        $path = $icons[ $name ] ?? $icons['tasks'];
+        return '<svg class="sgd-fig-svg" width="' . $s . '" height="' . $s . '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' . $path . '</svg>';
+    }
+}
+?>
 
 <!-- TOP STATUS HUD BAR -->
 <?php
@@ -111,52 +152,55 @@ $is_lvl30_plus = ( $xp_data['level'] >= 30 );
 $lvl30_candidates = $is_admin ? sgd_get_level_30_candidates() : [];
 $streak_info = sgd_get_user_streak( $user_id );
 $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count + count( $lvl30_candidates ) ) : 0 ) + count( $manager_ko_alerts );
+$hdr_display_name = $is_logged_in ? $current_user->display_name : 'Tamu SGD';
+$hdr_initial = strtoupper( mb_substr( trim( (string) $hdr_display_name ), 0, 1 ) ?: 'S' );
+$hdr_role_subtitle = $is_teknisi_nav
+    ? 'Lv.' . (int) $xp_data['level'] . ' · Teknisi Lapangan'
+    : 'Lv.' . (int) $xp_data['level'] . ' · ' . ( $op_lens_meta['badge'] ?? $job_class ) . ( ! empty( $xp_data['faction'] ) ? ' · ' . $xp_data['faction'] : '' );
+$hdr_hp_is_low = in_array( (string) ( $user_hp_data['status'] ?? 'healthy' ), [ 'warning', 'critical', 'ko' ], true );
 ?>
 <header class="sgd-top-hud" id="sgd-top-hud">
     <div class="sgd-container">
 
-        <!-- COMPACT MOBILE HUD BAR (<= 900px) -->
+        <!-- COMPACT MOBILE HUD BAR (<= 900px) — SGD HEROES FIGMA 1.0 APP BAR -->
         <div class="sgd-hud-mobile-bar">
-            <div class="sgd-hud-mobile-identity">
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-mobile-portrait <?php echo $is_lvl30_plus ? 'sgd-portrait-lvl30' : ''; ?>" title="Character Armory">
-                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $user_avatar, 30 ) : $user_avatar; ?></span>
-                    <span class="sgd-mobile-level-badge <?php echo $is_lvl30_plus ? 'sgd-level-gold-crest' : ''; ?>"><?php echo (int) $xp_data['level']; ?></span>
-                </a>
-                <div class="sgd-mobile-hero-meta">
-                    <div class="sgd-mobile-hero-name"><?php echo $is_logged_in ? esc_html( $current_user->display_name ) : 'Guest Wanderer'; ?></div>
-                    <div class="sgd-mobile-xp-row" title="<?php echo number_format($xp_data['xp_in_level']); ?> / <?php echo number_format($xp_data['xp_needed']); ?> XP (<?php echo $xp_data['percent']; ?>%)">
-                        <div class="sgd-mobile-xp-track">
-                            <div class="sgd-mobile-xp-fill" style="width:<?php echo (int) $xp_data['percent']; ?>%;"></div>
-                        </div>
-                        <span class="sgd-mobile-xp-pct"><?php echo (int) $xp_data['percent']; ?>%</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="sgd-hud-mobile-quick">
-                <?php if ( $is_logged_in ): ?>
-                    <span class="sgd-mobile-stat-chip sgd-mobile-chip-hp is-<?php echo esc_attr( $user_hp_data['status'] ); ?>" title="Hero HP: <?php echo (int) $user_hp_data['hp']; ?> / <?php echo (int) $user_hp_data['max_hp']; ?> HP (Berkurang setiap hari tugas belum selesai sesuai Rank: F -5 s/d S -50 HP/hari)">
-                        <span><?php echo $user_hp_data['is_ko'] ? '💀' : '❤️'; ?></span>
-                        <span><?php echo (int) $user_hp_data['hp']; ?></span>
+            <div class="sgd-fig-hdr-top">
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-fig-hdr-identity">
+                    <span class="sgd-fig-monogram"><?php echo esc_html( $hdr_initial ); ?></span>
+                    <span class="sgd-fig-identity-text">
+                        <strong class="sgd-fig-identity-name"><?php echo esc_html( $hdr_display_name ); ?></strong>
+                        <span class="sgd-fig-identity-sub"><?php echo esc_html( $hdr_role_subtitle ); ?></span>
                     </span>
-                <?php endif; ?>
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-mobile-stat-chip sgd-mobile-chip-gem" title="Treasury Balance">
-                    <span class="sgd-theme-text-wow">💎</span>
-                    <span class="sgd-theme-text-genshin">✦</span>
-                    <span class="sgd-theme-text-hearthstone">💠</span>
-                    <span><?php echo number_format( $user_diamonds ); ?></span>
                 </a>
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-mobile-stat-chip sgd-mobile-chip-streak <?php echo ( $streak_info['current'] >= 5 ) ? 'sgd-streak-on-fire' : ''; ?>" title="Daily Quest Streak">
-                    <span>🔥</span>
-                    <span><?php echo (int) $streak_info['current']; ?>d</span>
-                </a>
-                <button type="button" class="sgd-mobile-hud-toggle" id="sgd-mobile-hud-toggle" aria-expanded="false" aria-controls="sgd-hud-drawer" title="Hero Stats, Realm, Sound & Demo Switcher">
-                    <span class="sgd-mobile-toggle-icon" aria-hidden="true">☰</span>
+                <button type="button" class="sgd-mobile-hud-toggle" id="sgd-mobile-hud-toggle" aria-expanded="false" aria-controls="sgd-hud-drawer" title="Menu &amp; Pengaturan">
+                    <span class="sgd-mobile-toggle-icon" aria-hidden="true"><?php echo sgd_figma_icon( 'menu', 20 ); ?></span>
                     <?php if ( $mobile_admin_alert_count > 0 ): ?>
                         <span class="sgd-mobile-toggle-dot"><?php echo (int) $mobile_admin_alert_count; ?></span>
                     <?php endif; ?>
                 </button>
             </div>
+            <?php if ( $is_logged_in ): ?>
+                <div class="sgd-fig-hdr-vitals">
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-fig-vital <?php echo $hdr_hp_is_low ? 'is-hp-low' : ''; ?>" title="Status HP Karakter">
+                        <?php echo sgd_figma_icon( 'heart', 14 ); ?>
+                        <span>HP <?php echo (int) $user_hp_data['hp']; ?>/<?php echo (int) $user_hp_data['max_hp']; ?></span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-fig-vital is-gems" title="Saldo SGD Gems">
+                        <?php echo sgd_figma_icon( 'gem', 14 ); ?>
+                        <span><?php echo number_format( (int) $user_diamonds, 0, ',', '.' ); ?> Gems</span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-fig-vital" title="Daily Streak">
+                        <?php echo sgd_figma_icon( 'flame', 14 ); ?>
+                        <span><?php echo (int) $streak_info['current']; ?> hari</span>
+                    </a>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-fig-vital-exp" title="XP Karakter: <?php echo (int) $xp_data['percent']; ?>%">
+                        <span class="sgd-fig-exp-lbl">EXP <?php echo (int) $xp_data['percent']; ?>%</span>
+                        <span class="sgd-fig-exp-track">
+                            <span class="sgd-fig-exp-fill" style="width:<?php echo (int) $xp_data['percent']; ?>%;"></span>
+                        </span>
+                    </a>
+                </div>
+            <?php endif; ?>
         </div>
 
         <div class="sgd-hud-inner" id="sgd-hud-drawer">
@@ -166,33 +210,59 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                 <div class="sgd-mobile-burger-heading">MENU CEPAT</div>
                 <div class="sgd-mobile-burger-grid">
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
-                        <span class="sgd-mb-ico">🌿</span>
+                        <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'home', 18 ); ?></span>
                         <span class="sgd-mb-lbl">Hari Ini</span>
                     </a>
+                    <?php if ( ! $is_teknisi_nav ): ?>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
+                            <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'shield', 18 ); ?></span>
+                            <span class="sgd-mb-lbl">To Do / Verifikasi</span>
+                        </a>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">
+                            <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'project', 18 ); ?></span>
+                            <span class="sgd-mb-lbl">Project</span>
+                        </a>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
+                            <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'tasks', 18 ); ?></span>
+                            <span class="sgd-mb-lbl">Tugas Harian</span>
+                        </a>
+                    <?php endif; ?>
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
-                        <span class="sgd-mb-ico">🤝</span>
+                        <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'users', 18 ); ?></span>
                         <span class="sgd-mb-lbl">Bantuan Tim</span>
                     </a>
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
-                        <span class="sgd-mb-ico">👑</span>
+                        <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'trophy', 18 ); ?></span>
                         <span class="sgd-mb-lbl">Peringkat</span>
                     </a>
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
-                        <span class="sgd-mb-ico">🏆</span>
+                        <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'trophy', 18 ); ?></span>
                         <span class="sgd-mb-lbl">Pencapaian</span>
                     </a>
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
-                        <span class="sgd-mb-ico">🎁</span>
+                        <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'gift', 18 ); ?></span>
                         <span class="sgd-mb-lbl">Rewards</span>
                     </a>
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-mobile-burger-link is-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
-                        <span class="sgd-mb-ico">🎰</span>
+                        <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'bolt', 18 ); ?></span>
                         <span class="sgd-mb-lbl">Bonus Harian</span>
                     </a>
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
-                        <span class="sgd-mb-ico">🪪</span>
+                        <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'profile', 18 ); ?></span>
                         <span class="sgd-mb-lbl">Profil</span>
                     </a>
+                    <?php if ( $can_access_guild_hdr ): ?>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'guild' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'guild' || $active_tab === 'guilds' ) ? 'active' : ''; ?>">
+                            <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'shield', 18 ); ?></span>
+                            <span class="sgd-mb-lbl">Guild</span>
+                        </a>
+                    <?php endif; ?>
+                    <?php if ( $is_admin ): ?>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'admin' ) ? 'active' : ''; ?>">
+                            <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'lock', 18 ); ?></span>
+                            <span class="sgd-mb-lbl">Admin</span>
+                        </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -476,24 +546,16 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         </div>
     <?php endif; ?>
 
-    <!-- Main Navigation Bar (Desktop top bar; Mobile sticky bottom app bar) -->
-    <nav class="sgd-nav-tabs <?php echo $is_teknisi_nav ? 'sgd-nav-tabs-compact' : ''; ?>" aria-label="Main Navigation">
+    <!-- Main Navigation Bar (Desktop top bar; Mobile sticky bottom app bar — SGD Heroes Figma 1.0) -->
+    <nav class="sgd-nav-tabs <?php echo $is_teknisi_nav ? 'sgd-nav-tabs-compact' : 'sgd-nav-tabs-supervisor'; ?>" aria-label="Main Navigation">
         <?php if ( ! $is_teknisi_nav ): ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🌿</span><span class="sgd-nav-lbl">HARI INI</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn sgd-mob-primary <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'home', 20 ); ?></span><span class="sgd-nav-lbl">Hari Ini</span>
             </a>
-            <?php if ( false ): // Temporarily hidden: Kanban ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'quests' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'quests' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🎯</span><span class="sgd-nav-lbl">KANBAN</span>
-                <?php if ( $submitted_kanban_count > 0 || $blocked_kanban_count > 0 ): ?>
-                    <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) ( $submitted_kanban_count + $blocked_kanban_count ); ?></span>
-                <?php endif; ?>
-            </a>
-            <?php endif; ?>
         <?php endif; ?>
 
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
-            <span class="sgd-nav-ico">📌</span><span class="sgd-nav-lbl"><?php echo $is_teknisi_nav ? 'TUGAS' : 'TASK'; ?></span>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn sgd-mob-primary <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
+            <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'tasks', 20 ); ?></span><span class="sgd-nav-lbl"><?php echo $is_teknisi_nav ? 'Tugas' : 'Task'; ?></span>
             <?php if ( ! empty( $my_task_counts_hdr['overdue'] ) ): ?>
                 <span class="sgd-badge-count sgd-badge-red"><?php echo (int) $my_task_counts_hdr['open']; ?></span>
             <?php elseif ( ! empty( $my_task_counts_hdr['open'] ) ): ?>
@@ -502,89 +564,84 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
         </a>
 
         <?php if ( ! $is_teknisi_nav ): ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">✅</span><span class="sgd-nav-lbl">TO DO LIST</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-tab-btn sgd-mob-primary <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'shield', 20 ); ?></span><span class="sgd-nav-lbl">To Do List</span>
                 <?php if ( ! empty( $todo_counts_hdr['sos'] ) ): ?>
                     <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo (int) $todo_counts_hdr['sos']; ?></span>
                 <?php elseif ( ! empty( $todo_counts_hdr['pending'] ) ): ?>
-                    <span class="sgd-badge-count sgd-badge-amber">⏳ <?php echo (int) $todo_counts_hdr['pending']; ?></span>
+                    <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) $todo_counts_hdr['pending']; ?></span>
                 <?php elseif ( ! empty( $todo_counts_hdr['open'] ) ): ?>
                     <span class="sgd-badge-count"><?php echo (int) $todo_counts_hdr['open']; ?></span>
                 <?php endif; ?>
             </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🏗️</span><span class="sgd-nav-lbl">PROJECT</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'project-manager' || $active_tab === 'projects' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'project', 20 ); ?></span><span class="sgd-nav-lbl">Project</span>
                 <?php if ( $projects_count_hdr > 0 ): ?>
                     <span class="sgd-badge-count"><?php echo (int) $projects_count_hdr; ?></span>
                 <?php endif; ?>
             </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">📜</span><span class="sgd-nav-lbl">TUGAS HARIAN</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'daily' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'doc', 20 ); ?></span><span class="sgd-nav-lbl">Tugas Harian</span>
                 <?php if ( $daily_total_badge > 0 ): ?>
                     <span class="sgd-badge-count"><?php echo $daily_total_badge; ?></span>
                 <?php endif; ?>
             </a>
-            <?php if ( false ): // Temporarily hidden: Laporan Harian ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'laporan-harian' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'laporan-harian' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">📋</span><span class="sgd-nav-lbl">LAPORAN HARIAN</span>
-            </a>
-            <?php endif; ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">⚡</span><span class="sgd-nav-lbl">KRITIS</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'urgent' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'urgent' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'bolt', 20 ); ?></span><span class="sgd-nav-lbl">Kritis</span>
                 <?php if ( $urgent_count > 0 ): ?>
                     <span class="sgd-badge-count sgd-badge-red"><?php echo $urgent_count; ?></span>
                 <?php endif; ?>
             </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🤝</span><span class="sgd-nav-lbl">BANTUAN TIM</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'bounties' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'bounties' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'users', 20 ); ?></span><span class="sgd-nav-lbl">Bantuan Tim</span>
             </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">👑</span><span class="sgd-nav-lbl">PERINGKAT</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-tab-btn sgd-tab-gold sgd-mob-secondary <?php echo ( $active_tab === 'leaderboard' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'trophy', 20 ); ?></span><span class="sgd-nav-lbl">Peringkat</span>
             </a>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🏆</span><span class="sgd-nav-lbl">PENCAPAIAN</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'achievements' ) ); ?>" class="sgd-tab-btn sgd-tab-gold sgd-mob-secondary <?php echo ( $active_tab === 'achievements' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'trophy', 20 ); ?></span><span class="sgd-nav-lbl">Pencapaian</span>
             </a>
         <?php endif; ?>
 
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
-            <span class="sgd-nav-ico">🎁</span><span class="sgd-nav-lbl">REWARDS</span>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'shop' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo $is_teknisi_nav ? 'sgd-mob-primary' : 'sgd-mob-secondary'; ?> <?php echo ( $active_tab === 'shop' ) ? 'active' : ''; ?>">
+            <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'gift', 20 ); ?></span><span class="sgd-nav-lbl">Rewards</span>
         </a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
-            <span class="sgd-nav-ico">🪪</span><span class="sgd-nav-lbl">PROFIL</span>
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'character' ) ); ?>" class="sgd-tab-btn sgd-mob-primary <?php echo ( $active_tab === 'character' ) ? 'active' : ''; ?>">
+            <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'profile', 20 ); ?></span><span class="sgd-nav-lbl">Profil</span>
         </a>
 
         <?php if ( ! $is_teknisi_nav ): ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🎰</span><span class="sgd-nav-lbl">BONUS</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'wheel' ) ); ?>" class="sgd-tab-btn sgd-tab-gold sgd-mob-secondary <?php echo ( $active_tab === 'wheel' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'bolt', 20 ); ?></span><span class="sgd-nav-lbl">Bonus</span>
             </a>
         <?php endif; ?>
 
         <?php if ( $can_access_guild_hdr ): ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'guild' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'guild' || $active_tab === 'guilds' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🛡️</span><span class="sgd-nav-lbl">GUILD</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'guild' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'guild' || $active_tab === 'guilds' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'shield', 20 ); ?></span><span class="sgd-nav-lbl">Guild</span>
                 <?php if ( $guilds_count_hdr > 0 ): ?>
                     <span class="sgd-badge-count"><?php echo (int) $guilds_count_hdr; ?></span>
                 <?php endif; ?>
             </a>
         <?php endif; ?>
         <?php if ( $is_admin ): ?>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-tab-btn <?php echo ( $active_tab === 'admin' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico">🛡️</span><span class="sgd-nav-lbl">ADMIN</span>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'admin' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'admin' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'lock', 20 ); ?></span><span class="sgd-nav-lbl">Admin</span>
                 <?php if ( $sos_count > 0 ): ?>
                     <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo $sos_count; ?></span>
                 <?php endif; ?>
             </a>
         <?php endif; ?>
 
-        <!-- MOBILE STICKY BOTTOM BAR BURGER MENU BUTTON (<= 768px ONLY) -->
+        <!-- MOBILE STICKY BOTTOM BAR BURGER MENU BUTTON (<= 768px ONLY — RIGHTMOST POSITION) -->
         <button type="button"
-                class="sgd-tab-btn sgd-bottom-burger-btn"
+                class="sgd-tab-btn sgd-bottom-burger-btn sgd-mob-primary"
                 id="sgd-bottom-burger-toggle"
                 aria-expanded="false"
                 aria-controls="sgd-hud-drawer"
                 title="Menu Cepat &amp; Profil">
-            <span class="sgd-nav-ico sgd-mobile-toggle-icon" aria-hidden="true">☰</span>
-            <span class="sgd-nav-lbl">MENU</span>
+            <span class="sgd-nav-ico sgd-mobile-toggle-icon" aria-hidden="true"><?php echo sgd_figma_icon( 'menu', 20 ); ?></span>
+            <span class="sgd-nav-lbl">Menu</span>
             <?php if ( $mobile_admin_alert_count > 0 ): ?>
                 <span class="sgd-badge-count sgd-badge-red"><?php echo (int) $mobile_admin_alert_count; ?></span>
             <?php endif; ?>

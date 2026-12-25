@@ -1,0 +1,1766 @@
+/* ==========================================================================
+   SGD HEROES — UI DESIGN 1.0 (FIGMA IMPLEMENTATION HANDOFF)
+   Exact tokens: Warm Ivory #F4F1E6, Surface #FFFFFF, Border #E2E3D8,
+   Deep Forest Green #194E3C, Forest Pill #2B5D49 / #31634F,
+   Charcoal #242923, Muted #585F55, Gold #F8EFD7 / #73551A / #C6A34C,
+   Amber #FFF0DA / #774A0C, Success #E6F0EA / #194E3C, Critical #F9E8E1 / #90342F
+   ========================================================================== */
+
+:root {
+  --fig-ivory: #F4F1E6;
+  --fig-surface: #FFFFFF;
+  --fig-surface-soft: #F7F8F4;
+  --fig-pill-bg: #EDF0E9;
+  --fig-border: #E2E3D8;
+  --fig-border-strong: #D4DCD0;
+  --fig-forest: #194E3C;
+  --fig-forest-hover: #143F30;
+  --fig-forest-pill: #2B5D49;
+  --fig-forest-tile: #31634F;
+  --fig-forest-line: #34644F;
+  --fig-forest-line-soft: #3D6D5A;
+  --fig-forest-tint: #E6F0EA;
+  --fig-forest-tint-2: #E4EEE6;
+  --fig-on-green: #FFFFFF;
+  --fig-on-green-cream: #F4F1E6;
+  --fig-on-green-muted: #DCEBE3;
+  --fig-on-green-dim: #C9D9CE;
+  --fig-ink: #242923;
+  --fig-ink-2: #29362E;
+  --fig-muted: #585F55;
+  --fig-muted-2: #58685E;
+  --fig-gold-tint: #F8EFD7;
+  --fig-gold-tint-2: #F4E4BB;
+  --fig-gold-ink: #73551A;
+  --fig-gold-bar: #C6A34C;
+  --fig-gold-track-green: #517767;
+  --fig-amber-tint: #FFF0DA;
+  --fig-amber-ink: #774A0C;
+  --fig-amber-dot: #C97A10;
+  --fig-red-tint: #F9E8E1;
+  --fig-red-ink: #90342F;
+  --fig-hp-coral: #FFD2CB;
+  --fig-font: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.sgd-fig-svg {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   1. BASE CANVAS & TYPOGRAPHY (SGD DEFAULT THEME)
+   ========================================================================== */
+html[data-sgd-theme="sgd"],
+body.sgd-theme-sgd {
+  --sgd-font-sans: var(--fig-font);
+  --sgd-ivory: var(--fig-ivory);
+  --sgd-surface: var(--fig-surface);
+  --sgd-border: var(--fig-border);
+  --sgd-forest: var(--fig-forest);
+  --sgd-charcoal: var(--fig-ink);
+  --sgd-text-muted: var(--fig-muted);
+  --sgd-amber-tint: var(--fig-amber-tint);
+  --sgd-amber-border: #E8C995;
+  --sgd-amber: var(--fig-amber-ink);
+  --sgd-red-tint: var(--fig-red-tint);
+  --sgd-red-border: #EABFB4;
+  --sgd-forest-tint: var(--fig-forest-tint);
+  --sgd-forest-border: #C9D8CD;
+}
+
+body.sgd-theme-sgd {
+  background: var(--fig-ivory) !important;
+  background-image: none !important;
+  color: var(--fig-ink) !important;
+  font-family: var(--fig-font) !important;
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: 92px !important;
+}
+
+body.sgd-theme-sgd .sgd-container {
+  max-width: 1120px;
+  padding: 0 18px;
+}
+
+/* ==========================================================================
+   2. DEEP FOREST GREEN TOP APP BAR (#194E3C)
+   ========================================================================== */
+body.sgd-theme-sgd .sgd-top-hud {
+  background: var(--fig-forest) !important;
+  border-bottom: 1px solid var(--fig-forest-line) !important;
+  box-shadow: 0 2px 10px rgba(25, 78, 60, 0.14) !important;
+  color: var(--fig-on-green) !important;
+}
+
+/* Desktop HUD Row */
+body.sgd-theme-sgd .sgd-hud-inner {
+  padding: 10px 0 !important;
+  gap: 12px !important;
+  align-items: center;
+}
+
+body.sgd-theme-sgd .sgd-unit-frame {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  gap: 12px !important;
+}
+
+body.sgd-theme-sgd .sgd-portrait,
+body.sgd-theme-sgd .sgd-fancy-portrait {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 10px !important;
+  background: var(--fig-forest-tile) !important;
+  border: 1px solid var(--fig-forest-line-soft) !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-unit-level {
+  background: var(--fig-gold-tint) !important;
+  color: var(--fig-gold-ink) !important;
+  border: 1.5px solid var(--fig-forest) !important;
+  font-family: var(--fig-font) !important;
+  font-weight: 800 !important;
+  font-size: 10px !important;
+  width: 20px !important;
+  height: 20px !important;
+}
+
+body.sgd-theme-sgd .sgd-unit-name {
+  color: #FFFFFF !important;
+  font-family: var(--fig-font) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.2px;
+}
+
+body.sgd-theme-sgd .sgd-job-class-pill {
+  background: var(--fig-forest-pill) !important;
+  color: var(--fig-on-green-cream) !important;
+  border: 1px solid var(--fig-forest-line-soft) !important;
+  border-radius: 999px !important;
+  font-family: var(--fig-font) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 2px 9px !important;
+}
+
+body.sgd-theme-sgd .sgd-unit-role {
+  color: var(--fig-on-green-muted) !important;
+  font-size: 12px !important;
+}
+
+body.sgd-theme-sgd .sgd-unit-role span {
+  color: var(--fig-gold-tint) !important;
+}
+
+body.sgd-theme-sgd .sgd-title-badge-btn {
+  background: transparent !important;
+  border: none !important;
+  color: var(--fig-on-green-muted) !important;
+  padding: 0 !important;
+  font-size: 12px !important;
+  font-family: var(--fig-font) !important;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-hud {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin-top: 4px !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-track {
+  width: 76px !important;
+  height: 5px !important;
+  background: var(--fig-gold-track-green) !important;
+  border-radius: 999px !important;
+  border: none !important;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-fill {
+  background: #6EE7B7 !important;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-hud.is-warning .sgd-user-hp-fill,
+body.sgd-theme-sgd .sgd-user-hp-hud.is-critical .sgd-user-hp-fill,
+body.sgd-theme-sgd .sgd-user-hp-hud.is-ko .sgd-user-hp-fill {
+  background: var(--fig-hp-coral) !important;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-text {
+  font-size: 11px !important;
+  color: var(--fig-on-green-muted) !important;
+  font-family: var(--fig-font) !important;
+}
+
+body.sgd-theme-sgd .sgd-user-hp-hud.is-warning .sgd-user-hp-text,
+body.sgd-theme-sgd .sgd-user-hp-hud.is-critical .sgd-user-hp-text,
+body.sgd-theme-sgd .sgd-user-hp-hud.is-ko .sgd-user-hp-text {
+  color: var(--fig-hp-coral) !important;
+}
+
+body.sgd-theme-sgd .sgd-fancy-xp-wrap {
+  margin-top: 4px !important;
+  max-width: 240px;
+}
+
+body.sgd-theme-sgd .sgd-fancy-xp-bar {
+  height: 5px !important;
+  background: var(--fig-gold-track-green) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-fancy-xp-fill {
+  background: var(--fig-gold-bar) !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-fancy-xp-spark,
+body.sgd-theme-sgd .sgd-fancy-xp-light-sweep,
+body.sgd-theme-sgd .sgd-fancy-xp-gloss {
+  display: none !important;
+}
+
+body.sgd-theme-sgd .sgd-fancy-xp-text {
+  font-family: var(--fig-font) !important;
+  font-size: 10.5px !important;
+  color: var(--fig-gold-tint) !important;
+  margin-top: 3px !important;
+}
+
+body.sgd-theme-sgd .sgd-fancy-xp-next {
+  display: none !important;
+}
+
+/* Desktop Wallet & Streak pills on Forest Green Header */
+body.sgd-theme-sgd .sgd-diamond-wallet,
+body.sgd-theme-sgd .sgd-streak-hud-badge {
+  background: var(--fig-forest-pill) !important;
+  border: 1px solid var(--fig-forest-line-soft) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  padding: 6px 12px !important;
+}
+
+body.sgd-theme-sgd .sgd-diamond-label,
+body.sgd-theme-sgd .sgd-streak-hud-label {
+  color: var(--fig-on-green-dim) !important;
+  font-family: var(--fig-font) !important;
+  font-size: 10px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+body.sgd-theme-sgd .sgd-diamond-count,
+body.sgd-theme-sgd .sgd-streak-hud-val {
+  color: #FFFFFF !important;
+  font-family: var(--fig-font) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+/* Desktop Header Utility Pills */
+body.sgd-theme-sgd .sgd-theme-switcher-pill,
+body.sgd-theme-sgd .sgd-switch-pill {
+  background: var(--fig-forest-pill) !important;
+  border: 1px solid var(--fig-forest-line-soft) !important;
+  border-radius: 10px !important;
+  padding: 3px 6px !important;
+}
+
+body.sgd-theme-sgd .sgd-theme-switcher-tag,
+body.sgd-theme-sgd .sgd-switch-pill > span {
+  color: var(--fig-on-green-dim) !important;
+  font-family: var(--fig-font) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+}
+
+body.sgd-theme-sgd .sgd-theme-btn,
+body.sgd-theme-sgd .sgd-switch-btn,
+body.sgd-theme-sgd .sgd-sfx-btn {
+  background: transparent !important;
+  color: var(--fig-on-green-muted) !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+  font-family: var(--fig-font) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 4px 8px !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-theme-btn.active,
+body.sgd-theme-sgd .sgd-switch-btn.active {
+  background: var(--fig-on-green-cream) !important;
+  color: var(--fig-forest) !important;
+  font-weight: 700 !important;
+}
+
+body.sgd-theme-sgd .sgd-sfx-btn {
+  background: var(--fig-forest-pill) !important;
+  border-color: var(--fig-forest-line-soft) !important;
+  color: var(--fig-on-green-cream) !important;
+}
+
+/* Mobile Header Bar (<= 900px) — Exact Figma 60:711 App Bar */
+.sgd-fig-hdr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0 10px;
+}
+
+.sgd-fig-hdr-identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+  min-width: 0;
+  flex: 1;
+}
+
+.sgd-fig-monogram {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--fig-forest-tile);
+  color: #FFFFFF;
+  font-family: var(--fig-font);
+  font-size: 19px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sgd-fig-identity-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sgd-fig-identity-name {
+  color: #FFFFFF;
+  font-family: var(--fig-font);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sgd-fig-identity-sub {
+  color: var(--fig-on-green-muted);
+  font-family: var(--fig-font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sgd-fig-hdr-vitals {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--fig-forest-line-soft);
+  padding: 9px 0 11px;
+}
+
+.sgd-fig-vital {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #FFFFFF;
+  text-decoration: none;
+  font-family: var(--fig-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sgd-fig-vital.is-hp-low {
+  color: var(--fig-hp-coral);
+  font-weight: 700;
+}
+
+.sgd-fig-vital.is-gems svg {
+  color: var(--fig-gold-bar);
+}
+
+.sgd-fig-vital-exp {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 82px;
+  max-width: 108px;
+  flex: 1;
+  text-decoration: none;
+}
+
+.sgd-fig-exp-lbl {
+  color: var(--fig-gold-tint);
+  font-family: var(--fig-font);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sgd-fig-exp-track {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--fig-gold-track-green);
+  overflow: hidden;
+}
+
+.sgd-fig-exp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--fig-gold-bar);
+}
+
+@media (max-width: 900px) {
+  body.sgd-theme-sgd .sgd-hud-mobile-bar {
+    display: block !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+  }
+
+  body.sgd-theme-sgd .sgd-mobile-hud-toggle {
+    width: 42px !important;
+    height: 42px !important;
+    border-radius: 10px !important;
+    background: var(--fig-forest-pill) !important;
+    border: none !important;
+    color: #FFFFFF !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    box-shadow: none !important;
+  }
+}
+
+/* ==========================================================================
+   3. NAVIGATION BAR (DESKTOP CLEAN PILLS & MOBILE #194E3C BOTTOM APP BAR)
+   ========================================================================== */
+body.sgd-theme-sgd .sgd-nav-tabs {
+  background: var(--fig-surface) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 14px !important;
+  padding: 6px !important;
+  margin: 16px 0 20px !important;
+  box-shadow: 0 1px 2px rgba(25, 78, 60, 0.04) !important;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px !important;
+  align-items: center;
+}
+
+body.sgd-theme-sgd .sgd-tab-btn {
+  background: transparent !important;
+  color: var(--fig-muted) !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  font-family: var(--fig-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  padding: 8px 13px !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px !important;
+  box-shadow: none !important;
+  text-transform: none !important;
+  letter-spacing: -0.1px !important;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+body.sgd-theme-sgd .sgd-tab-btn:hover {
+  background: var(--fig-pill-bg) !important;
+  color: var(--fig-ink) !important;
+  transform: none !important;
+}
+
+body.sgd-theme-sgd .sgd-tab-btn.active {
+  background: var(--fig-forest) !important;
+  color: #FFFFFF !important;
+  border-color: var(--fig-forest) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-tab-btn .sgd-badge-count {
+  background: var(--fig-pill-bg) !important;
+  color: var(--fig-ink) !important;
+  border-radius: 999px !important;
+  font-family: var(--fig-font) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  padding: 1px 7px !important;
+  border: none !important;
+}
+
+body.sgd-theme-sgd .sgd-tab-btn.active .sgd-badge-count {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: #FFFFFF !important;
+}
+
+body.sgd-theme-sgd .sgd-tab-btn .sgd-badge-count.sgd-badge-amber {
+  background: var(--fig-amber-tint) !important;
+  color: var(--fig-amber-ink) !important;
+}
+
+body.sgd-theme-sgd .sgd-tab-btn .sgd-badge-count.sgd-badge-red {
+  background: var(--fig-red-tint) !important;
+  color: var(--fig-red-ink) !important;
+}
+
+/* Mobile Sticky Bottom Bar (<= 768px) — Exact Figma #194E3C 72px Bottom Bar */
+@media (max-width: 768px) {
+  body.sgd-theme-sgd {
+    padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-container {
+    padding: 0 16px;
+  }
+
+  /* Keep burger menu in rightmost bottom bar (hide duplicate top-right burger on <=768px) */
+  body.sgd-theme-sgd .sgd-hud-mobile-bar .sgd-mobile-hud-toggle {
+    display: none !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    border-top: 1px solid var(--fig-forest-line) !important;
+    background: var(--fig-forest) !important;
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    min-height: 70px !important;
+    z-index: 1200 !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 2px !important;
+    box-shadow: 0 -2px 12px rgba(25, 78, 60, 0.22) !important;
+    overflow: hidden !important;
+  }
+
+  /* Show primary Figma tabs + rightmost Menu on mobile; secondary items live in slide-up Menu drawer */
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-mob-secondary {
+    display: none !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-mob-primary {
+    flex: 1 1 0 !important;
+    max-width: 112px !important;
+    min-width: 0 !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 3px !important;
+    padding: 3px 2px !important;
+    background: transparent !important;
+    border: none !important;
+    color: var(--fig-on-green-dim) !important;
+    position: relative;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-mob-primary .sgd-nav-ico {
+    width: 52px;
+    height: 29px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--fig-on-green-dim);
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-mob-primary .sgd-nav-lbl {
+    font-family: var(--fig-font) !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    line-height: 14px !important;
+    color: var(--fig-on-green-dim) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-mob-primary.active .sgd-nav-ico,
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-bottom-burger-btn.is-open .sgd-nav-ico {
+    background: var(--fig-forest-pill) !important;
+    color: var(--fig-on-green-cream) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-mob-primary.active .sgd-nav-lbl,
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-bottom-burger-btn.is-open .sgd-nav-lbl {
+    color: var(--fig-on-green-cream) !important;
+    font-weight: 700 !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-mob-primary .sgd-badge-count {
+    position: absolute;
+    top: 0;
+    right: calc(50% - 24px);
+    padding: 1px 5px !important;
+    font-size: 9.5px !important;
+    line-height: 1.2 !important;
+    min-width: 16px;
+    text-align: center;
+  }
+
+  /* Slide-Up Mobile Drawer Sheet in Warm Ivory/White */
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-hud-inner {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+    background: var(--fig-ivory) !important;
+    border-top: 2px solid var(--fig-forest) !important;
+    color: var(--fig-ink) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-mobile-burger-heading {
+    color: var(--fig-forest) !important;
+    font-family: var(--fig-font) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.6px !important;
+    margin-bottom: 10px !important;
+  }
+
+  body.sgd-theme-sgd .sgd-mobile-burger-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  body.sgd-theme-sgd .sgd-mobile-burger-link {
+    background: var(--fig-surface) !important;
+    border: 1px solid var(--fig-border) !important;
+    border-radius: 12px !important;
+    padding: 11px 8px !important;
+    color: var(--fig-ink) !important;
+    text-decoration: none !important;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--fig-font) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+  }
+
+  body.sgd-theme-sgd .sgd-mobile-burger-link .sgd-mb-ico {
+    color: var(--fig-forest);
+  }
+
+  body.sgd-theme-sgd .sgd-mobile-burger-link.active {
+    background: var(--fig-forest) !important;
+    border-color: var(--fig-forest) !important;
+    color: #FFFFFF !important;
+  }
+
+  body.sgd-theme-sgd .sgd-mobile-burger-link.active .sgd-mb-ico {
+    color: #FFFFFF !important;
+  }
+
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-unit-name {
+    color: var(--fig-ink) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-unit-role,
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-title-badge-btn {
+    color: var(--fig-muted) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-switch-pill,
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-theme-switcher-pill {
+    background: var(--fig-surface) !important;
+    border-color: var(--fig-border) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-switch-pill > span,
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-theme-switcher-tag,
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-switch-btn,
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-theme-btn {
+    color: var(--fig-ink) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-switch-btn.active,
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-theme-btn.active {
+    background: var(--fig-forest) !important;
+    color: #FFFFFF !important;
+  }
+}
+
+/* ==========================================================================
+   4. SHARED FIGMA BUTTONS, CARDS, INPUTS, MODALS & BADGES
+   ========================================================================== */
+body.sgd-theme-sgd .sgd-btn {
+  font-family: var(--fig-font) !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.1px !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+body.sgd-theme-sgd .sgd-btn-green,
+body.sgd-theme-sgd .sgd-fig-btn-primary {
+  background: var(--fig-forest) !important;
+  border: 1px solid var(--fig-forest) !important;
+  color: #FFFFFF !important;
+}
+
+body.sgd-theme-sgd .sgd-btn-green:hover,
+body.sgd-theme-sgd .sgd-fig-btn-primary:hover {
+  background: var(--fig-forest-hover) !important;
+}
+
+body.sgd-theme-sgd .sgd-btn-blue,
+body.sgd-theme-sgd .sgd-fig-btn-secondary {
+  background: var(--fig-surface) !important;
+  border: 1px solid var(--fig-border-strong) !important;
+  color: var(--fig-forest) !important;
+}
+
+body.sgd-theme-sgd .sgd-btn-blue:hover,
+body.sgd-theme-sgd .sgd-fig-btn-secondary:hover {
+  background: var(--fig-forest-tint) !important;
+}
+
+body.sgd-theme-sgd .sgd-btn-gold {
+  background: var(--fig-forest) !important;
+  border: 1px solid var(--fig-forest) !important;
+  color: #FFFFFF !important;
+}
+
+body.sgd-theme-sgd .sgd-btn-red {
+  background: var(--fig-red-tint) !important;
+  border: 1px solid #E5B9AD !important;
+  color: var(--fig-red-ink) !important;
+}
+
+body.sgd-theme-sgd .sgd-btn-red:hover {
+  background: #F4DCD3 !important;
+}
+
+body.sgd-theme-sgd .sgd-btn-amber {
+  background: var(--fig-amber-tint) !important;
+  border: 1px solid #E8C794 !important;
+  color: var(--fig-amber-ink) !important;
+}
+
+body.sgd-theme-sgd .sgd-flash-banner {
+  border-radius: 12px !important;
+  font-family: var(--fig-font) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  padding: 12px 14px !important;
+  margin-top: 12px !important;
+  box-shadow: none !important;
+}
+
+/* Shared Figma Page Headings */
+.sgd-fig-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.sgd-fig-h1 {
+  font-family: var(--fig-font);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.9px;
+  color: var(--fig-ink);
+  margin: 0;
+}
+
+.sgd-fig-sub {
+  font-family: var(--fig-font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--fig-muted);
+  margin: 4px 0 0;
+}
+
+.sgd-fig-section-title {
+  font-family: var(--fig-font);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.2px;
+  color: var(--fig-ink);
+  margin: 0;
+}
+
+.sgd-fig-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.sgd-fig-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-family: var(--fig-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sgd-fig-pill.is-gold {
+  background: var(--fig-gold-tint);
+  color: var(--fig-gold-ink);
+  font-weight: 700;
+}
+
+.sgd-fig-pill.is-green {
+  background: var(--fig-forest-tint);
+  color: var(--fig-forest);
+}
+
+.sgd-fig-pill.is-amber {
+  background: var(--fig-amber-tint);
+  color: var(--fig-amber-ink);
+}
+
+.sgd-fig-pill.is-red {
+  background: var(--fig-red-tint);
+  color: var(--fig-red-ink);
+}
+
+.sgd-fig-pill.is-neutral {
+  background: var(--fig-pill-bg);
+  color: var(--fig-muted);
+}
+
+.sgd-fig-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   5. TECHNICIAN — TUGAS SAYA (FIGMA 60:711 + 61:931 KIRIM BUKTI)
+   ========================================================================== */
+body.sgd-theme-sgd .sgd-mytask-wrap {
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.sgd-fig-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.sgd-fig-search-ico {
+  position: absolute;
+  left: 14px;
+  color: var(--fig-muted);
+  pointer-events: none;
+  display: inline-flex;
+}
+
+.sgd-fig-search-input {
+  width: 100%;
+  height: 44px;
+  background: var(--fig-surface) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 12px !important;
+  padding: 0 14px 0 42px !important;
+  font-family: var(--fig-font) !important;
+  font-size: 14px !important;
+  color: var(--fig-ink) !important;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.sgd-fig-search-input:focus {
+  border-color: var(--fig-forest) !important;
+}
+
+.sgd-fig-search-input::placeholder {
+  color: #6B756D;
+}
+
+body.sgd-theme-sgd .sgd-mytask-wrap .sgd-todo-toolbar {
+  display: block !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin-bottom: 14px !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-filter-pills {
+  display: flex !important;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px !important;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+body.sgd-theme-sgd .sgd-todo-filter-pills::-webkit-scrollbar {
+  display: none;
+}
+
+body.sgd-theme-sgd .sgd-todo-pill {
+  height: 36px;
+  background: var(--fig-surface) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 10px !important;
+  padding: 0 10px !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px !important;
+  font-family: var(--fig-font) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: var(--fig-ink) !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-pill span {
+  background: var(--fig-pill-bg) !important;
+  color: var(--fig-muted) !important;
+  border-radius: 999px !important;
+  padding: 1px 6px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-pill.is-active {
+  background: var(--fig-forest) !important;
+  border-color: var(--fig-forest) !important;
+  color: #FFFFFF !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-pill.is-active span {
+  background: #336753 !important;
+  color: var(--fig-on-green-cream) !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-pill.is-pending-pill:not(.is-active) {
+  background: var(--fig-surface) !important;
+  border-color: #E7CE9F !important;
+  color: var(--fig-amber-ink) !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-pill.is-pending-pill:not(.is-active) span {
+  background: var(--fig-amber-tint) !important;
+  color: var(--fig-amber-ink) !important;
+}
+
+/* Task Project Groups — Figma Uppercase Section Headings */
+body.sgd-theme-sgd .sgd-mytask-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+body.sgd-theme-sgd .sgd-mytask-project-group {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+body.sgd-theme-sgd .sgd-mytask-group-header {
+  width: 100%;
+  background: transparent !important;
+  border: none !important;
+  padding: 2px 2px 7px !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+body.sgd-theme-sgd .sgd-mytask-group-name {
+  font-family: var(--fig-font) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.65px !important;
+  text-transform: uppercase;
+  color: var(--fig-forest) !important;
+}
+
+body.sgd-theme-sgd .sgd-mytask-group-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--fig-font);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fig-muted);
+}
+
+body.sgd-theme-sgd .sgd-mytask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px !important;
+  padding: 0 !important;
+}
+
+body.sgd-theme-sgd .sgd-mytask-project-group.is-collapsed .sgd-mytask-list {
+  display: none;
+}
+
+/* Task Card — Exact Figma 12px White Card */
+body.sgd-theme-sgd .sgd-mytask-card {
+  background: var(--fig-surface) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 12px !important;
+  padding: 13px 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-mytask-card.is-pending {
+  border-color: var(--fig-border) !important;
+  border-left: 1px solid var(--fig-border) !important;
+  background: var(--fig-surface) !important;
+}
+
+body.sgd-theme-sgd .sgd-mytask-card.is-urgent {
+  border-color: #E7CE9F !important;
+}
+
+body.sgd-theme-sgd .sgd-mytask-card.is-overdue {
+  border-color: #E6BEB3 !important;
+}
+
+.sgd-fig-task-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sgd-fig-task-title-col {
+  min-width: 0;
+  flex: 1;
+}
+
+.sgd-fig-task-title {
+  font-family: var(--fig-font);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.32;
+  color: var(--fig-ink);
+  margin: 0;
+  word-break: break-word;
+}
+
+.sgd-fig-task-desc {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fig-muted);
+  margin-top: 3px;
+}
+
+.sgd-fig-task-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-family: var(--fig-font);
+  font-size: 12px;
+  color: var(--fig-muted);
+  margin-top: 6px;
+}
+
+.sgd-fig-task-sep {
+  height: 1px;
+  background: var(--fig-border);
+  width: 100%;
+}
+
+.sgd-fig-task-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sgd-fig-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.sgd-fig-link-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 4px 2px;
+  color: var(--fig-forest);
+  font-family: var(--fig-font);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.sgd-fig-link-cta:hover {
+  text-decoration: underline;
+}
+
+.sgd-fig-daily-strip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--fig-forest-tint-2);
+  border-radius: 10px;
+  padding: 11px 13px;
+  color: var(--fig-forest);
+  text-decoration: none;
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 14px;
+}
+
+.sgd-fig-daily-strip span:nth-child(2) {
+  flex: 1;
+}
+
+body.sgd-theme-sgd .sgd-mytask-wheel-banner {
+  background: var(--fig-forest-tint-2) !important;
+  border: 1px solid #C9D8CD !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  margin-bottom: 14px !important;
+  box-shadow: none !important;
+}
+
+/* Kirim Bukti Modal — Figma 61:931 */
+body.sgd-theme-sgd .sgd-modal-box {
+  background: var(--fig-ivory) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(25, 78, 60, 0.22) !important;
+}
+
+body.sgd-theme-sgd .sgd-modal-header {
+  background: var(--fig-forest) !important;
+  color: #FFFFFF !important;
+  border-bottom: none !important;
+  padding: 14px 16px !important;
+}
+
+body.sgd-theme-sgd .sgd-modal-title {
+  color: #FFFFFF !important;
+  font-family: var(--fig-font) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+}
+
+body.sgd-theme-sgd .sgd-modal-close {
+  background: var(--fig-forest-pill) !important;
+  color: #FFFFFF !important;
+  border-radius: 8px !important;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none !important;
+}
+
+body.sgd-theme-sgd .sgd-modal-body {
+  padding: 16px !important;
+}
+
+body.sgd-theme-sgd .sgd-proof-upload-box {
+  background: var(--fig-surface) !important;
+  border: 1.5px dashed #AFC5B7 !important;
+  border-radius: 12px !important;
+  padding: 20px 14px !important;
+}
+
+.sgd-fig-info-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--fig-forest-tint-2);
+  border-radius: 10px;
+  padding: 11px 12px;
+  color: var(--fig-forest);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-top: 10px;
+}
+
+.sgd-fig-info-callout strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+/* ==========================================================================
+   6. TECHNICIAN — REWARDS (FIGMA 61:1805)
+   ========================================================================== */
+.sgd-fig-rewards-wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sgd-fig-gems-hero {
+  background: var(--fig-forest);
+  border-radius: 14px;
+  padding: 18px 18px 16px;
+  color: #FFFFFF;
+}
+
+.sgd-fig-gems-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sgd-fig-gems-hero-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fig-on-green-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sgd-fig-gems-hero-lbl svg {
+  color: var(--fig-gold-bar);
+}
+
+.sgd-fig-gems-hero-tag {
+  background: var(--fig-forest-pill);
+  color: var(--fig-on-green-muted);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sgd-fig-gems-hero-val {
+  font-family: var(--fig-font);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -1px;
+  margin: 8px 0 6px;
+  color: #FFFFFF;
+}
+
+.sgd-fig-gems-hero-sub {
+  font-size: 13px;
+  color: var(--fig-on-green-muted);
+  margin: 0;
+}
+
+.sgd-fig-list-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 4px 14px;
+}
+
+.sgd-fig-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--fig-border);
+}
+
+.sgd-fig-list-row:last-child {
+  border-bottom: none;
+}
+
+.sgd-fig-row-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fig-ink);
+  line-height: 1.3;
+}
+
+.sgd-fig-row-sub {
+  font-size: 12.5px;
+  color: var(--fig-muted);
+  margin-top: 2px;
+}
+
+.sgd-fig-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.sgd-fig-catalog-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   7. TECHNICIAN — PROFIL (FIGMA 61:1876)
+   ========================================================================== */
+.sgd-fig-profile-wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sgd-fig-level-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.sgd-fig-level-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.sgd-fig-level-num {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--fig-forest);
+  letter-spacing: -0.6px;
+  line-height: 1.15;
+}
+
+.sgd-fig-xp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fig-ink);
+  margin-bottom: 7px;
+}
+
+.sgd-fig-xp-pct {
+  color: var(--fig-gold-ink);
+  font-weight: 700;
+}
+
+.sgd-fig-xp-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #EEF0E9;
+  overflow: hidden;
+  margin-bottom: 9px;
+}
+
+.sgd-fig-xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--fig-gold-bar);
+}
+
+.sgd-fig-hp-card {
+  border-radius: 12px;
+  padding: 14px 16px;
+  border: 1px solid #C9D8CD;
+  background: var(--fig-forest-tint);
+}
+
+.sgd-fig-hp-card.is-warning,
+.sgd-fig-hp-card.is-critical,
+.sgd-fig-hp-card.is-ko {
+  background: var(--fig-red-tint);
+  border-color: #EBC3B8;
+}
+
+.sgd-fig-hp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+
+.sgd-fig-hp-val {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--fig-forest);
+}
+
+.sgd-fig-hp-card.is-warning .sgd-fig-hp-val,
+.sgd-fig-hp-card.is-critical .sgd-fig-hp-val,
+.sgd-fig-hp-card.is-ko .sgd-fig-hp-val {
+  color: var(--fig-red-ink);
+}
+
+.sgd-fig-hp-tag {
+  background: #FFFFFF;
+  color: var(--fig-forest);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sgd-fig-hp-card.is-warning .sgd-fig-hp-tag,
+.sgd-fig-hp-card.is-critical .sgd-fig-hp-tag,
+.sgd-fig-hp-card.is-ko .sgd-fig-hp-tag {
+  color: var(--fig-red-ink);
+}
+
+.sgd-fig-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sgd-fig-stat-tile {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 13px 14px;
+}
+
+.sgd-fig-stat-lbl {
+  font-size: 12.5px;
+  color: var(--fig-muted);
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+.sgd-fig-stat-val {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--fig-forest);
+}
+
+.sgd-fig-stat-val.is-gold {
+  color: var(--fig-gold-ink);
+}
+
+.sgd-fig-nav-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease;
+}
+
+.sgd-fig-nav-card:hover {
+  border-color: var(--fig-forest);
+}
+
+/* ==========================================================================
+   8. SUPERVISOR — HARI INI (FIGMA 61:2062) & ANTREAN VERIFIKASI (61:2173)
+   ========================================================================== */
+.sgd-fig-sup-wrap {
+  max-width: 820px;
+  margin: 0 auto 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sgd-fig-scope-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fig-forest);
+  margin-top: 6px;
+}
+
+.sgd-fig-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sgd-fig-kpi-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 13px 12px;
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease;
+}
+
+.sgd-fig-kpi-card:hover {
+  border-color: var(--fig-forest);
+}
+
+.sgd-fig-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--fig-forest);
+}
+
+.sgd-fig-kpi-num {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.7px;
+  color: var(--fig-forest);
+}
+
+.sgd-fig-kpi-lbl {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--fig-ink);
+}
+
+.sgd-fig-kpi-lbl.is-amber {
+  color: var(--fig-amber-ink);
+}
+
+.sgd-fig-cta-lg {
+  width: 100%;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--fig-forest);
+  color: #FFFFFF !important;
+  font-family: var(--fig-font);
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+}
+
+.sgd-fig-cta-lg:hover {
+  background: var(--fig-forest-hover);
+}
+
+.sgd-fig-cta-secondary {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border-strong);
+  color: var(--fig-forest) !important;
+  padding: 0 14px;
+  font-family: var(--fig-font);
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.sgd-fig-cta-secondary:hover {
+  background: var(--fig-forest-tint);
+}
+
+/* Segmented Switch (Figma 61:2173 — Pekerjaan vs Antrean Verifikasi) */
+.sgd-fig-seg-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sgd-fig-seg-btn {
+  height: 44px;
+  border-radius: 12px;
+  background: var(--fig-surface);
+  border: 1px solid #C9D8CD;
+  color: var(--fig-forest);
+  font-family: var(--fig-font);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sgd-fig-seg-btn.is-active {
+  background: var(--fig-forest);
+  border-color: var(--fig-forest);
+  color: #FFFFFF;
+}
+
+/* Supervisor Antrean Verifikasi & To Do List Harmonization */
+body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-header {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  margin-bottom: 14px !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-heading {
+  font-family: var(--fig-font) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.8px !important;
+  color: var(--fig-ink) !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table-card,
+body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-editor-panel {
+  background: var(--fig-surface) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table thead th {
+  background: var(--fig-surface-soft) !important;
+  color: var(--fig-forest) !important;
+  font-family: var(--fig-font) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.6px !important;
+  border-bottom: 1px solid var(--fig-border) !important;
+}
+
+body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-row td {
+  border-bottom: 1px solid var(--fig-border) !important;
+  font-family: var(--fig-font) !important;
+}
+
+/* Global Harmonization for Remaining Pages (Projects, Guilds, Leaderboard, etc.) */
+body.sgd-theme-sgd .sgd-form-input,
+body.sgd-theme-sgd .sgd-form-select,
+body.sgd-theme-sgd .sgd-form-textarea,
+body.sgd-theme-sgd .sgd-todo-search-input {
+  background: var(--fig-surface) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 10px !important;
+  color: var(--fig-ink) !important;
+  font-family: var(--fig-font) !important;
+}
+
+body.sgd-theme-sgd .sgd-form-input:focus,
+body.sgd-theme-sgd .sgd-form-select:focus,
+body.sgd-theme-sgd .sgd-form-textarea:focus {
+  border-color: var(--fig-forest) !important;
+  outline: none !important;
+}
+
+body.sgd-theme-sgd .sgd-today-shell .sgd-today-header,
+body.sgd-theme-sgd .sgd-today-shell .sgd-today-card,
+body.sgd-theme-sgd .sgd-today-shell .sgd-kpi-tile {
+  background: var(--fig-surface) !important;
+  border-color: var(--fig-border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 520px) {
+  .sgd-fig-h1 {
+    font-size: 27px;
+  }
+
+  .sgd-fig-kpi-grid {
+    gap: 8px;
+  }
+
+  .sgd-fig-kpi-card {
+    padding: 11px 10px;
+  }
+
+  .sgd-fig-kpi-num {
+    font-size: 24px;
+  }
+
+  .sgd-fig-kpi-lbl {
+    font-size: 11.5px;
+  }
+}
