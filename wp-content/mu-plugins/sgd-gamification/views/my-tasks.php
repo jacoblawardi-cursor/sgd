@@ -72,27 +72,32 @@ foreach ( $my_items as $mi ) {
 
 // Fetch assigned Daily Tasks (Tugas Harian from wp_sgd_tasks) for today so Teknisi & all users see them right here
 global $wpdb;
-$today_ymd      = current_time( 'Y-m-d' );
-$table_dt       = $wpdb->prefix . 'sgd_tasks';
-$my_daily_tasks = [];
-$daily_open_cnt = 0;
-$daily_done_cnt = 0;
+$today_ymd         = current_time( 'Y-m-d' );
+$table_dt          = $wpdb->prefix . 'sgd_tasks';
+$my_daily_tasks    = [];
+$daily_open_cnt    = 0;
+$daily_pending_cnt = 0;
+$daily_done_cnt    = 0;
+$pending_cnt       = 0;
 if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_dt'" ) === $table_dt ) {
     $my_daily_tasks = (array) $wpdb->get_results( $wpdb->prepare(
         "SELECT * FROM `$table_dt`
          WHERE type = 'daily'
            AND (assigned_to = %d OR assigned_to = 0)
            AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)
-         ORDER BY (status IN ('open', 'in_progress', 'needs_revision')) DESC, (assigned_to = %d) DESC, id DESC",
+         ORDER BY (status IN ('open', 'in_progress', 'needs_revision')) DESC, (status IN ('submitted', 'pending_verification')) DESC, (assigned_to = %d) DESC, id DESC",
         $current_user_id,
         $today_ymd,
         $current_user_id
     ) );
     foreach ( $my_daily_tasks as $dt_it ) {
         $dt_st = (string) ( $dt_it->status ?? 'open' );
-        if ( in_array( $dt_st, [ 'completed', 'submitted', 'pending_verification' ], true ) ) {
+        if ( $dt_st === 'completed' ) {
             $daily_done_cnt++;
             $closed_cnt++;
+        } elseif ( in_array( $dt_st, [ 'submitted', 'pending_verification' ], true ) ) {
+            $daily_pending_cnt++;
+            $pending_cnt++;
         } else {
             $daily_open_cnt++;
             $open_cnt++;
@@ -176,6 +181,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
             <button type="button" class="sgd-todo-pill is-active" data-filter="open">
                 🟢 <?php echo $is_id_lang ? 'Aktif' : 'Open'; ?> <span><?php echo (int) $open_cnt; ?></span>
             </button>
+            <button type="button" class="sgd-todo-pill <?php echo $pending_cnt > 0 ? 'is-pending-pill' : ''; ?>" data-filter="pending">
+                ⏳ <?php echo $is_id_lang ? 'Menunggu Verifikasi' : 'Pending Verification'; ?> <span><?php echo (int) $pending_cnt; ?></span>
+            </button>
             <button type="button" class="sgd-todo-pill" data-filter="all">
                 📋 Semua <span><?php echo (int) $total_all_tasks; ?></span>
             </button>
@@ -223,6 +231,8 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                         <div class="sgd-mytask-group-badges">
                             <?php if ( $daily_open_cnt > 0 ): ?>
                                 <span class="sgd-mytask-group-pill is-amber">⏳ <?php echo (int) $daily_open_cnt; ?> Belum Selesai</span>
+                            <?php elseif ( $daily_pending_cnt > 0 ): ?>
+                                <span class="sgd-mytask-group-pill is-amber">📤 <?php echo (int) $daily_pending_cnt; ?> Menunggu Verifikasi</span>
                             <?php else: ?>
                                 <span class="sgd-mytask-group-pill is-forest">✅ Selesai Hari Ini</span>
                             <?php endif; ?>
@@ -236,8 +246,10 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                     <div class="sgd-mytask-list">
                         <?php foreach ( $my_daily_tasks as $dt ):
                             $dt_st        = (string) ( $dt->status ?? 'open' );
-                            $dt_is_done   = in_array( $dt_st, [ 'completed', 'submitted', 'pending_verification' ], true );
                             $dt_is_sub    = in_array( $dt_st, [ 'submitted', 'pending_verification' ], true );
+                            $dt_is_comp   = ( $dt_st === 'completed' );
+                            $dt_is_done   = ( $dt_is_comp || $dt_is_sub );
+                            $dt_data_st   = $dt_is_comp ? 'closed' : ( $dt_is_sub ? 'pending' : 'open' );
                             $dt_is_rev    = ( $dt_st === 'needs_revision' );
                             $dt_is_direct = ( (int) ( $dt->assigned_to ?? 0 ) === $current_user_id );
                             $dt_is_rec    = ! empty( $dt->is_recurring );
@@ -250,8 +262,8 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                             $dt_src_lbl   = $dt_is_direct ? 'Ditugaskan ke Anda' : '🌐 Semua Tim';
                             $dt_search    = strtolower( $dt->title . ' tugas harian ' . ( $dt->category ?? '' ) . ' ' . ( $dt->description ?? '' ) . ' ' . $dt_notes );
                         ?>
-                            <div class="sgd-mytask-card <?php echo $dt_is_done ? 'is-closed' : ''; ?> <?php echo ( ! $dt_is_done && $dt_help_st === 'requested' ) ? 'is-sos' : ''; ?>"
-                                 data-status="<?php echo esc_attr( $dt_is_done ? 'closed' : 'open' ); ?>"
+                            <div class="sgd-mytask-card <?php echo $dt_is_comp ? 'is-closed' : ( $dt_is_sub ? 'is-pending' : '' ); ?> <?php echo ( ! $dt_is_done && $dt_help_st === 'requested' ) ? 'is-sos' : ''; ?>"
+                                 data-status="<?php echo esc_attr( $dt_data_st ); ?>"
                                  data-urgent="0"
                                  data-overdue="0"
                                  data-search="<?php echo esc_attr( $dt_search ); ?>">
@@ -267,10 +279,10 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                                 title="Selesaikan tugas harian (upload foto bukti &amp; komentar)"
                                                 aria-label="Selesaikan tugas harian">
                                         </button>
+                                    <?php elseif ( $dt_is_sub ): ?>
+                                        <span class="sgd-mytask-circle is-pending" title="Menunggu Verifikasi Supervisor">⏳</span>
                                     <?php else: ?>
-                                        <span class="sgd-mytask-circle is-checked" title="<?php echo $dt_is_sub ? 'Menunggu Verifikasi Supervisor' : 'Selesai'; ?>">
-                                            <?php echo $dt_is_sub ? '⏳' : '✓'; ?>
-                                        </span>
+                                        <span class="sgd-mytask-circle is-checked" title="Selesai">✓</span>
                                     <?php endif; ?>
                                 </div>
 
@@ -376,8 +388,10 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                                 data-help-notes="<?php echo esc_attr( (string) ( $dt->help_notes ?? '' ) ); ?>">
                                             <?php echo $dt_help_st === 'requested' ? '🚨 Ubah Kendala' : '🚨 Minta Bantuan'; ?>
                                         </button>
+                                    <?php elseif ( $dt_is_sub ): ?>
+                                        <span class="sgd-todo-status-badge is-pending">⏳ VERIFIKASI</span>
                                     <?php else: ?>
-                                        <span class="sgd-todo-status-badge is-closed"><?php echo $dt_is_sub ? 'DIKIRIM' : 'SELESAI'; ?></span>
+                                        <span class="sgd-todo-status-badge is-closed">SELESAI</span>
                                     <?php endif; ?>
                                 </div>
 
@@ -818,6 +832,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                 var txt = card.getAttribute('data-search') || '';
                 var ok = true;
                 if (activeFilter === 'open' && st !== 'open') ok = false;
+                else if (activeFilter === 'pending' && st !== 'pending') ok = false;
                 else if (activeFilter === 'closed' && st !== 'closed') ok = false;
                 else if (activeFilter === 'urgent' && !urgent) ok = false;
                 else if (activeFilter === 'overdue' && !overdue) ok = false;

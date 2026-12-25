@@ -21289,3 +21289,31 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
     max-width: 100%;
   }
 }
+
+/* ==========================================================================
+   MY TASKS — PENDING VERIFICATION STATE (DISTINCT FROM SELESAI / CLOSED)
+   ========================================================================== */
+.sgd-todo-pill.is-pending-pill:not(.is-active) {
+  border-color: var(--sgd-amber-border, #F59E0B);
+  background: var(--sgd-amber-tint, #FEF3C7);
+  color: var(--sgd-amber, #B45309);
+}
+
+.sgd-mytask-card.is-pending {
+  border-color: var(--sgd-amber-border, #F59E0B);
+  border-left: 4px solid var(--sgd-amber, #D97706);
+  background: #FFFDF7;
+}
+
+.sgd-mytask-circle.is-pending {
+  background: var(--sgd-amber-tint, #FEF3C7);
+  border-color: var(--sgd-amber, #D97706);
+  color: var(--sgd-amber, #B45309);
+  font-size: 13px;
+}
+
+.sgd-todo-status-badge.is-pending {
+  background: var(--sgd-amber-tint, #FEF3C7);
+  border: 1px solid var(--sgd-amber-border, #F59E0B);
+  color: var(--sgd-amber, #B45309);
+}
