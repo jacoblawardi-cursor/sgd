@@ -48,13 +48,17 @@ usort( $my_items, function( $a, $b ) use ( $current_user_id ) {
 } );
 
 $open_cnt    = 0;
+$pending_cnt = 0;
 $closed_cnt  = 0;
 $overdue_cnt = 0;
 $direct_cnt  = 0;
 $urgent_cnt  = 0;
 foreach ( $my_items as $mi ) {
-    if ( $mi->status === 'closed' ) {
+    $mi_st = (string) ( $mi->status ?? 'open' );
+    if ( $mi_st === 'closed' ) {
         $closed_cnt++;
+    } elseif ( $mi_st === 'pending_verification' ) {
+        $pending_cnt++;
     } else {
         $open_cnt++;
     }
@@ -64,9 +68,11 @@ foreach ( $my_items as $mi ) {
     if ( (int) $mi->assigned_to === $current_user_id ) {
         $direct_cnt++;
     }
-    $dl_chk = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $mi->deadline ?? '', $mi->status ) : [ 'is_overdue' => false ];
-    if ( ! empty( $dl_chk['is_overdue'] ) ) {
-        $overdue_cnt++;
+    if ( in_array( $mi_st, [ 'open', 'needs_revision' ], true ) ) {
+        $dl_chk = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $mi->deadline ?? '', $mi->status ) : [ 'is_overdue' => false ];
+        if ( ! empty( $dl_chk['is_overdue'] ) ) {
+            $overdue_cnt++;
+        }
     }
 }
 
@@ -78,7 +84,6 @@ $my_daily_tasks    = [];
 $daily_open_cnt    = 0;
 $daily_pending_cnt = 0;
 $daily_done_cnt    = 0;
-$pending_cnt       = 0;
 if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_dt'" ) === $table_dt ) {
     $my_daily_tasks = (array) $wpdb->get_results( $wpdb->prepare(
         "SELECT * FROM `$table_dt`
@@ -484,7 +489,12 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 
                     <div class="sgd-mytask-list">
                         <?php foreach ( $grp['items'] as $item ):
-                            $is_open      = ( $item->status !== 'closed' );
+                            $item_st      = (string) ( $item->status ?? 'open' );
+                            $is_pending   = ( $item_st === 'pending_verification' );
+                            $is_closed    = ( $item_st === 'closed' );
+                            $is_revision  = ( $item_st === 'needs_revision' );
+                            $is_open      = in_array( $item_st, [ 'open', 'needs_revision' ], true );
+                            $data_status  = $is_closed ? 'closed' : ( $is_pending ? 'pending' : 'open' );
                             $is_direct    = ( (int) $item->assigned_to === $current_user_id );
                             $is_urgent    = ! empty( $item->is_urgent );
                             $min_level    = max( 1, (int) ( $item->min_level ?? 1 ) );
@@ -497,8 +507,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                             $comp_at_fmt  = ( ! empty( $item->completed_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $item->completed_at ) : '';
                             $proof_photo  = trim( (string) ( $item->proof_photo_url ?? '' ) );
                             $comp_comment = trim( (string) ( $item->completion_comment ?? '' ) );
+                            $ver_notes    = trim( (string) ( $item->verification_notes ?? '' ) );
                             $help_st      = (string) ( $item->help_status ?: 'none' );
-                            $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $item->status ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
+                            $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $is_open ? 'open' : 'closed' ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
                             if ( $is_urgent ) {
                                 $source_lbl = $is_id_lang
                                     ? '⚡ Tugas Mendesak · Terbuka untuk Semua (Min. Lv.' . $min_level . ')'
@@ -510,12 +521,12 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                     $source_lbl = $is_direct ? 'Assigned to you' : '🌐 All Heroes';
                                 }
                             }
-                            $search_str = strtolower( $item->title . ' ' . $grp['name'] . ' ' . $source_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment );
+                            $search_str = strtolower( $item->title . ' ' . $grp['name'] . ' ' . $source_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment . ' ' . $ver_notes );
                         ?>
-                            <div class="sgd-mytask-card <?php echo ! $is_open ? 'is-closed' : ''; ?> <?php echo ( $is_open && $is_urgent ) ? 'is-urgent' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?> <?php echo ( $is_open && $help_st === 'requested' ) ? 'is-sos' : ''; ?>"
-                                 data-status="<?php echo esc_attr( $is_open ? 'open' : 'closed' ); ?>"
+                            <div class="sgd-mytask-card <?php echo $is_closed ? 'is-closed' : ( $is_pending ? 'is-pending' : '' ); ?> <?php echo ( $is_open && $is_urgent ) ? 'is-urgent' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?> <?php echo ( $is_open && $help_st === 'requested' ) ? 'is-sos' : ''; ?>"
+                                 data-status="<?php echo esc_attr( $data_status ); ?>"
                                  data-urgent="<?php echo $is_urgent ? '1' : '0'; ?>"
-                                 data-overdue="<?php echo ! empty( $dl_meta['is_overdue'] ) ? '1' : '0'; ?>"
+                                 data-overdue="<?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? '1' : '0'; ?>"
                                  data-search="<?php echo esc_attr( $search_str ); ?>">
 
                                 <!-- LEFT STATUS CIRCLE -->
@@ -527,10 +538,12 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                                 data-todo-title="<?php echo esc_attr( $item->title ); ?>"
                                                 data-todo-reward="<?php echo (int) $item->reward; ?>"
                                                 data-is-urgent="<?php echo $is_urgent ? '1' : '0'; ?>"
-                                                title="<?php echo $is_id_lang ? 'Selesaikan tugas (upload foto bukti & komentar)' : 'Finish task (upload photo proof & comment)'; ?>"
+                                                title="<?php echo $is_id_lang ? 'Selesaikan tugas (upload foto bukti)' : 'Finish task (upload photo proof)'; ?>"
                                                 aria-label="<?php echo $is_id_lang ? 'Selesaikan tugas' : 'Finish task'; ?>">
                                         </button>
-                                    <?php elseif ( ! $is_open && $can_manage ): ?>
+                                    <?php elseif ( $is_pending ): ?>
+                                        <span class="sgd-mytask-circle is-pending" title="Menunggu Verifikasi Manager/Direktur">⏳</span>
+                                    <?php elseif ( $is_closed && $can_manage ): ?>
                                         <form method="post" action="<?php echo esc_url( $task_url ); ?>" style="margin:0;">
                                             <input type="hidden" name="sgd_action" value="sgd_todo_toggle_status">
                                             <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
@@ -544,9 +557,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                             </button>
                                         </form>
                                     <?php else: ?>
-                                        <span class="sgd-mytask-circle <?php echo ! $is_open ? 'is-checked' : ''; ?>"
+                                        <span class="sgd-mytask-circle <?php echo $is_closed ? 'is-checked' : ''; ?>"
                                               title="<?php echo $is_open ? ( $is_id_lang ? 'Status: Aktif (Belum Selesai)' : 'Status: OPEN' ) : ( $is_id_lang ? 'Status: Selesai' : 'Status: CLOSED (Selesai)' ); ?>">
-                                            <?php if ( ! $is_open ): ?>✓<?php endif; ?>
+                                            <?php if ( $is_closed ): ?>✓<?php endif; ?>
                                         </span>
                                     <?php endif; ?>
                                 </div>
@@ -554,6 +567,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                 <!-- CENTER TITLE & METADATA LINE -->
                                 <div class="sgd-mytask-body">
                                     <div class="sgd-mytask-title-row">
+                                        <?php if ( $is_revision ): ?>
+                                            <span class="sgd-todo-urgent-badge">⚠️ Perlu Revisi</span>
+                                        <?php endif; ?>
                                         <?php if ( $is_urgent ): ?>
                                             <span class="sgd-todo-urgent-badge">⚡ <?php echo $is_id_lang ? 'MENDESAK' : 'URGENT'; ?> · Min. Lv.<?php echo (int) $min_level; ?></span>
                                         <?php endif; ?>
@@ -581,6 +597,11 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                             <span class="sgd-mytask-reward">+<?php echo number_format( (int) $item->reward ); ?> 💎</span>
                                         <?php endif; ?>
 
+                                        <?php if ( $is_pending ): ?>
+                                            <span class="sgd-mytask-dot">&middot;</span>
+                                            <span class="sgd-todo-beacon is-dispatched">⏳ Menunggu Verifikasi</span>
+                                        <?php endif; ?>
+
                                         <?php if ( $help_st === 'requested' ): ?>
                                             <span class="sgd-mytask-dot">&middot;</span>
                                             <span class="sgd-todo-beacon is-requested"><?php echo $is_id_lang ? '🚨 BUTUH BANTUAN' : '🚨 SOS ACTIVE'; ?></span>
@@ -593,13 +614,19 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                         <?php endif; ?>
                                     </div>
 
+                                    <?php if ( $is_revision && $ver_notes !== '' ): ?>
+                                        <div class="sgd-todo-help-note-inline is-requested">
+                                            ↩️ Catatan Revisi: <?php echo esc_html( $ver_notes ); ?>
+                                        </div>
+                                    <?php endif; ?>
+
                                     <?php if ( $help_st !== 'none' && ! empty( $item->help_notes ) ): ?>
                                         <div class="sgd-todo-help-note-inline is-<?php echo esc_attr( $help_st ); ?>">
                                             <?php echo $help_st === 'requested' ? '🚨' : ( $help_st === 'dispatched' ? '🛡️' : '✅' ); ?>
                                             Alasan Bantuan: <?php echo esc_html( $item->help_notes ); ?>
                                         </div>
                                     <?php endif; ?>
-                                    <?php if ( ! $is_open && ( $completed_u || $proof_photo !== '' || $comp_comment !== '' ) ): ?>
+                                    <?php if ( ( $is_closed || $is_pending ) && ( $completed_u || $proof_photo !== '' || $comp_comment !== '' ) ): ?>
                                         <div class="sgd-todo-proof-summary">
                                             <?php if ( $proof_photo !== '' ): ?>
                                                 <button type="button"
@@ -616,7 +643,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                             <div class="sgd-todo-proof-details">
                                                 <?php if ( $completed_u ): ?>
                                                     <div class="sgd-todo-finished-by" style="margin-top:0;">
-                                                        ✅ Diselesaikan oleh <strong><?php echo esc_html( $completed_u->display_name ); ?></strong><?php if ( $comp_at_fmt !== '' ): ?> <span class="sgd-todo-finished-at">· <?php echo esc_html( $comp_at_fmt ); ?></span><?php endif; ?>
+                                                        <?php echo $is_pending ? '📤 Dikirim oleh' : '✅ Diselesaikan oleh'; ?> <strong><?php echo esc_html( $completed_u->display_name ); ?></strong><?php if ( $comp_at_fmt !== '' ): ?> <span class="sgd-todo-finished-at">· <?php echo esc_html( $comp_at_fmt ); ?></span><?php endif; ?>
                                                     </div>
                                                 <?php endif; ?>
                                                 <?php if ( $comp_comment !== '' ): ?>
@@ -648,7 +675,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                                     data-todo-title="<?php echo esc_attr( $item->title ); ?>"
                                                     data-todo-reward="<?php echo (int) $item->reward; ?>"
                                                     data-is-urgent="<?php echo $is_urgent ? '1' : '0'; ?>">
-                                                <?php if ( $is_urgent ): ?>
+                                                <?php if ( $is_revision ): ?>
+                                                    📤 <?php echo $is_id_lang ? 'Kirim Ulang Bukti' : 'Resubmit Proof'; ?>
+                                                <?php elseif ( $is_urgent ): ?>
                                                     ⚡ <?php echo $is_id_lang ? 'Selesaikan Tugas' : 'Finish Quest'; ?>
                                                 <?php else: ?>
                                                     ✅ <?php echo $is_id_lang ? 'Selesaikan' : 'Finish Task'; ?>
@@ -671,6 +700,8 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
                                                 <?php echo $help_st === 'requested' ? '🚨 Update Help' : '🚨 Ask for Help'; ?>
                                             <?php endif; ?>
                                         </button>
+                                    <?php elseif ( $is_pending ): ?>
+                                        <span class="sgd-todo-status-badge is-pending">⏳ VERIFIKASI</span>
                                     <?php else: ?>
                                         <span class="sgd-todo-status-badge is-closed"><?php echo $is_id_lang ? 'SELESAI' : 'CLOSED'; ?></span>
                                     <?php endif; ?>

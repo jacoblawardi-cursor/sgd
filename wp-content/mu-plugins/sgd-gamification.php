@@ -1657,11 +1657,11 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
     $remaining_daily    = 0;
     $assigned_daily_cnt = 0;
 
-    // 1. Check To Do List / Task completions today
+    // 1. Check To Do List / Task completions today (including pending verification submissions by Teknisi)
     $table_todo = $wpdb->prefix . 'sgd_todo_list';
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_todo'" ) === $table_todo ) {
         $todo_done_today = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_todo` WHERE status = 'closed' AND completed_by = %d AND DATE(completed_at) = %s",
+            "SELECT COUNT(*) FROM `$table_todo` WHERE status IN ('closed', 'pending_verification') AND completed_by = %d AND DATE(completed_at) = %s",
             $user_id,
             $today
         ) );

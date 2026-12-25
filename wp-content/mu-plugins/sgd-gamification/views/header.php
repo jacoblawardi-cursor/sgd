@@ -506,6 +506,8 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                 <span class="sgd-nav-ico">✅</span><span class="sgd-nav-lbl">TO DO LIST</span>
                 <?php if ( ! empty( $todo_counts_hdr['sos'] ) ): ?>
                     <span class="sgd-badge-count sgd-badge-red">SOS: <?php echo (int) $todo_counts_hdr['sos']; ?></span>
+                <?php elseif ( ! empty( $todo_counts_hdr['pending'] ) ): ?>
+                    <span class="sgd-badge-count sgd-badge-amber">⏳ <?php echo (int) $todo_counts_hdr['pending']; ?></span>
                 <?php elseif ( ! empty( $todo_counts_hdr['open'] ) ): ?>
                     <span class="sgd-badge-count"><?php echo (int) $todo_counts_hdr['open']; ?></span>
                 <?php endif; ?>

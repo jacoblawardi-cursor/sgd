@@ -34,7 +34,10 @@ function sgd_install_todo_list_table() {
         completed_at DATETIME DEFAULT NULL,
         proof_photo_url TEXT DEFAULT NULL,
         completion_comment TEXT DEFAULT NULL,
-        status VARCHAR(20) NOT NULL DEFAULT 'open',
+        verified_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        verified_at DATETIME DEFAULT NULL,
+        verification_notes TEXT DEFAULT NULL,
+        status VARCHAR(30) NOT NULL DEFAULT 'open',
         help_status VARCHAR(20) NOT NULL DEFAULT 'none',
         help_requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
         help_notes TEXT DEFAULT NULL,
@@ -96,6 +99,20 @@ function sgd_ensure_todo_list_schema() {
     }
     if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'completion_comment'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN completion_comment TEXT DEFAULT NULL AFTER proof_photo_url" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'verified_by'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN verified_by BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER completion_comment" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'verified_at'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN verified_at DATETIME DEFAULT NULL AFTER verified_by" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'verification_notes'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN verification_notes TEXT DEFAULT NULL AFTER verified_at" );
+    }
+    // Ensure status column can hold 'pending_verification' (20 chars) cleanly
+    $st_col = $wpdb->get_row( "SHOW COLUMNS FROM `$table` LIKE 'status'" );
+    if ( $st_col && stripos( (string) ( $st_col->Type ?? '' ), 'varchar(20)' ) !== false ) {
+        $wpdb->query( "ALTER TABLE `$table` MODIFY COLUMN status VARCHAR(30) NOT NULL DEFAULT 'open'" );
     }
 }
 
@@ -164,7 +181,7 @@ function sgd_user_can_finish_urgent_todo( $item, $user_id = 0 ) {
     $min_level = max( 1, is_object( $item ) ? (int) ( $item->min_level ?? 1 ) : (int) ( $item['min_level'] ?? 1 ) );
     $guild_id  = max( 0, is_object( $item ) ? (int) ( $item->guild_id ?? 0 ) : (int) ( $item['guild_id'] ?? 0 ) );
 
-    if ( ! $is_urgent || $status !== 'open' ) {
+    if ( ! $is_urgent || ! in_array( $status, [ 'open', 'needs_revision' ], true ) ) {
         return false;
     }
     if ( ! sgd_user_matches_todo_guild( $guild_id, $user_id ) ) {
@@ -174,7 +191,7 @@ function sgd_user_can_finish_urgent_todo( $item, $user_id = 0 ) {
 }
 
 /**
- * Check whether $user_id is eligible to finish any open To Do item (regular or urgent) with photo proof & comment.
+ * Check whether $user_id is eligible to finish any open/needs_revision To Do item (regular or urgent) with photo proof.
  */
 function sgd_user_can_finish_todo( $item, $user_id = 0 ) {
     $user_id = (int) ( $user_id ?: get_current_user_id() );
@@ -182,7 +199,7 @@ function sgd_user_can_finish_todo( $item, $user_id = 0 ) {
         return false;
     }
     $status = is_object( $item ) ? (string) ( $item->status ?? 'open' ) : (string) ( $item['status'] ?? 'open' );
-    if ( $status !== 'open' ) {
+    if ( ! in_array( $status, [ 'open', 'needs_revision' ], true ) ) {
         return false;
     }
     $is_urgent = is_object( $item ) ? ! empty( $item->is_urgent ) : ! empty( $item['is_urgent'] );
@@ -348,7 +365,7 @@ function sgd_get_todo_list_items( $args = [] ) {
     $params = [];
 
     $status = sanitize_text_field( $args['status'] ?? '' );
-    if ( in_array( $status, [ 'open', 'closed' ], true ) ) {
+    if ( in_array( $status, [ 'open', 'needs_revision', 'pending_verification', 'closed' ], true ) ) {
         $where[]  = 'status = %s';
         $params[] = $status;
     }
@@ -372,7 +389,7 @@ function sgd_get_todo_list_items( $args = [] ) {
     }
 
     $where_sql = implode( ' AND ', $where );
-    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (status = 'open') DESC, (is_urgent = 1) DESC, (help_status = 'requested') DESC, (deadline IS NULL) ASC, deadline ASC, id DESC";
+    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (status IN ('open', 'needs_revision')) DESC, (status = 'pending_verification') DESC, (status = 'needs_revision') DESC, (is_urgent = 1) DESC, (help_status = 'requested') DESC, (deadline IS NULL) ASC, deadline ASC, id DESC";
 
     if ( ! empty( $params ) ) {
         $sql = $wpdb->prepare( $sql, $params );
@@ -382,18 +399,19 @@ function sgd_get_todo_list_items( $args = [] ) {
 }
 
 /**
- * Return quick badge counts (open items & active help beacons) for the navigation tab.
+ * Return quick badge counts (open items, pending verification & active help beacons) for the navigation tab.
  */
 function sgd_get_todo_list_counts() {
     global $wpdb;
     $table = $wpdb->prefix . 'sgd_todo_list';
     if ( $wpdb->get_var( "SHOW TABLES LIKE '$table'" ) !== $table ) {
-        return [ 'open' => 0, 'sos' => 0 ];
+        return [ 'open' => 0, 'pending' => 0, 'sos' => 0 ];
     }
     sgd_ensure_todo_list_schema();
-    $open = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'open'" );
-    $sos  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'open' AND help_status = 'requested'" );
-    return [ 'open' => $open, 'sos' => $sos ];
+    $open    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status IN ('open', 'needs_revision')" );
+    $pending = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'pending_verification'" );
+    $sos     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status IN ('open', 'needs_revision') AND help_status = 'requested'" );
+    return [ 'open' => $open, 'pending' => $pending, 'sos' => $sos ];
 }
 
 /**
@@ -409,7 +427,7 @@ function sgd_get_user_assigned_todo_counts( $user_id = 0 ) {
     $open    = 0;
     $overdue = 0;
     foreach ( $items as $it ) {
-        if ( $it->status !== 'closed' ) {
+        if ( in_array( $it->status, [ 'open', 'needs_revision' ], true ) ) {
             $open++;
             if ( ! empty( $it->deadline ) && $it->deadline !== '0000-00-00' && $it->deadline < $today ) {
                 $overdue++;
@@ -449,6 +467,8 @@ function sgd_handle_todo_list_actions() {
         'sgd_todo_update_help',
         'sgd_todo_complete',
         'sgd_todo_complete_urgent',
+        'sgd_todo_verify',
+        'sgd_todo_request_revision',
     ];
     if ( ! in_array( $action, $todo_actions, true ) ) {
         return;
@@ -637,8 +657,8 @@ function sgd_handle_todo_list_actions() {
             wp_safe_redirect( $todo_url );
             exit;
         }
-        if ( $item->status !== 'open' ) {
-            sgd_set_flash( 'error', '⚠️ Tugas ini sudah berstatus CLOSED.' );
+        if ( ! in_array( $item->status, [ 'open', 'needs_revision' ], true ) ) {
+            sgd_set_flash( 'error', '⚠️ Tugas ini sudah dikirim atau berstatus CLOSED.' );
             wp_safe_redirect( $todo_url );
             exit;
         }
@@ -701,7 +721,8 @@ function sgd_handle_todo_list_actions() {
         exit;
     }
 
-    // 6. Finish Task (Regular or Urgent Quest) with Required Photo Proof & Comment
+    // 6. Finish Task (Regular or Urgent Quest) with Required Photo Proof & Optional Comment
+    // Teknisi submissions enter 'pending_verification' until approved by Manager / Direktur / Admin.
     if ( $action === 'sgd_todo_complete' || $action === 'sgd_todo_complete_urgent' ) {
         $item_id = (int) ( $_POST['todo_id'] ?? 0 );
         $item    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
@@ -711,8 +732,8 @@ function sgd_handle_todo_list_actions() {
             wp_safe_redirect( $todo_url );
             exit;
         }
-        if ( $item->status !== 'open' ) {
-            sgd_set_flash( 'error', '⚠️ Tugas ini sudah diselesaikan sebelumnya.' );
+        if ( ! in_array( $item->status, [ 'open', 'needs_revision' ], true ) ) {
+            sgd_set_flash( 'error', '⚠️ Tugas ini sudah disubmit atau diselesaikan sebelumnya.' );
             wp_safe_redirect( $todo_url );
             exit;
         }
@@ -779,8 +800,49 @@ function sgd_handle_todo_list_actions() {
         }
 
         $proof_photo_url = esc_url_raw( $uploaded['url'] );
+        $is_direct_verify = $can_manage;
 
-        // Atomic guarded update so rewards cannot be double-claimed concurrently
+        if ( ! $is_direct_verify ) {
+            // Teknisi submission -> Pending Verification (rewards held until verified by Manager / Direktur)
+            $updated = $wpdb->query( $wpdb->prepare(
+                "UPDATE `$table`
+                 SET status = 'pending_verification',
+                     completed_by = %d,
+                     completed_at = %s,
+                     proof_photo_url = %s,
+                     completion_comment = %s,
+                     verification_notes = NULL,
+                     help_status = CASE WHEN help_status = 'requested' THEN 'resolved' ELSE help_status END,
+                     updated_at = %s
+                 WHERE id = %d AND status IN ('open', 'needs_revision')",
+                $current_user_id,
+                $now,
+                $proof_photo_url,
+                $completion_comment,
+                $now,
+                $item_id
+            ) );
+
+            if ( $updated > 0 ) {
+                $wheel_note = '';
+                $today_str  = current_time( 'Y-m-d' );
+                if ( get_user_meta( $current_user_id, 'sgd_last_wheel_spin', true ) !== $today_str
+                    && function_exists( 'sgd_get_user_wheel_eligibility' ) ) {
+                    $we = sgd_get_user_wheel_eligibility( $current_user_id );
+                    if ( ! empty( $we['unlocked'] ) ) {
+                        $wheel_note = ' 🎰 Bonus Harian (Spin Wheel) kini terbuka!';
+                    }
+                }
+                sgd_set_flash( 'celebration', "📤 Bukti untuk \"{$item->title}\" berhasil dikirim! Menunggu verifikasi Manager/Direktur sebelum dinyatakan selesai & reward diberikan.{$wheel_note}" );
+            } else {
+                sgd_set_flash( 'error', '⚠️ Tugas ini baru saja dikirim atau diselesaikan oleh anggota lain.' );
+            }
+
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        // Manager / Direktur / Admin direct completion & verification
         $updated = $wpdb->query( $wpdb->prepare(
             "UPDATE `$table`
              SET status = 'closed',
@@ -788,13 +850,18 @@ function sgd_handle_todo_list_actions() {
                  completed_at = %s,
                  proof_photo_url = %s,
                  completion_comment = %s,
+                 verified_by = %d,
+                 verified_at = %s,
+                 verification_notes = NULL,
                  help_status = CASE WHEN help_status = 'requested' THEN 'resolved' ELSE help_status END,
                  updated_at = %s
-             WHERE id = %d AND status = 'open'",
+             WHERE id = %d AND status IN ('open', 'needs_revision')",
             $current_user_id,
             $now,
             $proof_photo_url,
             $completion_comment,
+            $current_user_id,
+            $now,
             $now,
             $item_id
         ) );
@@ -830,6 +897,96 @@ function sgd_handle_todo_list_actions() {
             sgd_set_flash( 'error', '⚠️ Tugas ini baru saja diselesaikan oleh anggota lain.' );
         }
 
+        wp_safe_redirect( $todo_url );
+        exit;
+    }
+
+    // 7. Director / Manager Verify & Approve Submitted To Do Task (Release Rewards & Close)
+    if ( $action === 'sgd_todo_verify' ) {
+        if ( ! $can_manage ) {
+            sgd_set_flash( 'error', '⛔ Hanya Direktur atau Manager yang dapat memverifikasi tugas.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        $item_id = (int) ( $_POST['todo_id'] ?? 0 );
+        $item    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
+        if ( ! $item ) {
+            sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        $updated = $wpdb->query( $wpdb->prepare(
+            "UPDATE `$table`
+             SET status = 'closed',
+                 verified_by = %d,
+                 verified_at = %s,
+                 verification_notes = NULL,
+                 updated_at = %s
+             WHERE id = %d AND status = 'pending_verification'",
+            $current_user_id,
+            $now,
+            $now,
+            $item_id
+        ) );
+
+        if ( $updated > 0 ) {
+            $worker_id       = (int) ( $item->completed_by ?: $item->assigned_to );
+            $reward_diamonds = max( 0, (int) ( $item->reward ?? 0 ) );
+            $reward_xp       = max( 50, $reward_diamonds );
+            if ( $worker_id > 0 ) {
+                if ( $reward_diamonds > 0 && function_exists( 'sgd_add_diamonds' ) ) {
+                    sgd_add_diamonds( $worker_id, $reward_diamonds );
+                }
+                if ( function_exists( 'sgd_add_xp' ) ) {
+                    sgd_add_xp( $worker_id, $reward_xp );
+                }
+                if ( function_exists( 'sgd_record_user_daily_completion' ) ) {
+                    sgd_record_user_daily_completion( $worker_id );
+                }
+            }
+            $worker_u    = $worker_id > 0 ? get_user_by( 'id', $worker_id ) : null;
+            $worker_name = $worker_u ? $worker_u->display_name : 'Teknisi';
+            sgd_set_flash( 'celebration', "✅ Tugas \"{$item->title}\" diverifikasi & selesai! +{$reward_diamonds} 💎 & +{$reward_xp} XP diberikan kepada {$worker_name}." );
+        } else {
+            sgd_set_flash( 'error', '⚠️ Tugas ini sudah diverifikasi sebelumnya.' );
+        }
+
+        wp_safe_redirect( $todo_url );
+        exit;
+    }
+
+    // 8. Director / Manager Request Revision on Submitted To Do Task
+    if ( $action === 'sgd_todo_request_revision' ) {
+        if ( ! $can_manage ) {
+            sgd_set_flash( 'error', '⛔ Hanya Direktur atau Manager yang dapat meminta revisi tugas.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        $item_id   = (int) ( $_POST['todo_id'] ?? 0 );
+        $rev_notes = trim( sanitize_textarea_field( wp_unslash( $_POST['revision_notes'] ?? '' ) ) );
+        $item      = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
+
+        if ( ! $item ) {
+            sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( $rev_notes === '' ) {
+            sgd_set_flash( 'error', '⚠️ Mohon isi catatan revisi agar Teknisi mengetahui hal yang perlu diperbaiki.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
+        $wpdb->update( $table, [
+            'status'             => 'needs_revision',
+            'verified_by'        => $current_user_id,
+            'verified_at'        => $now,
+            'verification_notes' => $rev_notes,
+            'updated_at'         => $now,
+        ], [ 'id' => $item_id ] );
+
+        sgd_set_flash( 'success', "↩️ Permintaan revisi dikirim untuk \"{$item->title}\". Tugas dikembalikan ke Teknisi." );
         wp_safe_redirect( $todo_url );
         exit;
     }
