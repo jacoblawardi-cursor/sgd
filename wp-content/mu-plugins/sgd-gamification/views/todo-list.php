@@ -50,7 +50,7 @@ foreach ( $todo_items as $ti ) {
     } else {
         $open_cnt++;
     }
-    if ( in_array( $ti_st, [ 'open', 'needs_revision' ], true ) && $ti->help_status === 'requested' ) {
+    if ( $ti_st === 'blocked' || ( in_array( $ti_st, [ 'open', 'needs_revision' ], true ) && $ti->help_status === 'requested' ) ) {
         $sos_cnt++;
     }
     if ( ! empty( $ti->is_urgent ) ) {
@@ -588,9 +588,12 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                         $is_pending   = ( $item_st === 'pending_verification' );
                         $is_closed    = ( $item_st === 'closed' );
                         $is_revision  = ( $item_st === 'needs_revision' );
+                        $is_blocked   = ( $item_st === 'blocked' );
                         $is_open      = in_array( $item_st, [ 'open', 'needs_revision' ], true );
                         $data_status  = $is_closed ? 'closed' : ( $is_pending ? 'pending' : 'open' );
                         $help_st      = (string) ( $item->help_status ?: 'none' );
+                        $blocker_cat  = trim( (string) ( $item->blocker_category ?? '' ) );
+                        $blocker_imp  = trim( (string) ( $item->blocker_impact ?? '' ) );
                         $help_u       = ( (int) $item->help_requested_by > 0 ) ? get_user_by( 'id', (int) $item->help_requested_by ) : null;
                         $can_ask_help = $is_open && ( $can_manage || $is_mine_row );
                         $can_finish_u = $is_open && $is_urgent && $guild_ok && ( $current_user_lv >= $min_level );
@@ -600,16 +603,16 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                         $comp_comment = trim( (string) ( $item->completion_comment ?? '' ) );
                         $ver_notes    = trim( (string) ( $item->verification_notes ?? '' ) );
                         $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $is_open ? 'open' : 'closed' ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
-                        $search_blob  = strtolower( $item->title . ' ' . $proj_lbl . ' ' . $guild_lbl . ' ' . $assigned_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment . ' ' . $ver_notes );
+                        $search_blob  = strtolower( $item->title . ' ' . $proj_lbl . ' ' . $guild_lbl . ' ' . $assigned_lbl . ' ' . ( $is_urgent ? 'urgent' : '' ) . ' ' . ( $is_blocked ? 'terblokir blocked kendala' : '' ) . ' ' . $blocker_cat . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment . ' ' . $ver_notes );
                     ?>
-                        <tr class="sgd-todo-row <?php echo $is_urgent && $is_open ? 'is-urgent-row' : ''; ?> <?php echo $help_st === 'requested' && $is_open ? 'is-sos-row' : ''; ?> <?php echo $is_closed ? 'is-closed-row' : ''; ?>"
+                        <tr class="sgd-todo-row <?php echo $is_urgent && $is_open ? 'is-urgent-row' : ''; ?> <?php echo ( $is_blocked || ( $help_st === 'requested' && $is_open ) ) ? 'is-sos-row' : ''; ?> <?php echo $is_closed ? 'is-closed-row' : ''; ?>"
                             data-status="<?php echo esc_attr( $data_status ); ?>"
                             data-mine="<?php echo $is_mine_row ? '1' : '0'; ?>"
                             data-urgent="<?php echo $is_urgent ? '1' : '0'; ?>"
                             data-project="<?php echo (int) $proj_id_row; ?>"
                             data-guild="<?php echo (int) $guild_id_row; ?>"
                             data-overdue="<?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? '1' : '0'; ?>"
-                            data-sos="<?php echo ( $is_open && $help_st === 'requested' ) ? '1' : '0'; ?>"
+                            data-sos="<?php echo ( $is_blocked || ( $is_open && $help_st === 'requested' ) ) ? '1' : '0'; ?>"
                             data-search="<?php echo esc_attr( $search_blob ); ?>">
 
                             <!-- TITLE -->
@@ -716,10 +719,12 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                 +<?php echo number_format( (int) $item->reward ); ?> 💎
                             </td>
 
-                            <!-- STATUS (OPEN / VERIFIKASI / REVISI / TERVERIFIKASI / CLOSED) -->
-                            <?php $is_verified_closed = ( ! $is_open && ! $is_pending && ! $is_revision && ( ! empty( $item->verified_by ) || ! empty( $item->verified_at ) || $proof_photo !== '' ) ); ?>
+                            <!-- STATUS (OPEN / TERBLOKIR / VERIFIKASI / REVISI / TERVERIFIKASI / CLOSED) -->
+                            <?php $is_verified_closed = ( ! $is_open && ! $is_blocked && ! $is_pending && ! $is_revision && ( ! empty( $item->verified_by ) || ! empty( $item->verified_at ) || $proof_photo !== '' ) ); ?>
                             <td>
-                                <?php if ( $is_pending ): ?>
+                                <?php if ( $is_blocked ): ?>
+                                    <span class="sgd-todo-status-badge is-pending">⛔ TERBLOKIR</span>
+                                <?php elseif ( $is_pending ): ?>
                                     <span class="sgd-todo-status-badge is-pending">⏳ VERIFIKASI</span>
                                 <?php elseif ( $is_revision ): ?>
                                     <span class="sgd-todo-status-badge is-pending">⚠️ REVISI</span>
@@ -741,14 +746,27 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                 <?php endif; ?>
                             </td>
 
-                            <!-- HELP BEACON (DISPLAYS USER'S REASON FOR NEEDING HELP) -->
+                            <!-- HELP BEACON / KENDALA -->
                             <td class="sgd-todo-cell-beacon">
-                                <?php if ( $help_st === 'requested' ): ?>
+                                <?php if ( $is_blocked ): ?>
+                                    <div class="sgd-todo-beacon-card is-dispatched">
+                                        <span class="sgd-todo-beacon-status">⛔ Terblokir<?php echo $blocker_cat !== '' ? ' · ' . esc_html( $blocker_cat ) : ''; ?></span>
+                                        <div class="sgd-todo-beacon-reason" style="white-space:pre-line;">
+                                            <?php echo esc_html( ! empty( $item->help_notes ) ? $item->help_notes : 'Kendala dikonfirmasi' ); ?>
+                                        </div>
+                                        <?php if ( $blocker_imp !== '' ): ?>
+                                            <div style="font-size:11px; color:var(--fig-muted); margin-top:2px;">Dampak: <?php echo esc_html( $blocker_imp ); ?></div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php elseif ( $help_st === 'requested' ): ?>
                                     <div class="sgd-todo-beacon-card is-requested">
-                                        <span class="sgd-todo-beacon-status">🚨 SOS<?php echo $help_u ? ' · ' . esc_html( $help_u->display_name ) : ''; ?></span>
+                                        <span class="sgd-todo-beacon-status">⚑ Kendala<?php echo $blocker_cat !== '' ? ' · ' . esc_html( $blocker_cat ) : ''; ?><?php echo $help_u ? ' (' . esc_html( $help_u->display_name ) . ')' : ''; ?></span>
                                         <div class="sgd-todo-beacon-reason">
                                             <?php echo esc_html( ! empty( $item->help_notes ) ? $item->help_notes : 'Membutuhkan bantuan' ); ?>
                                         </div>
+                                        <?php if ( $blocker_imp !== '' ): ?>
+                                            <div style="font-size:11px; color:var(--fig-muted); margin-top:2px;">Dampak: <?php echo esc_html( $blocker_imp ); ?></div>
+                                        <?php endif; ?>
                                     </div>
                                 <?php elseif ( $help_st === 'dispatched' ): ?>
                                     <div class="sgd-todo-beacon-card is-dispatched">
@@ -817,7 +835,24 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                                 ↩️ Revisi
                                             </button>
                                         <?php endif; ?>
-                                        <?php if ( $help_st === 'requested' ): ?>
+                                        <?php if ( $is_blocked ): ?>
+                                            <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
+                                                <input type="hidden" name="sgd_action" value="sgd_todo_unblock">
+                                                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                                <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" title="Buka blokir dan kembalikan ke Aktif">
+                                                    🔓 Buka Blokir
+                                                </button>
+                                            </form>
+                                        <?php elseif ( $help_st === 'requested' ): ?>
+                                            <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
+                                                <input type="hidden" name="sgd_action" value="sgd_todo_confirm_blocked">
+                                                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                                <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-amber" title="Konfirmasi kendala menjadi status Tugas Terblokir">
+                                                    ⛔ Konfirmasi Terblokir
+                                                </button>
+                                            </form>
                                             <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
                                                 <input type="hidden" name="sgd_action" value="sgd_todo_update_help">
                                                 <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
@@ -827,7 +862,15 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                                     🛡️ Dispatch
                                                 </button>
                                             </form>
-                                        <?php elseif ( $help_st === 'dispatched' ): ?>
+                                        <?php elseif ( $help_st === 'dispatched' && $is_open ): ?>
+                                            <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
+                                                <input type="hidden" name="sgd_action" value="sgd_todo_confirm_blocked">
+                                                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                                                <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
+                                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-amber" title="Konfirmasi status Tugas Terblokir">
+                                                    ⛔ Terblokir
+                                                </button>
+                                            </form>
                                             <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
                                                 <input type="hidden" name="sgd_action" value="sgd_todo_update_help">
                                                 <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">

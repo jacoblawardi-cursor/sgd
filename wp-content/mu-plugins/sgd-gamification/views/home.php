@@ -300,8 +300,8 @@ if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_todo_home'" ) === $table_todo_hom
         "SELECT t.*, p.name AS project_name
          FROM `$table_todo_home` t
          LEFT JOIN `{$wpdb->prefix}sgd_projects` p ON t.project_id = p.id
-         WHERE t.status IN ('open', 'needs_revision') AND t.help_status = 'requested'
-         ORDER BY t.updated_at ASC, t.id ASC
+         WHERE t.status = 'blocked' OR (t.status IN ('open', 'needs_revision') AND t.help_status = 'requested')
+         ORDER BY (t.status = 'blocked') DESC, t.updated_at ASC, t.id ASC
          LIMIT 4"
     );
     $todo_rev_cnt = (int) $wpdb->get_var(

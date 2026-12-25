@@ -1329,6 +1329,34 @@ body.sgd-theme-sgd .sgd-todo-status-badge.is-verified {
   border: 1px solid #C9D8CD !important;
 }
 
+/* Figma 61:1325 — Laporkan Kendala Category Chips */
+.sgd-fig-blocker-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.sgd-fig-blocker-chip {
+  height: 36px;
+  border-radius: 10px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  color: var(--fig-ink);
+  font-family: var(--fig-font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 6px;
+  transition: all 0.15s ease;
+}
+
+.sgd-fig-blocker-chip.is-active {
+  background: var(--fig-forest-tint);
+  border-color: var(--fig-forest);
+  color: var(--fig-forest);
+  font-weight: 700;
+}
+
 .sgd-fig-dt-textarea {
   background: var(--fig-surface-soft) !important;
   border: 1px solid var(--fig-border) !important;

@@ -42,6 +42,10 @@ function sgd_install_todo_list_table() {
         help_requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
         help_notes TEXT DEFAULT NULL,
         help_requested_at DATETIME DEFAULT NULL,
+        blocker_category VARCHAR(60) DEFAULT NULL,
+        blocker_impact TEXT DEFAULT NULL,
+        blocker_pic BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        blocked_at DATETIME DEFAULT NULL,
         created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -113,6 +117,18 @@ function sgd_ensure_todo_list_schema() {
     $st_col = $wpdb->get_row( "SHOW COLUMNS FROM `$table` LIKE 'status'" );
     if ( $st_col && stripos( (string) ( $st_col->Type ?? '' ), 'varchar(20)' ) !== false ) {
         $wpdb->query( "ALTER TABLE `$table` MODIFY COLUMN status VARCHAR(30) NOT NULL DEFAULT 'open'" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'blocker_category'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN blocker_category VARCHAR(60) DEFAULT NULL AFTER help_requested_at" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'blocker_impact'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN blocker_impact TEXT DEFAULT NULL AFTER blocker_category" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'blocker_pic'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN blocker_pic BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER blocker_impact" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'blocked_at'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN blocked_at DATETIME DEFAULT NULL AFTER blocker_pic" );
     }
 }
 
@@ -365,7 +381,7 @@ function sgd_get_todo_list_items( $args = [] ) {
     $params = [];
 
     $status = sanitize_text_field( $args['status'] ?? '' );
-    if ( in_array( $status, [ 'open', 'needs_revision', 'pending_verification', 'closed' ], true ) ) {
+    if ( in_array( $status, [ 'open', 'needs_revision', 'blocked', 'pending_verification', 'closed' ], true ) ) {
         $where[]  = 'status = %s';
         $params[] = $status;
     }
@@ -389,7 +405,7 @@ function sgd_get_todo_list_items( $args = [] ) {
     }
 
     $where_sql = implode( ' AND ', $where );
-    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (status IN ('open', 'needs_revision')) DESC, (status = 'pending_verification') DESC, (status = 'needs_revision') DESC, (is_urgent = 1) DESC, (help_status = 'requested') DESC, (deadline IS NULL) ASC, deadline ASC, id DESC";
+    $sql       = "SELECT * FROM `$table` WHERE $where_sql ORDER BY (status IN ('open', 'needs_revision', 'blocked')) DESC, (status = 'pending_verification') DESC, (status = 'blocked') DESC, (status = 'needs_revision') DESC, (is_urgent = 1) DESC, (help_status = 'requested') DESC, (deadline IS NULL) ASC, deadline ASC, id DESC";
 
     if ( ! empty( $params ) ) {
         $sql = $wpdb->prepare( $sql, $params );
@@ -408,9 +424,9 @@ function sgd_get_todo_list_counts() {
         return [ 'open' => 0, 'pending' => 0, 'sos' => 0 ];
     }
     sgd_ensure_todo_list_schema();
-    $open    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status IN ('open', 'needs_revision')" );
+    $open    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status IN ('open', 'needs_revision', 'blocked')" );
     $pending = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'pending_verification'" );
-    $sos     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status IN ('open', 'needs_revision') AND help_status = 'requested'" );
+    $sos     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'blocked' OR (status IN ('open', 'needs_revision') AND help_status = 'requested')" );
 
     // Include submitted Daily Tasks (wp_sgd_tasks) waiting for supervisor verification so To Do List badge matches
     $table_tasks = $wpdb->prefix . 'sgd_tasks';
@@ -434,9 +450,9 @@ function sgd_get_user_assigned_todo_counts( $user_id = 0 ) {
     $open    = 0;
     $overdue = 0;
     foreach ( $items as $it ) {
-        if ( in_array( $it->status, [ 'open', 'needs_revision' ], true ) ) {
+        if ( in_array( $it->status, [ 'open', 'needs_revision', 'blocked' ], true ) ) {
             $open++;
-            if ( ! empty( $it->deadline ) && $it->deadline !== '0000-00-00' && $it->deadline < $today ) {
+            if ( $it->status !== 'blocked' && ! empty( $it->deadline ) && $it->deadline !== '0000-00-00' && $it->deadline < $today ) {
                 $overdue++;
             }
         }
@@ -471,6 +487,10 @@ function sgd_handle_todo_list_actions() {
         'sgd_todo_delete',
         'sgd_todo_toggle_status',
         'sgd_todo_ask_help',
+        'sgd_todo_report_blocker',
+        'sgd_todo_confirm_blocked',
+        'sgd_todo_unblock',
+        'sgd_todo_blocker_update',
         'sgd_todo_update_help',
         'sgd_todo_complete',
         'sgd_todo_complete_urgent',
@@ -693,6 +713,150 @@ function sgd_handle_todo_list_actions() {
         ], [ 'id' => $item_id ] );
 
         sgd_set_flash( 'celebration', "🚨 Help Beacon diaktifkan untuk \"{$item->title}\"! Manager & Direktur akan segera menindaklanjuti." );
+        wp_safe_redirect( $todo_url );
+        exit;
+    }
+
+    // 4B. Teknisi Laporkan Kendala (Figma 61:1325 — Terblokir setelah supervisor menilai & mengonfirmasi)
+    if ( $action === 'sgd_todo_report_blocker' ) {
+        $item_id  = (int) ( $_POST['todo_id'] ?? 0 );
+        $cat      = sanitize_text_field( wp_unslash( $_POST['blocker_category'] ?? 'Material/alat' ) );
+        $reason   = sanitize_textarea_field( wp_unslash( $_POST['blocker_reason'] ?? '' ) );
+        $impact   = sanitize_textarea_field( wp_unslash( $_POST['blocker_impact'] ?? '' ) );
+        $allowed_cats = [ 'Material/alat', 'Vendor', 'Akses', 'Persetujuan', 'Keselamatan', 'Lainnya' ];
+        if ( ! in_array( $cat, $allowed_cats, true ) ) {
+            $cat = 'Lainnya';
+        }
+        $item = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
+        if ( ! $item ) {
+            sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( ! in_array( $item->status, [ 'open', 'needs_revision', 'blocked' ], true ) ) {
+            sgd_set_flash( 'error', '⚠️ Kendala hanya dapat dilaporkan pada tugas yang masih aktif.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( trim( $reason ) === '' ) {
+            sgd_set_flash( 'error', '⚠️ Mohon isi alasan faktual kendala terlebih dahulu.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( ! $can_manage ) {
+            $guild_ok = sgd_user_matches_todo_guild( $item->guild_id ?? 0, $current_user_id );
+            $asgn_ok  = ( ! empty( $item->is_urgent ) || (int) $item->assigned_to === 0 || (int) $item->assigned_to === (int) $current_user_id );
+            if ( ! $asgn_ok || ( (int) $item->assigned_to !== (int) $current_user_id && ! $guild_ok ) ) {
+                sgd_set_flash( 'error', '⛔ Anda hanya dapat melaporkan kendala pada tugas yang ditugaskan kepada Anda.' );
+                wp_safe_redirect( $todo_url );
+                exit;
+            }
+        }
+
+        $wpdb->update( $table, [
+            'help_status'       => 'requested',
+            'help_requested_by' => $current_user_id,
+            'help_notes'        => trim( $reason ),
+            'help_requested_at' => $now,
+            'blocker_category'  => $cat,
+            'blocker_impact'    => trim( $impact ) !== '' ? trim( $impact ) : null,
+            'updated_at'        => $now,
+        ], [ 'id' => $item_id ] );
+
+        sgd_set_flash( 'celebration', "⚑ Kendala ({$cat}) untuk \"{$item->title}\" berhasil dilaporkan. Status menjadi Terblokir setelah supervisor menilai dan mengonfirmasi." );
+        wp_safe_redirect( $todo_url );
+        exit;
+    }
+
+    // 4C. Supervisor / Manager / Director Confirm Task as Blocked (Figma 61:1407 — Tugas Terblokir)
+    if ( $action === 'sgd_todo_confirm_blocked' ) {
+        if ( ! $can_manage ) {
+            sgd_set_flash( 'error', '⛔ Hanya Supervisor, Manager, atau Direktur yang dapat mengonfirmasi status Terblokir.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        $item_id = (int) ( $_POST['todo_id'] ?? 0 );
+        $item    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
+        if ( ! $item ) {
+            sgd_set_flash( 'error', '⚠️ Tugas tidak ditemukan.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( ! in_array( $item->status, [ 'open', 'needs_revision', 'blocked' ], true ) ) {
+            sgd_set_flash( 'error', '⚠️ Tugas ini sudah selesai atau menunggu verifikasi.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        $cat = sanitize_text_field( wp_unslash( $_POST['blocker_category'] ?? ( $item->blocker_category ?: 'Kendala lapangan' ) ) );
+        $note = sanitize_textarea_field( wp_unslash( $_POST['help_notes'] ?? '' ) );
+        $patch = [
+            'status'           => 'blocked',
+            'help_status'      => 'dispatched',
+            'blocker_category' => $cat !== '' ? $cat : 'Kendala lapangan',
+            'blocker_pic'      => $current_user_id,
+            'blocked_at'       => $now,
+            'updated_at'       => $now,
+        ];
+        if ( trim( $note ) !== '' ) {
+            $patch['help_notes'] = trim( $note );
+        }
+        $wpdb->update( $table, $patch, [ 'id' => $item_id ] );
+
+        sgd_set_flash( 'success', "⛔ Tugas \"{$item->title}\" dikonfirmasi berstatus TERBLOKIR. Anda tercatat sebagai penanggung jawab tindak lanjut." );
+        wp_safe_redirect( $todo_url );
+        exit;
+    }
+
+    // 4D. Supervisor / Manager / Director Unblock Task (Resume back to Open)
+    if ( $action === 'sgd_todo_unblock' ) {
+        if ( ! $can_manage ) {
+            sgd_set_flash( 'error', '⛔ Hanya Supervisor, Manager, atau Direktur yang dapat membuka blokir tugas.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        $item_id = (int) ( $_POST['todo_id'] ?? 0 );
+        $item    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
+        if ( $item && $item->status === 'blocked' ) {
+            $wpdb->update( $table, [
+                'status'      => 'open',
+                'help_status' => 'resolved',
+                'updated_at'  => $now,
+            ], [ 'id' => $item_id ] );
+            sgd_set_flash( 'celebration', "✅ Blokir untuk \"{$item->title}\" telah dibuka! Tugas kembali Aktif dan siap dilanjutkan teknisi." );
+        }
+        wp_safe_redirect( $todo_url );
+        exit;
+    }
+
+    // 4E. Technician / Supervisor Send Short Blocker Update (Figma 61:1407 — Pembaruan untuk koordinator)
+    if ( $action === 'sgd_todo_blocker_update' ) {
+        $item_id = (int) ( $_POST['todo_id'] ?? 0 );
+        $msg     = sanitize_textarea_field( wp_unslash( $_POST['update_message'] ?? '' ) );
+        $item    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE id = %d", $item_id ) );
+        if ( ! $item || $item->status !== 'blocked' ) {
+            sgd_set_flash( 'error', '⚠️ Tugas terblokir tidak ditemukan.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        if ( trim( $msg ) === '' ) {
+            sgd_set_flash( 'error', '⚠️ Tulis pembaruan singkat sebelum mengirim.' );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+        $u_obj = wp_get_current_user();
+        $u_lbl = ( $u_obj && $u_obj->display_name ) ? $u_obj->display_name : 'Tim';
+        $ts_lbl = date_i18n( 'd M · H.i', current_time( 'timestamp' ) );
+        $prev_notes = trim( (string) ( $item->help_notes ?? '' ) );
+        $new_notes  = $prev_notes !== ''
+            ? $prev_notes . "\n[" . $ts_lbl . ' · ' . $u_lbl . '] ' . trim( $msg )
+            : '[' . $ts_lbl . ' · ' . $u_lbl . '] ' . trim( $msg );
+
+        $wpdb->update( $table, [
+            'help_notes' => $new_notes,
+            'updated_at' => $now,
+        ], [ 'id' => $item_id ] );
+
+        sgd_set_flash( 'success', "💬 Pembaruan kendala untuk \"{$item->title}\" terkirim ke koordinator." );
         wp_safe_redirect( $todo_url );
         exit;
     }

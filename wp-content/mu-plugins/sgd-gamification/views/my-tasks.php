@@ -429,6 +429,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $is_pending   = ( $item_st === 'pending_verification' );
                             $is_closed    = ( $item_st === 'closed' );
                             $is_revision  = ( $item_st === 'needs_revision' );
+                            $is_blocked   = ( $item_st === 'blocked' );
                             $is_open      = in_array( $item_st, [ 'open', 'needs_revision' ], true );
                             $data_status  = $is_closed ? 'closed' : ( $is_pending ? 'pending' : 'open' );
                             $is_direct    = ( (int) $item->assigned_to === $current_user_id );
@@ -445,45 +446,54 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $comp_comment = trim( (string) ( $item->completion_comment ?? '' ) );
                             $ver_notes    = trim( (string) ( $item->verification_notes ?? '' ) );
                             $help_st      = (string) ( $item->help_status ?: 'none' );
+                            $blocker_cat  = trim( (string) ( $item->blocker_category ?? '' ) );
+                            $blocker_imp  = trim( (string) ( $item->blocker_impact ?? '' ) );
+                            $blocker_pic_u= ! empty( $item->blocker_pic ) ? get_user_by( 'id', (int) $item->blocker_pic ) : null;
+                            $blocked_at_f = ( ! empty( $item->blocked_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $item->blocked_at ) : '';
                             $has_evid     = ( $proof_photo !== '' || $comp_comment !== '' );
                             $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $is_open ? 'open' : 'closed' ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
                             $item_ver_u   = ! empty( $item->verified_by ) ? get_user_by( 'id', (int) $item->verified_by ) : null;
                             $item_ver_at  = ( ! empty( $item->verified_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $item->verified_at ) : $comp_at_fmt;
                             $item_is_ver  = ( $is_closed && ( $item_ver_u || ! empty( $item->verified_at ) || $has_evid ) );
-                            $search_str   = strtolower( $item->title . ' ' . $grp['name'] . ' ' . ( $is_urgent ? 'urgent mendesak' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment . ' ' . $ver_notes );
+                            $search_str   = strtolower( $item->title . ' ' . $grp['name'] . ' ' . ( $is_urgent ? 'urgent mendesak' : '' ) . ' ' . ( $is_blocked ? 'terblokir blocked kendala' : '' ) . ' ' . $blocker_cat . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment . ' ' . $ver_notes );
                             $item_asgn_u  = ! empty( $item->assigned_to ) ? get_user_by( 'id', (int) $item->assigned_to ) : null;
                             $item_detail  = [
-                                'kind'        => 'todo',
-                                'id'          => (int) $item->id,
-                                'title'       => (string) $item->title,
-                                'project'     => $grp['name'] . ( $grp['region'] !== '' ? ' · ' . $grp['region'] : '' ),
-                                'statusKey'   => $is_closed ? 'closed' : ( $is_pending ? 'pending' : ( $is_revision ? 'revision' : 'open' ) ),
-                                'statusLabel' => $item_is_ver ? 'Terverifikasi' : ( $is_closed ? 'Selesai' : ( $is_pending ? 'Menunggu verifikasi' : ( $is_revision ? 'Perlu revisi' : 'Aktif' ) ) ),
-                                'isVerified'  => (bool) $item_is_ver,
-                                'verifiedBy'  => $item_ver_u ? $item_ver_u->display_name : 'Supervisor',
-                                'verifiedAt'  => $item_ver_at,
-                                'rewardLabel' => ( (int) $item->reward > 0 ) ? '+' . number_format( (int) $item->reward ) . ' Gems' : 'Tugas proyek',
-                                'rewardVal'   => (int) $item->reward,
-                                'assignee'    => $is_urgent ? 'Terbuka (Lv.' . $min_level . '+)' : ( $item_asgn_u ? $item_asgn_u->display_name : 'Semua Tim' ),
-                                'deadline'    => ! empty( $dl_meta['formatted'] ) ? $dl_meta['formatted'] : 'Tanpa tenggat',
-                                'metaLabel'   => $guild_obj ? 'Guild' : ( $is_urgent ? 'Syarat Level' : 'Prioritas' ),
-                                'metaValue'   => $guild_obj ? $guild_obj->title : ( $is_urgent ? 'Min. Lv.' . $min_level : 'Standar' ),
-                                'scope'       => trim( (string) ( $item->description ?? '' ) ),
-                                'opNote'      => $guild_obj
+                                'kind'            => 'todo',
+                                'id'              => (int) $item->id,
+                                'title'           => (string) $item->title,
+                                'project'         => $grp['name'] . ( $grp['region'] !== '' ? ' · ' . $grp['region'] : '' ),
+                                'statusKey'       => $is_closed ? 'closed' : ( $is_pending ? 'pending' : ( $is_blocked ? 'blocked' : ( $is_revision ? 'revision' : 'open' ) ) ),
+                                'statusLabel'     => $item_is_ver ? 'Terverifikasi' : ( $is_closed ? 'Selesai' : ( $is_pending ? 'Menunggu verifikasi' : ( $is_blocked ? 'Terblokir' : ( $is_revision ? 'Perlu revisi' : 'Aktif' ) ) ) ),
+                                'isVerified'      => (bool) $item_is_ver,
+                                'verifiedBy'      => $item_ver_u ? $item_ver_u->display_name : 'Supervisor',
+                                'verifiedAt'      => $item_ver_at,
+                                'isBlocked'       => (bool) $is_blocked,
+                                'blockerCategory' => $blocker_cat !== '' ? $blocker_cat : 'Kendala lapangan',
+                                'blockerImpact'   => $blocker_imp,
+                                'blockerPic'      => $blocker_pic_u ? $blocker_pic_u->display_name : 'Koordinator / Supervisor',
+                                'blockedAt'       => $blocked_at_f,
+                                'rewardLabel'     => ( (int) $item->reward > 0 ) ? '+' . number_format( (int) $item->reward ) . ' Gems' : 'Tugas proyek',
+                                'rewardVal'       => (int) $item->reward,
+                                'assignee'        => $is_urgent ? 'Terbuka (Lv.' . $min_level . '+)' : ( $item_asgn_u ? $item_asgn_u->display_name : 'Semua Tim' ),
+                                'deadline'        => ! empty( $dl_meta['formatted'] ) ? $dl_meta['formatted'] : 'Tanpa tenggat',
+                                'metaLabel'       => $guild_obj ? 'Guild' : ( $is_urgent ? 'Syarat Level' : 'Prioritas' ),
+                                'metaValue'       => $guild_obj ? $guild_obj->title : ( $is_urgent ? 'Min. Lv.' . $min_level : 'Standar' ),
+                                'scope'           => trim( (string) ( $item->description ?? '' ) ),
+                                'opNote'          => $guild_obj
                                     ? 'Khusus anggota guild ' . $guild_obj->title . '. Pastikan foto bukti jelas sebelum dikirim ke supervisor.'
                                     : ( $is_urgent
                                         ? 'Tugas mendesak terbuka untuk semua teknisi dengan minimal Level ' . $min_level . '.'
                                         : 'Pastikan hasil pekerjaan terdokumentasi dengan foto bukti sebelum dikirim untuk verifikasi.' ),
-                                'revNote'     => $is_revision ? $ver_notes : '',
-                                'helpStatus'  => $help_st,
-                                'helpNotes'   => trim( (string) ( $item->help_notes ?? '' ) ),
-                                'canFinish'   => (bool) $can_finish,
-                                'minLevel'    => (int) $min_level,
-                                'isUrgent'    => (bool) $is_urgent,
-                                'proofSrc'    => $proof_photo,
-                                'proofBy'     => $completed_u ? $completed_u->display_name : '',
-                                'proofAt'     => $comp_at_fmt,
-                                'proofComment'=> $comp_comment,
+                                'revNote'         => $is_revision ? $ver_notes : '',
+                                'helpStatus'      => $help_st,
+                                'helpNotes'       => trim( (string) ( $item->help_notes ?? '' ) ),
+                                'canFinish'       => (bool) $can_finish,
+                                'minLevel'        => (int) $min_level,
+                                'isUrgent'        => (bool) $is_urgent,
+                                'proofSrc'        => $proof_photo,
+                                'proofBy'         => $completed_u ? $completed_u->display_name : '',
+                                'proofAt'         => $comp_at_fmt,
+                                'proofComment'    => $comp_comment,
                             ];
                         ?>
                             <div class="sgd-mytask-card sgd-fig-clickable-card <?php echo $is_closed ? 'is-closed is-compact-done' : ( $is_pending ? 'is-pending' : '' ); ?> <?php echo ( $is_open && $is_urgent ) ? 'is-urgent' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?>"
@@ -584,16 +594,28 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                         </div>
                                     <?php endif; ?>
 
-                                    <?php if ( $help_st !== 'none' && ! empty( $item->help_notes ) ): ?>
-                                        <div class="sgd-todo-help-note-inline is-<?php echo esc_attr( $help_st ); ?>" style="margin:0;">
-                                            Kendala: <?php echo esc_html( $item->help_notes ); ?>
+                                    <?php if ( $is_blocked ): ?>
+                                        <div class="sgd-fig-rev-note">
+                                            <div class="sgd-fig-rev-title">Kendala dikonfirmasi<?php echo $blocker_cat !== '' ? ' · ' . esc_html( $blocker_cat ) : ''; ?></div>
+                                            <div class="sgd-fig-rev-body"><?php echo esc_html( ! empty( $item->help_notes ) ? $item->help_notes : 'Menunggu tindak lanjut koordinator.' ); ?></div>
+                                        </div>
+                                    <?php elseif ( $help_st !== 'none' && ! empty( $item->help_notes ) ): ?>
+                                        <div class="sgd-fig-rev-note">
+                                            <div class="sgd-fig-rev-title"><?php echo $blocker_cat !== '' ? 'Kendala dilaporkan · ' . esc_html( $blocker_cat ) : 'Bantuan / kendala'; ?></div>
+                                            <div class="sgd-fig-rev-body"><?php echo esc_html( $item->help_notes ); ?></div>
                                         </div>
                                     <?php endif; ?>
 
                                     <div class="sgd-fig-task-sep"></div>
 
                                     <div class="sgd-fig-task-footer">
-                                        <?php if ( $is_pending ): ?>
+                                        <?php if ( $is_blocked ): ?>
+                                            <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Terblokir</span>
+                                            <span class="sgd-fig-link-cta" style="pointer-events:none;">
+                                                <span>Detail terblokir</span>
+                                                <?php echo $ico ? $ico( 'chevron', 15 ) : '›'; ?>
+                                            </span>
+                                        <?php elseif ( $is_pending ): ?>
                                             <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Menunggu verifikasi</span>
                                             <?php if ( $has_evid ): ?>
                                                 <button type="button"
@@ -684,7 +706,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                     <path d="M19 12H5M11 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
             </button>
-            <span class="sgd-fig-detail-appbar-title">Detail Tugas</span>
+            <span class="sgd-fig-detail-appbar-title" id="sgd-dt-appbar-title">Detail Tugas</span>
         </header>
 
         <div class="sgd-fig-detail-scroll">
@@ -792,6 +814,48 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                     <strong style="font-size:14px; color:var(--fig-forest);">Status tugas: Selesai</strong>
                     <span class="sgd-fig-pill is-gold" id="sgd-dt-done-reward"></span>
                 </div>
+            </section>
+
+            <!-- 5B. TUGAS TERBLOKIR CARDS (FIGMA 61:1407) -->
+            <section class="sgd-fig-dt-rev-card" id="sgd-dt-blocked-card" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Terblokir</span>
+                    <span style="font-size:11.5px; color:var(--fig-muted);">Kendala dikonfirmasi</span>
+                </div>
+                <div>
+                    <div style="font-size:10.5px; font-weight:700; letter-spacing:0.6px; color:var(--fig-muted); text-transform:uppercase;">DEPENDENSI</div>
+                    <div id="sgd-dt-blocked-reason" style="font-size:15px; font-weight:700; color:var(--fig-ink); margin-top:2px; white-space:pre-line;"></div>
+                    <div id="sgd-dt-blocked-impact" style="font-size:12.5px; color:var(--fig-muted); margin-top:3px;"></div>
+                </div>
+                <div class="sgd-fig-task-sep"></div>
+                <div class="sgd-fig-two-col" style="gap:8px;">
+                    <div>
+                        <div style="font-size:11px; color:var(--fig-muted);">Penanggung jawab</div>
+                        <strong id="sgd-dt-blocked-pic" style="font-size:13px; color:var(--fig-ink);">Koordinator</strong>
+                    </div>
+                    <div>
+                        <div style="font-size:11px; color:var(--fig-muted);">Dikonfirmasi</div>
+                        <strong id="sgd-dt-blocked-at" style="font-size:13px; color:var(--fig-ink);">-</strong>
+                    </div>
+                </div>
+            </section>
+
+            <div class="sgd-fig-dt-callout is-amber" id="sgd-dt-blocked-wait" style="display:none;">
+                <div>
+                    <strong>Tunggu konfirmasi ketersediaan</strong>
+                    <span>Koordinator akan mengabari Anda setelah kendala teratasi dan blokir dibuka.</span>
+                </div>
+            </div>
+
+            <section class="sgd-fig-card" id="sgd-dt-blocked-update-card" style="display:none;">
+                <form method="post" action="<?php echo esc_url( $task_url ); ?>" id="sgd-dt-blocked-update-form" style="margin:0;">
+                    <input type="hidden" name="sgd_action" value="sgd_todo_blocker_update">
+                    <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                    <input type="hidden" name="return_page" value="task">
+                    <input type="hidden" name="todo_id" id="sgd-dt-blocked-todo-id" value="">
+                    <h3 class="sgd-fig-section-title" style="margin-bottom:8px;">Pembaruan untuk koordinator</h3>
+                    <textarea id="sgd-dt-blocked-msg" name="update_message" rows="2" class="sgd-form-textarea sgd-fig-dt-textarea" placeholder="Tulis pembaruan singkat..." required></textarea>
+                </form>
             </section>
 
             <section class="sgd-fig-dt-rev-card" id="sgd-dt-rev-box" style="display:none;">
@@ -948,6 +1012,75 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary" onclick="document.getElementById('sgd-mytask-proof-lightbox').classList.remove('open');">Tutup</button>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- LAPORKAN KENDALA MODAL (FIGMA 61:1325) -->
+<div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-mytask-blocker-modal" onclick="if(event.target===this)this.classList.remove('open');">
+    <div class="sgd-modal-box" style="max-width:500px;">
+        <div class="sgd-modal-header">
+            <h3 class="sgd-modal-title">Laporkan Kendala</h3>
+            <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-mytask-blocker-modal').classList.remove('open');">&times;</button>
+        </div>
+        <form method="post" action="<?php echo esc_url( $task_url ); ?>" id="sgd-mytask-blocker-form">
+            <input type="hidden" name="sgd_action" value="sgd_todo_report_blocker">
+            <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+            <input type="hidden" name="return_page" value="task">
+            <input type="hidden" name="todo_id" id="sgd-blocker-todo-id" value="">
+            <input type="hidden" name="blocker_category" id="sgd-blocker-category-input" value="Material/alat">
+            <div class="sgd-modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="sgd-fig-card" style="padding:12px 14px;">
+                    <div style="font-size:10.5px; font-weight:700; letter-spacing:0.6px; color:var(--fig-forest); text-transform:uppercase;">TUGAS TERKAIT</div>
+                    <strong id="sgd-blocker-title-display" style="display:block; font-size:16px; color:var(--fig-ink); margin-top:2px;"></strong>
+                    <span id="sgd-blocker-project-display" style="font-size:12.5px; color:var(--fig-muted);"></span>
+                </div>
+
+                <div class="sgd-fig-card" style="padding:12px 14px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:9px;">
+                        <strong style="font-size:14px; color:var(--fig-ink);">Jenis kendala</strong>
+                        <span style="font-size:11.5px; color:var(--fig-muted);">Pilih satu</span>
+                    </div>
+                    <div class="sgd-fig-blocker-chips" id="sgd-blocker-chips">
+                        <button type="button" class="sgd-fig-blocker-chip is-active" data-cat="Material/alat">Material/alat</button>
+                        <button type="button" class="sgd-fig-blocker-chip" data-cat="Vendor">Vendor</button>
+                        <button type="button" class="sgd-fig-blocker-chip" data-cat="Akses">Akses</button>
+                        <button type="button" class="sgd-fig-blocker-chip" data-cat="Persetujuan">Persetujuan</button>
+                        <button type="button" class="sgd-fig-blocker-chip" data-cat="Keselamatan">Keselamatan</button>
+                        <button type="button" class="sgd-fig-blocker-chip" data-cat="Lainnya">Lainnya</button>
+                    </div>
+                </div>
+
+                <div class="sgd-fig-card" style="padding:12px 14px; display:flex; flex-direction:column; gap:10px;">
+                    <div>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
+                            <label class="sgd-form-label" for="sgd-blocker-reason" style="margin:0; font-weight:700; color:var(--fig-ink);">Alasan faktual</label>
+                            <span style="font-size:11.5px; font-weight:600; color:#774A0C;">Wajib</span>
+                        </div>
+                        <textarea id="sgd-blocker-reason" name="blocker_reason" rows="2" class="sgd-form-textarea sgd-fig-dt-textarea" placeholder="Contoh: Pompa cuci AC belum tersedia di lokasi." required></textarea>
+                    </div>
+                    <div>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
+                            <label class="sgd-form-label" for="sgd-blocker-impact" style="margin:0; font-weight:700; color:var(--fig-ink);">Dampak operasional</label>
+                            <span style="font-size:11.5px; color:var(--fig-muted);">Opsional</span>
+                        </div>
+                        <textarea id="sgd-blocker-impact" name="blocker_impact" rows="2" class="sgd-form-textarea sgd-fig-dt-textarea" placeholder="Contoh: Pekerjaan unit outdoor belum bisa dimulai."></textarea>
+                    </div>
+                </div>
+
+                <div class="sgd-fig-dt-callout is-amber" style="font-size:12.5px;">
+                    <span>Jika tidak aman, hentikan pekerjaan dan segera hubungi supervisor.</span>
+                </div>
+
+                <div style="font-size:12px; color:var(--fig-muted); text-align:center;">
+                    ⓘ Terblokir setelah supervisor menilai dan mengonfirmasi.
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary" onclick="document.getElementById('sgd-mytask-blocker-modal').classList.remove('open');">Batal</button>
+                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Laporkan kendala</button>
+                </div>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -1214,7 +1347,20 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
     // DETAIL TUGAS SHEET (FIGMA 60:911) — CLICK ANY TASK CARD
     // =========================================================
     var dtModal = document.getElementById('sgd-detail-tugas-modal');
+    var dtAppbarTitle = document.getElementById('sgd-dt-appbar-title');
     var dtClose = document.getElementById('sgd-dt-close');
+    var dtBlockedCard = document.getElementById('sgd-dt-blocked-card');
+    var dtBlockedReason = document.getElementById('sgd-dt-blocked-reason');
+    var dtBlockedImpact = document.getElementById('sgd-dt-blocked-impact');
+    var dtBlockedPic = document.getElementById('sgd-dt-blocked-pic');
+    var dtBlockedAt = document.getElementById('sgd-dt-blocked-at');
+    var dtBlockedWait = document.getElementById('sgd-dt-blocked-wait');
+    var dtBlockedUpdateCard = document.getElementById('sgd-dt-blocked-update-card');
+    var dtBlockedUpdateForm = document.getElementById('sgd-dt-blocked-update-form');
+    var dtBlockedTodoId = document.getElementById('sgd-dt-blocked-todo-id');
+    var dtBlockedMsg = document.getElementById('sgd-dt-blocked-msg');
+    var dtChecklistCard = document.getElementById('sgd-dt-checklist-card');
+    var dtOpBox = document.getElementById('sgd-dt-op-box');
     var dtStatusPill = document.getElementById('sgd-dt-status-pill');
     var dtRewardText = document.getElementById('sgd-dt-reward-text');
     var dtTitle = document.getElementById('sgd-dt-title');
@@ -1270,8 +1416,11 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         if (dtStatusPill) {
             dtStatusPill.textContent = d.statusLabel || 'Aktif';
             dtStatusPill.className = 'sgd-fig-pill ' + (
-                (d.statusKey === 'pending' || d.statusKey === 'revision') ? 'is-amber' : 'is-green'
+                (d.statusKey === 'pending' || d.statusKey === 'revision' || d.statusKey === 'blocked') ? 'is-amber' : 'is-green'
             );
+        }
+        if (dtAppbarTitle) {
+            dtAppbarTitle.textContent = d.isBlocked ? 'Tugas Terblokir' : 'Detail Tugas';
         }
         if (dtRewardText) dtRewardText.textContent = d.rewardLabel || '';
         if (dtTitle) dtTitle.textContent = d.title || '';
@@ -1384,9 +1533,29 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             }
         }
         if (dtHelpBox) {
-            dtHelpBox.style.display = (d.helpStatus && d.helpStatus !== 'none' && d.helpNotes) ? '' : 'none';
+            dtHelpBox.style.display = (!d.isBlocked && d.helpStatus && d.helpStatus !== 'none' && d.helpNotes) ? '' : 'none';
             if (dtHelpText) dtHelpText.textContent = d.helpNotes || '';
         }
+        var showBlocked = !!d.isBlocked;
+        if (dtBlockedCard) {
+            dtBlockedCard.style.display = showBlocked ? '' : 'none';
+            if (dtBlockedReason) {
+                var rPrefix = d.blockerCategory ? (d.blockerCategory + ' — ') : '';
+                dtBlockedReason.textContent = rPrefix + (d.helpNotes || 'Menunggu tindak lanjut koordinator');
+            }
+            if (dtBlockedImpact) {
+                dtBlockedImpact.textContent = d.blockerImpact ? ('Dampak: ' + d.blockerImpact) : '';
+                dtBlockedImpact.style.display = d.blockerImpact ? '' : 'none';
+            }
+            if (dtBlockedPic) dtBlockedPic.textContent = d.blockerPic || 'Koordinator / Supervisor';
+            if (dtBlockedAt) dtBlockedAt.textContent = d.blockedAt || '-';
+        }
+        if (dtBlockedWait) dtBlockedWait.style.display = showBlocked ? '' : 'none';
+        if (dtBlockedUpdateCard) dtBlockedUpdateCard.style.display = showBlocked ? '' : 'none';
+        if (dtBlockedTodoId) dtBlockedTodoId.value = showBlocked ? String(d.id || '') : '';
+        if (dtBlockedMsg) dtBlockedMsg.value = '';
+        if (dtChecklistCard) dtChecklistCard.style.display = showBlocked ? 'none' : '';
+        if (dtOpBox) dtOpBox.style.display = showBlocked ? 'none' : '';
         if (dtOpText) dtOpText.textContent = d.opNote || '';
         if (dtCommentInput) dtCommentInput.value = '';
 
@@ -1397,7 +1566,10 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         if (dtPrimaryCta && dtPrimaryCtaText) {
             dtPrimaryCta.disabled = false;
             dtPrimaryCta.style.opacity = '';
-            if (isOpen && d.canFinish) {
+            if (showBlocked) {
+                if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'inline-flex';
+                dtPrimaryCtaText.textContent = 'Kirim pembaruan';
+            } else if (isOpen && d.canFinish) {
                 if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'inline-flex';
                 dtPrimaryCtaText.textContent = d.statusKey === 'revision' ? 'Perbaiki bukti' : 'Kirim bukti';
             } else if (isOpen && d.isUrgent && !d.canFinish) {
@@ -1462,12 +1634,54 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         helpModal.classList.add('open');
     }
 
+    // Laporkan Kendala modal (Figma 61:1325)
+    var blockerModal = document.getElementById('sgd-mytask-blocker-modal');
+    var blockerTodoId = document.getElementById('sgd-blocker-todo-id');
+    var blockerCatInp = document.getElementById('sgd-blocker-category-input');
+    var blockerTitleDisp = document.getElementById('sgd-blocker-title-display');
+    var blockerProjDisp = document.getElementById('sgd-blocker-project-display');
+    var blockerReason = document.getElementById('sgd-blocker-reason');
+    var blockerImpact = document.getElementById('sgd-blocker-impact');
+    var blockerChips = document.querySelectorAll('#sgd-blocker-chips .sgd-fig-blocker-chip');
+
+    blockerChips.forEach(function(chip) {
+        chip.addEventListener('click', function() {
+            blockerChips.forEach(function(c) { c.classList.remove('is-active'); });
+            chip.classList.add('is-active');
+            if (blockerCatInp) blockerCatInp.value = chip.getAttribute('data-cat') || 'Material/alat';
+        });
+    });
+
     if (dtBtnHelp) dtBtnHelp.addEventListener('click', function() { openHelpFromDetail(''); });
-    if (dtBtnBlocker) dtBtnBlocker.addEventListener('click', function() { openHelpFromDetail('[Kendala] '); });
+    if (dtBtnBlocker) {
+        dtBtnBlocker.addEventListener('click', function() {
+            if (!activeDetail) return;
+            if (activeDetail.kind !== 'todo' || !blockerModal) {
+                openHelpFromDetail('[Kendala] ');
+                return;
+            }
+            var typed = dtCommentInput ? dtCommentInput.value.trim() : '';
+            closeDetailModal();
+            if (blockerTodoId) blockerTodoId.value = String(activeDetail.id);
+            if (blockerTitleDisp) blockerTitleDisp.textContent = activeDetail.title || '';
+            if (blockerProjDisp) blockerProjDisp.textContent = activeDetail.project || '';
+            if (blockerReason) blockerReason.value = typed || activeDetail.helpNotes || '';
+            if (blockerImpact) blockerImpact.value = activeDetail.blockerImpact || '';
+            blockerModal.classList.add('open');
+        });
+    }
 
     if (dtPrimaryCta) {
         dtPrimaryCta.addEventListener('click', function() {
             if (!activeDetail) return;
+            if (activeDetail.isBlocked && dtBlockedUpdateForm) {
+                if (dtBlockedMsg && !dtBlockedMsg.value.trim()) {
+                    dtBlockedMsg.focus();
+                    return;
+                }
+                dtBlockedUpdateForm.submit();
+                return;
+            }
             var isOpen = (activeDetail.statusKey === 'open' || activeDetail.statusKey === 'revision');
             if (isOpen && activeDetail.canFinish && finishModal) {
                 var typed = dtCommentInput ? dtCommentInput.value.trim() : '';
