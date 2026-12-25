@@ -297,7 +297,8 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
 
                                     <?php if ( $dt_is_rev && ! empty( $dt->verification_notes ) ): ?>
                                         <div class="sgd-todo-help-note-inline is-requested" style="margin:0;">
-                                            Catatan revisi: <?php echo esc_html( $dt->verification_notes ); ?>
+                                            <strong style="display:block; margin-bottom:2px;">Catatan Supervisor</strong>
+                                            <?php echo esc_html( $dt->verification_notes ); ?>
                                         </div>
                                     <?php endif; ?>
 
@@ -566,7 +567,8 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
 
                                     <?php if ( $is_revision && $ver_notes !== '' ): ?>
                                         <div class="sgd-todo-help-note-inline is-requested" style="margin:0;">
-                                            Catatan revisi: <?php echo esc_html( $ver_notes ); ?>
+                                            <strong style="display:block; margin-bottom:2px;">Catatan Supervisor</strong>
+                                            <?php echo esc_html( $ver_notes ); ?>
                                         </div>
                                     <?php endif; ?>
 
@@ -728,15 +730,19 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <p id="sgd-dt-proof-comment" style="font-size:13px; color:var(--fig-ink); margin:0;"></p>
             </section>
 
-            <!-- 5. CATATAN REVISI / KENDALA / OPERASIONAL -->
+            <!-- 5. CATATAN SUPERVISOR (REVISI) / KENDALA / OPERASIONAL -->
             <div class="sgd-fig-dt-callout is-red" id="sgd-dt-rev-box" style="display:none;">
-                <strong>Catatan revisi supervisor</strong>
-                <span id="sgd-dt-rev-text"></span>
+                <div>
+                    <strong>Catatan Supervisor</strong>
+                    <span id="sgd-dt-rev-text"></span>
+                </div>
             </div>
 
             <div class="sgd-fig-dt-callout is-amber" id="sgd-dt-help-box" style="display:none;">
-                <strong>Kendala / bantuan aktif</strong>
-                <span id="sgd-dt-help-text"></span>
+                <div>
+                    <strong>Kendala / bantuan aktif</strong>
+                    <span id="sgd-dt-help-text"></span>
+                </div>
             </div>
 
             <div class="sgd-fig-dt-callout is-green" id="sgd-dt-op-box">

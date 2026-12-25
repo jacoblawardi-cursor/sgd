@@ -415,7 +415,7 @@ $page_streak = sgd_get_user_streak( $current_user_id );
 
                     <?php if ( $wt_revision && ! empty( $wt->verification_notes ) ): ?>
                         <div class="sgd-work-item-callout callout-amber" style="margin-bottom:10px;">
-                            <strong>↩️ Catatan Revisi Supervisor (<?php echo esc_html( $wt->verified_by_name ?: 'Supervisor' ); ?>):</strong>
+                            <strong style="display:block; margin-bottom:2px;">Catatan Supervisor<?php echo ! empty( $wt->verified_by_name ) ? ' (' . esc_html( $wt->verified_by_name ) . ')' : ''; ?></strong>
                             <?php echo esc_html( $wt->verification_notes ); ?>
                         </div>
                     <?php endif; ?>
@@ -729,7 +729,8 @@ $page_streak = sgd_get_user_streak( $current_user_id );
 
                 <?php if ( $is_needs_revision && ! empty( $task->verification_notes ) ): ?>
                     <div class="sgd-work-item-callout callout-amber" style="margin-bottom:12px;">
-                        <strong>↩️ Needs Revision (Catatan Supervisor):</strong> <?php echo esc_html( $task->verification_notes ); ?>
+                        <strong style="display:block; margin-bottom:2px;">Catatan Supervisor</strong>
+                        <?php echo esc_html( $task->verification_notes ); ?>
                     </div>
                 <?php endif; ?>
 

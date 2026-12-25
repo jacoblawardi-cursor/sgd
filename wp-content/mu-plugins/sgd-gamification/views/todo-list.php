@@ -631,7 +631,8 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                     <div class="sgd-todo-title-text"><?php echo esc_html( $item->title ); ?></div>
                                     <?php if ( $is_revision && $ver_notes !== '' ): ?>
                                         <div class="sgd-todo-help-note-inline is-requested" style="margin-top:4px;">
-                                            ↩️ Catatan Revisi: <?php echo esc_html( $ver_notes ); ?>
+                                            <strong style="display:block; margin-bottom:2px;">Catatan Supervisor</strong>
+                                            <?php echo esc_html( $ver_notes ); ?>
                                         </div>
                                     <?php endif; ?>
                                     <?php if ( ( $is_closed || $is_pending ) && ( $completed_u || $proof_photo !== '' || $comp_comment !== '' ) ): ?>
