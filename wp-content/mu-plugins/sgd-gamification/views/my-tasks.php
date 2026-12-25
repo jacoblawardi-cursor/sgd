@@ -173,11 +173,11 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
     <!-- FILTER PILLS & SEARCH -->
     <div class="sgd-todo-toolbar">
         <div class="sgd-todo-filter-pills" id="sgd-mytask-filter-pills">
-            <button type="button" class="sgd-todo-pill is-active" data-filter="all">
-                📋 Semua <span><?php echo (int) $total_all_tasks; ?></span>
-            </button>
-            <button type="button" class="sgd-todo-pill" data-filter="open">
+            <button type="button" class="sgd-todo-pill is-active" data-filter="open">
                 🟢 <?php echo $is_id_lang ? 'Aktif' : 'Open'; ?> <span><?php echo (int) $open_cnt; ?></span>
+            </button>
+            <button type="button" class="sgd-todo-pill" data-filter="all">
+                📋 Semua <span><?php echo (int) $total_all_tasks; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill <?php echo $urgent_cnt > 0 ? 'has-sos' : ''; ?>" data-filter="urgent">
                 ⚡ <?php echo $is_id_lang ? 'Mendesak' : 'Urgent'; ?> <span><?php echo (int) $urgent_cnt; ?></span>
@@ -797,7 +797,7 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
 
 <script>
 (function() {
-    var activeFilter = 'all';
+    var activeFilter = 'open';
     var searchInput = document.getElementById('sgd-mytask-search');
     var groups = document.querySelectorAll('#sgd-mytask-list .sgd-mytask-project-group');
     var filterEmpty = document.getElementById('sgd-mytask-filter-empty');
@@ -851,6 +851,9 @@ $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tod
     if (searchInput) {
         searchInput.addEventListener('input', applyFilters);
     }
+
+    // Apply default 'open' filter immediately on page load
+    applyFilters();
 
     var helpModal = document.getElementById('sgd-mytask-help-modal');
     var helpForm = document.getElementById('sgd-mytask-help-form');

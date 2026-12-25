@@ -308,11 +308,11 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
     <!-- FILTER BAR & LIVE SEARCH -->
     <div class="sgd-todo-toolbar">
         <div class="sgd-todo-filter-pills" id="sgd-todo-filter-pills">
-            <button type="button" class="sgd-todo-pill is-active" data-filter="all">
-                🌐 All <span><?php echo count( $todo_items ); ?></span>
-            </button>
-            <button type="button" class="sgd-todo-pill" data-filter="open">
+            <button type="button" class="sgd-todo-pill is-active" data-filter="open">
                 🟢 Open <span><?php echo (int) $open_cnt; ?></span>
+            </button>
+            <button type="button" class="sgd-todo-pill" data-filter="all">
+                🌐 All <span><?php echo count( $todo_items ); ?></span>
             </button>
             <button type="button" class="sgd-todo-pill" data-filter="closed">
                 ⚪ Closed <span><?php echo (int) $closed_cnt; ?></span>
@@ -760,7 +760,7 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
 
 <script>
 (function() {
-    var activeFilter = 'all';
+    var activeFilter = 'open';
     var searchInput = document.getElementById('sgd-todo-search');
     var projectFilter = document.getElementById('sgd-todo-project-filter');
     var guildFilter = document.getElementById('sgd-todo-guild-filter');
@@ -839,6 +839,9 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
     if (searchInput) {
         searchInput.addEventListener('input', applyTodoFilters);
     }
+
+    // Apply default 'open' filter immediately on page load
+    applyTodoFilters();
 
     // Teknisi Ask for Help modal trigger
     var helpModal = document.getElementById('sgd-todo-help-modal');
