@@ -217,12 +217,43 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $dt_comp_fmt  = ( ! empty( $dt->completed_time ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dt->completed_time ) : '';
                             $dt_has_evid  = ( $dt_proof !== '' || $dt_notes !== '' );
                             $dt_search    = strtolower( $dt->title . ' tugas harian ' . ( $dt->category ?? '' ) . ' ' . ( $dt->description ?? '' ) . ' ' . $dt_notes );
+                            $dt_asgn_u    = ! empty( $dt->assigned_to ) ? get_user_by( 'id', (int) $dt->assigned_to ) : null;
+                            $dt_detail    = [
+                                'kind'        => 'daily',
+                                'id'          => (int) $dt->id,
+                                'title'       => (string) $dt->title,
+                                'project'     => 'Tugas Harian' . ( ! empty( $dt->is_recurring ) ? ' · Rutin' : '' ),
+                                'statusKey'   => $dt_is_comp ? 'closed' : ( $dt_is_sub ? 'pending' : ( $dt_is_rev ? 'revision' : 'open' ) ),
+                                'statusLabel' => $dt_is_comp ? 'Selesai' : ( $dt_is_sub ? 'Menunggu verifikasi' : ( $dt_is_rev ? 'Perlu revisi' : 'Aktif' ) ),
+                                'rewardLabel' => '+' . number_format( $dt_xp ) . ' XP',
+                                'rewardVal'   => (int) $dt_xp,
+                                'assignee'    => $dt_asgn_u ? $dt_asgn_u->display_name : 'Semua Tim',
+                                'deadline'    => 'Hari ini, reset 00.00',
+                                'metaLabel'   => 'Kategori',
+                                'metaValue'   => ! empty( $dt->category ) ? (string) $dt->category : 'Daily Quest',
+                                'scope'       => trim( (string) ( $dt->description ?? '' ) ),
+                                'opNote'      => 'Kirim foto bukti penyelesaian sebelum pukul 00.00 untuk dihitung pada streak harian.',
+                                'revNote'     => $dt_is_rev ? trim( (string) ( $dt->verification_notes ?? '' ) ) : '',
+                                'helpStatus'  => $dt_help_st,
+                                'helpNotes'   => trim( (string) ( $dt->help_notes ?? '' ) ),
+                                'canFinish'   => ! $dt_is_done,
+                                'minLevel'    => 1,
+                                'isUrgent'    => false,
+                                'proofSrc'    => $dt_proof,
+                                'proofBy'     => $dt_comp_u ? $dt_comp_u->display_name : '',
+                                'proofAt'     => $dt_comp_fmt,
+                                'proofComment'=> $dt_notes,
+                            ];
                         ?>
-                            <div class="sgd-mytask-card <?php echo $dt_is_comp ? 'is-closed is-compact-done' : ( $dt_is_sub ? 'is-pending' : '' ); ?>"
+                            <div class="sgd-mytask-card sgd-fig-clickable-card <?php echo $dt_is_comp ? 'is-closed is-compact-done' : ( $dt_is_sub ? 'is-pending' : '' ); ?>"
                                  data-status="<?php echo esc_attr( $dt_data_st ); ?>"
                                  data-urgent="0"
                                  data-overdue="0"
-                                 data-search="<?php echo esc_attr( $dt_search ); ?>">
+                                 data-search="<?php echo esc_attr( $dt_search ); ?>"
+                                 data-detail="<?php echo esc_attr( wp_json_encode( $dt_detail ) ); ?>"
+                                 role="button"
+                                 tabindex="0"
+                                 aria-label="Lihat detail tugas: <?php echo esc_attr( $dt->title ); ?>">
 
                                 <?php if ( $dt_is_comp ): ?>
                                     <!-- COMPACT COMPLETED CARD (MATCHING FIGMA TaskRowCompletedCollapsed) -->
@@ -409,12 +440,47 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $has_evid     = ( $proof_photo !== '' || $comp_comment !== '' );
                             $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $is_open ? 'open' : 'closed' ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
                             $search_str   = strtolower( $item->title . ' ' . $grp['name'] . ' ' . ( $is_urgent ? 'urgent mendesak' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment . ' ' . $ver_notes );
+                            $item_asgn_u  = ! empty( $item->assigned_to ) ? get_user_by( 'id', (int) $item->assigned_to ) : null;
+                            $item_detail  = [
+                                'kind'        => 'todo',
+                                'id'          => (int) $item->id,
+                                'title'       => (string) $item->title,
+                                'project'     => $grp['name'] . ( $grp['region'] !== '' ? ' · ' . $grp['region'] : '' ),
+                                'statusKey'   => $is_closed ? 'closed' : ( $is_pending ? 'pending' : ( $is_revision ? 'revision' : 'open' ) ),
+                                'statusLabel' => $is_closed ? 'Selesai' : ( $is_pending ? 'Menunggu verifikasi' : ( $is_revision ? 'Perlu revisi' : 'Aktif' ) ),
+                                'rewardLabel' => ( (int) $item->reward > 0 ) ? '+' . number_format( (int) $item->reward ) . ' Gems' : 'Tugas proyek',
+                                'rewardVal'   => (int) $item->reward,
+                                'assignee'    => $is_urgent ? 'Terbuka (Lv.' . $min_level . '+)' : ( $item_asgn_u ? $item_asgn_u->display_name : 'Semua Tim' ),
+                                'deadline'    => ! empty( $dl_meta['formatted'] ) ? $dl_meta['formatted'] : 'Tanpa tenggat',
+                                'metaLabel'   => $guild_obj ? 'Guild' : ( $is_urgent ? 'Syarat Level' : 'Prioritas' ),
+                                'metaValue'   => $guild_obj ? $guild_obj->title : ( $is_urgent ? 'Min. Lv.' . $min_level : 'Standar' ),
+                                'scope'       => trim( (string) ( $item->description ?? '' ) ),
+                                'opNote'      => $guild_obj
+                                    ? 'Khusus anggota guild ' . $guild_obj->title . '. Pastikan foto bukti jelas sebelum dikirim ke supervisor.'
+                                    : ( $is_urgent
+                                        ? 'Tugas mendesak terbuka untuk semua teknisi dengan minimal Level ' . $min_level . '.'
+                                        : 'Pastikan hasil pekerjaan terdokumentasi dengan foto bukti sebelum dikirim untuk verifikasi.' ),
+                                'revNote'     => $is_revision ? $ver_notes : '',
+                                'helpStatus'  => $help_st,
+                                'helpNotes'   => trim( (string) ( $item->help_notes ?? '' ) ),
+                                'canFinish'   => (bool) $can_finish,
+                                'minLevel'    => (int) $min_level,
+                                'isUrgent'    => (bool) $is_urgent,
+                                'proofSrc'    => $proof_photo,
+                                'proofBy'     => $completed_u ? $completed_u->display_name : '',
+                                'proofAt'     => $comp_at_fmt,
+                                'proofComment'=> $comp_comment,
+                            ];
                         ?>
-                            <div class="sgd-mytask-card <?php echo $is_closed ? 'is-closed is-compact-done' : ( $is_pending ? 'is-pending' : '' ); ?> <?php echo ( $is_open && $is_urgent ) ? 'is-urgent' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?>"
+                            <div class="sgd-mytask-card sgd-fig-clickable-card <?php echo $is_closed ? 'is-closed is-compact-done' : ( $is_pending ? 'is-pending' : '' ); ?> <?php echo ( $is_open && $is_urgent ) ? 'is-urgent' : ''; ?> <?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? 'is-overdue' : ''; ?>"
                                  data-status="<?php echo esc_attr( $data_status ); ?>"
                                  data-urgent="<?php echo ( $is_urgent && ! $is_closed ) ? '1' : '0'; ?>"
                                  data-overdue="<?php echo ( $is_open && ! empty( $dl_meta['is_overdue'] ) ) ? '1' : '0'; ?>"
-                                 data-search="<?php echo esc_attr( $search_str ); ?>">
+                                 data-search="<?php echo esc_attr( $search_str ); ?>"
+                                 data-detail="<?php echo esc_attr( wp_json_encode( $item_detail ) ); ?>"
+                                 role="button"
+                                 tabindex="0"
+                                 aria-label="Lihat detail tugas: <?php echo esc_attr( $item->title ); ?>">
 
                                 <?php if ( $is_closed ): ?>
                                     <!-- COMPACT COMPLETED CARD (FIGMA 60:711 cek bocor / cuci ac) -->
@@ -592,6 +658,122 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             <?php echo $ico ? $ico( 'chevron', 17 ) : '›'; ?>
         </a>
     <?php endif; ?>
+</div>
+
+<!-- DETAIL TUGAS OVERLAY / SHEET (FIGMA 60:911 — MOBILE DETAIL TUGAS) -->
+<div class="sgd-fig-detail-overlay" id="sgd-detail-tugas-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="sgd-dt-title">
+    <div class="sgd-fig-detail-shell">
+        <header class="sgd-fig-detail-appbar">
+            <button type="button" class="sgd-fig-detail-back" id="sgd-dt-close" aria-label="Kembali">
+                <svg class="sgd-fig-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M19 12H5M11 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </button>
+            <span class="sgd-fig-detail-appbar-title">Detail Tugas</span>
+        </header>
+
+        <div class="sgd-fig-detail-scroll">
+            <!-- 1. RINGKASAN TUGAS -->
+            <section class="sgd-fig-card sgd-fig-dt-summary">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span class="sgd-fig-pill is-green" id="sgd-dt-status-pill">Aktif</span>
+                    <span class="sgd-fig-pill is-gold" id="sgd-dt-reward-pill"><span class="sgd-fig-dot"></span> <span id="sgd-dt-reward-text">+200 XP</span></span>
+                </div>
+                <div style="margin-top:6px;">
+                    <h2 class="sgd-fig-dt-title" id="sgd-dt-title">Judul Tugas</h2>
+                    <p class="sgd-fig-dt-project" id="sgd-dt-project">Proyek</p>
+                </div>
+                <div class="sgd-fig-task-sep" style="margin:10px 0;"></div>
+                <div class="sgd-fig-dt-meta-grid">
+                    <div class="sgd-fig-dt-meta-item">
+                        <span class="sgd-fig-dt-meta-lbl"><?php echo $ico ? $ico( 'profile', 13 ) : ''; ?> Ditugaskan ke</span>
+                        <strong class="sgd-fig-dt-meta-val" id="sgd-dt-assignee">-</strong>
+                    </div>
+                    <div class="sgd-fig-dt-meta-item">
+                        <span class="sgd-fig-dt-meta-lbl"><?php echo $ico ? $ico( 'home', 13 ) : ''; ?> Tenggat</span>
+                        <strong class="sgd-fig-dt-meta-val" id="sgd-dt-deadline">-</strong>
+                    </div>
+                    <div class="sgd-fig-dt-meta-item">
+                        <span class="sgd-fig-dt-meta-lbl"><?php echo $ico ? $ico( 'clock', 13 ) : ''; ?> <span id="sgd-dt-meta3-lbl">Kategori</span></span>
+                        <strong class="sgd-fig-dt-meta-val" id="sgd-dt-meta3-val">-</strong>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. RUANG LINGKUP (HANYA BACA) -->
+            <section class="sgd-fig-card">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+                    <h3 class="sgd-fig-section-title">Ruang lingkup</h3>
+                    <span style="font-size:11.5px; font-weight:500; color:var(--fig-muted);">Hanya baca</span>
+                </div>
+                <ul class="sgd-fig-dt-scope-list" id="sgd-dt-scope-list"></ul>
+            </section>
+
+            <!-- 3. CHECKLIST -->
+            <section class="sgd-fig-card" id="sgd-dt-checklist-card">
+                <h3 class="sgd-fig-section-title" style="margin-bottom:8px;">Checklist</h3>
+                <div class="sgd-fig-dt-checklist" id="sgd-dt-checklist"></div>
+            </section>
+
+            <!-- 4. BUKTI TERKIRIM (SHOWN WHEN PENDING / COMPLETED WITH PROOF) -->
+            <section class="sgd-fig-card" id="sgd-dt-proof-card" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+                    <h3 class="sgd-fig-section-title">Bukti pekerjaan</h3>
+                    <span style="font-size:12px; color:var(--fig-muted);" id="sgd-dt-proof-meta"></span>
+                </div>
+                <div id="sgd-dt-proof-img-wrap" style="margin-bottom:8px;">
+                    <img id="sgd-dt-proof-img" src="" alt="Foto bukti" style="width:100%; max-height:220px; object-fit:cover; border-radius:10px; border:1px solid var(--fig-border); cursor:pointer;">
+                </div>
+                <p id="sgd-dt-proof-comment" style="font-size:13px; color:var(--fig-ink); margin:0;"></p>
+            </section>
+
+            <!-- 5. CATATAN REVISI / KENDALA / OPERASIONAL -->
+            <div class="sgd-fig-dt-callout is-red" id="sgd-dt-rev-box" style="display:none;">
+                <strong>Catatan revisi supervisor</strong>
+                <span id="sgd-dt-rev-text"></span>
+            </div>
+
+            <div class="sgd-fig-dt-callout is-amber" id="sgd-dt-help-box" style="display:none;">
+                <strong>Kendala / bantuan aktif</strong>
+                <span id="sgd-dt-help-text"></span>
+            </div>
+
+            <div class="sgd-fig-dt-callout is-green" id="sgd-dt-op-box">
+                <span style="display:inline-flex; margin-top:1px;"><?php echo $ico ? $ico( 'shield', 17 ) : 'ℹ️'; ?></span>
+                <div>
+                    <strong>Catatan operasional</strong>
+                    <span id="sgd-dt-op-text"></span>
+                </div>
+            </div>
+
+            <!-- 6. KOMENTAR & BANTUAN -->
+            <section class="sgd-fig-card" id="sgd-dt-comment-card">
+                <div style="display:flex; align-items:center; gap:7px; margin-bottom:9px; color:var(--fig-ink);">
+                    <?php echo $ico ? $ico( 'doc', 17 ) : ''; ?>
+                    <h3 class="sgd-fig-section-title">Komentar</h3>
+                </div>
+                <textarea id="sgd-dt-comment-input" rows="2" class="sgd-form-textarea sgd-fig-dt-textarea" placeholder="Tulis komentar untuk tim atau catatan bukti..."></textarea>
+                <div class="sgd-fig-dt-help-btns" id="sgd-dt-help-actions">
+                    <button type="button" class="sgd-fig-dt-outline-btn" id="sgd-dt-btn-help">
+                        <?php echo $ico ? $ico( 'help', 16 ) : '?'; ?>
+                        <span>Minta bantuan</span>
+                    </button>
+                    <button type="button" class="sgd-fig-dt-outline-btn" id="sgd-dt-btn-blocker">
+                        <?php echo $ico ? $ico( 'flag', 16 ) : '⚑'; ?>
+                        <span>Laporkan kendala</span>
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- STICKY BOTTOM PRIMARY ACTION (FIGMA 60:911) -->
+        <footer class="sgd-fig-detail-footer" id="sgd-dt-footer">
+            <button type="button" class="sgd-fig-cta-lg" id="sgd-dt-primary-cta">
+                <?php echo $ico ? $ico( 'arrow', 18 ) : '→'; ?>
+                <span id="sgd-dt-primary-cta-text">Kirim bukti</span>
+            </button>
+        </footer>
+    </div>
 </div>
 
 <!-- KIRIM BUKTI MODAL (FIGMA 61:931) -->
@@ -952,5 +1134,271 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             lightbox.classList.add('open');
         });
     });
+
+    // =========================================================
+    // DETAIL TUGAS SHEET (FIGMA 60:911) — CLICK ANY TASK CARD
+    // =========================================================
+    var dtModal = document.getElementById('sgd-detail-tugas-modal');
+    var dtClose = document.getElementById('sgd-dt-close');
+    var dtStatusPill = document.getElementById('sgd-dt-status-pill');
+    var dtRewardText = document.getElementById('sgd-dt-reward-text');
+    var dtTitle = document.getElementById('sgd-dt-title');
+    var dtProject = document.getElementById('sgd-dt-project');
+    var dtAssignee = document.getElementById('sgd-dt-assignee');
+    var dtDeadline = document.getElementById('sgd-dt-deadline');
+    var dtMeta3Lbl = document.getElementById('sgd-dt-meta3-lbl');
+    var dtMeta3Val = document.getElementById('sgd-dt-meta3-val');
+    var dtScopeList = document.getElementById('sgd-dt-scope-list');
+    var dtChecklist = document.getElementById('sgd-dt-checklist');
+    var dtProofCard = document.getElementById('sgd-dt-proof-card');
+    var dtProofMeta = document.getElementById('sgd-dt-proof-meta');
+    var dtProofImgWrap = document.getElementById('sgd-dt-proof-img-wrap');
+    var dtProofImg = document.getElementById('sgd-dt-proof-img');
+    var dtProofComment = document.getElementById('sgd-dt-proof-comment');
+    var dtRevBox = document.getElementById('sgd-dt-rev-box');
+    var dtRevText = document.getElementById('sgd-dt-rev-text');
+    var dtHelpBox = document.getElementById('sgd-dt-help-box');
+    var dtHelpText = document.getElementById('sgd-dt-help-text');
+    var dtOpText = document.getElementById('sgd-dt-op-text');
+    var dtCommentCard = document.getElementById('sgd-dt-comment-card');
+    var dtCommentInput = document.getElementById('sgd-dt-comment-input');
+    var dtHelpActions = document.getElementById('sgd-dt-help-actions');
+    var dtBtnHelp = document.getElementById('sgd-dt-btn-help');
+    var dtBtnBlocker = document.getElementById('sgd-dt-btn-blocker');
+    var dtPrimaryCta = document.getElementById('sgd-dt-primary-cta');
+    var dtPrimaryCtaText = document.getElementById('sgd-dt-primary-cta-text');
+    var activeDetail = null;
+
+    function closeDetailModal() {
+        if (!dtModal) return;
+        dtModal.classList.remove('open');
+        dtModal.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+    }
+
+    function openDetailModal(d) {
+        if (!dtModal || !d) return;
+        activeDetail = d;
+
+        if (dtStatusPill) {
+            dtStatusPill.textContent = d.statusLabel || 'Aktif';
+            dtStatusPill.className = 'sgd-fig-pill ' + (
+                d.statusKey === 'pending' ? 'is-amber' :
+                (d.statusKey === 'revision' ? 'is-red' : 'is-green')
+            );
+        }
+        if (dtRewardText) dtRewardText.textContent = d.rewardLabel || '';
+        if (dtTitle) dtTitle.textContent = d.title || '';
+        if (dtProject) dtProject.textContent = d.project || '';
+        if (dtAssignee) dtAssignee.textContent = d.assignee || '-';
+        if (dtDeadline) dtDeadline.textContent = d.deadline || '-';
+        if (dtMeta3Lbl) dtMeta3Lbl.textContent = d.metaLabel || 'Kategori';
+        if (dtMeta3Val) dtMeta3Val.textContent = d.metaValue || '-';
+
+        // Scope bullets
+        if (dtScopeList) {
+            dtScopeList.innerHTML = '';
+            var lines = (d.scope || '').split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean);
+            if (!lines.length) {
+                lines = [
+                    'Kerjakan tugas "' + (d.title || '') + '" sesuai standar operasional SGD.',
+                    'Dokumentasikan hasil pekerjaan dengan foto bukti yang jelas sebelum dikirim ke supervisor.'
+                ];
+            }
+            lines.forEach(function(line) {
+                var li = document.createElement('li');
+                li.textContent = line.replace(/^[-•*]\s*/, '');
+                dtScopeList.appendChild(li);
+            });
+        }
+
+        // Interactive local checklist (remembered per task)
+        if (dtChecklist) {
+            dtChecklist.innerHTML = '';
+            var ckKey = 'sgd_dt_ck_' + d.kind + '_' + d.id;
+            var savedCk = {};
+            try { savedCk = JSON.parse(localStorage.getItem(ckKey) || '{}') || {}; } catch (e) {}
+            var steps = [
+                'Cek lokasi & kesiapan kerja sebelum mulai',
+                'Selesaikan pekerjaan sesuai ruang lingkup tugas',
+                'Ambil foto bukti hasil kerja dan kirim untuk verifikasi'
+            ];
+            var isDoneState = (d.statusKey === 'closed' || d.statusKey === 'pending');
+            steps.forEach(function(stText, idx) {
+                var lbl = document.createElement('label');
+                lbl.className = 'sgd-fig-dt-check-item';
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = isDoneState ? true : !!savedCk[idx];
+                cb.disabled = isDoneState;
+                cb.addEventListener('change', function() {
+                    savedCk[idx] = cb.checked;
+                    try { localStorage.setItem(ckKey, JSON.stringify(savedCk)); } catch (e) {}
+                });
+                var span = document.createElement('span');
+                span.textContent = stText;
+                lbl.appendChild(cb);
+                lbl.appendChild(span);
+                dtChecklist.appendChild(lbl);
+            });
+        }
+
+        // Submitted / completed proof preview
+        var hasProof = !!(d.proofSrc || d.proofComment);
+        if (dtProofCard) {
+            dtProofCard.style.display = hasProof ? '' : 'none';
+            if (hasProof) {
+                if (dtProofMeta) dtProofMeta.textContent = (d.proofBy ? d.proofBy : '') + (d.proofAt ? (d.proofBy ? ' · ' : '') + d.proofAt : '');
+                if (dtProofImgWrap) dtProofImgWrap.style.display = d.proofSrc ? '' : 'none';
+                if (dtProofImg) {
+                    dtProofImg.src = d.proofSrc || '';
+                    dtProofImg.onclick = function() {
+                        if (!lightbox || !d.proofSrc) return;
+                        if (lbTitle) lbTitle.textContent = d.title || 'Detail Bukti Pekerjaan';
+                        if (lbImg) { lbImg.src = d.proofSrc; lbImg.style.display = ''; }
+                        if (lbOpen) { lbOpen.href = d.proofSrc; lbOpen.style.display = ''; }
+                        if (lbMeta) { lbMeta.textContent = dtProofMeta ? dtProofMeta.textContent : ''; lbMeta.style.display = lbMeta.textContent ? '' : 'none'; }
+                        if (lbComment) { lbComment.textContent = d.proofComment ? ('Catatan: ' + d.proofComment) : ''; lbComment.style.display = d.proofComment ? '' : 'none'; }
+                        lightbox.classList.add('open');
+                    };
+                }
+                if (dtProofComment) {
+                    dtProofComment.textContent = d.proofComment ? ('Catatan: ' + d.proofComment) : 'Bukti foto terlampir.';
+                }
+            }
+        }
+
+        if (dtRevBox) {
+            dtRevBox.style.display = d.revNote ? '' : 'none';
+            if (dtRevText) dtRevText.textContent = d.revNote || '';
+        }
+        if (dtHelpBox) {
+            dtHelpBox.style.display = (d.helpStatus && d.helpStatus !== 'none' && d.helpNotes) ? '' : 'none';
+            if (dtHelpText) dtHelpText.textContent = d.helpNotes || '';
+        }
+        if (dtOpText) dtOpText.textContent = d.opNote || '';
+        if (dtCommentInput) dtCommentInput.value = '';
+
+        var isOpen = (d.statusKey === 'open' || d.statusKey === 'revision');
+        if (dtCommentCard) dtCommentCard.style.display = isOpen ? '' : 'none';
+        if (dtHelpActions) dtHelpActions.style.display = isOpen ? '' : 'none';
+
+        if (dtPrimaryCta && dtPrimaryCtaText) {
+            dtPrimaryCta.disabled = false;
+            dtPrimaryCta.style.opacity = '';
+            if (isOpen && d.canFinish) {
+                dtPrimaryCtaText.textContent = d.statusKey === 'revision' ? 'Kirim ulang bukti' : 'Kirim bukti';
+            } else if (isOpen && d.isUrgent && !d.canFinish) {
+                dtPrimaryCta.disabled = true;
+                dtPrimaryCta.style.opacity = '0.55';
+                dtPrimaryCtaText.textContent = 'Butuh minimal Level ' + (d.minLevel || 1);
+            } else if (hasProof && d.proofSrc) {
+                dtPrimaryCtaText.textContent = 'Lihat foto bukti penuh';
+            } else {
+                dtPrimaryCtaText.textContent = 'Tutup detail';
+            }
+        }
+
+        dtModal.classList.add('open');
+        dtModal.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+    }
+
+    document.querySelectorAll('#sgd-mytask-list .sgd-fig-clickable-card').forEach(function(card) {
+        function handleOpen(e) {
+            if (e.target && e.target.closest('button, a, form, input, textarea, select')) return;
+            var raw = card.getAttribute('data-detail');
+            if (!raw) return;
+            try { openDetailModal(JSON.parse(raw)); } catch (err) {}
+        }
+        card.addEventListener('click', handleOpen);
+        card.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleOpen(e);
+            }
+        });
+    });
+
+    if (dtClose) dtClose.addEventListener('click', closeDetailModal);
+    if (dtModal) {
+        dtModal.addEventListener('click', function(e) {
+            if (e.target === dtModal) closeDetailModal();
+        });
+    }
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && dtModal && dtModal.classList.contains('open')) closeDetailModal();
+    });
+
+    function openHelpFromDetail(prefix) {
+        if (!activeDetail || !helpModal) return;
+        closeDetailModal();
+        if (activeDetail.kind === 'daily') {
+            if (helpAction) helpAction.value = 'sgd_need_help';
+            if (helpId) helpId.value = '';
+            if (helpDailyId) helpDailyId.value = String(activeDetail.id);
+        } else {
+            if (helpAction) helpAction.value = 'sgd_todo_ask_help';
+            if (helpId) helpId.value = String(activeDetail.id);
+            if (helpDailyId) helpDailyId.value = '';
+        }
+        if (helpTitle) helpTitle.textContent = activeDetail.title || '';
+        var typed = dtCommentInput ? dtCommentInput.value.trim() : '';
+        if (helpNotes) {
+            helpNotes.value = typed ? (prefix ? prefix + typed : typed) : (activeDetail.helpNotes || '');
+        }
+        helpModal.classList.add('open');
+    }
+
+    if (dtBtnHelp) dtBtnHelp.addEventListener('click', function() { openHelpFromDetail(''); });
+    if (dtBtnBlocker) dtBtnBlocker.addEventListener('click', function() { openHelpFromDetail('[Kendala] '); });
+
+    if (dtPrimaryCta) {
+        dtPrimaryCta.addEventListener('click', function() {
+            if (!activeDetail) return;
+            var isOpen = (activeDetail.statusKey === 'open' || activeDetail.statusKey === 'revision');
+            if (isOpen && activeDetail.canFinish && finishModal) {
+                var typed = dtCommentInput ? dtCommentInput.value.trim() : '';
+                closeDetailModal();
+                if (activeDetail.kind === 'daily') {
+                    if (finishAction) finishAction.value = 'sgd_finish_job';
+                    if (finishId) finishId.value = '';
+                    if (finishDailyId) finishDailyId.value = String(activeDetail.id);
+                } else {
+                    if (finishAction) finishAction.value = 'sgd_todo_complete';
+                    if (finishId) finishId.value = String(activeDetail.id);
+                    if (finishDailyId) finishDailyId.value = '';
+                }
+                if (finishTitle) finishTitle.textContent = activeDetail.title || '';
+                if (finishReward) {
+                    finishReward.textContent = activeDetail.rewardLabel || '';
+                    finishReward.style.display = activeDetail.rewardVal > 0 ? '' : 'none';
+                }
+                if (finishComment) finishComment.value = typed;
+                resetFinishPhotoPreview();
+                if (finishSubmit) {
+                    finishSubmit.disabled = false;
+                    finishSubmit.textContent = 'Kirim untuk verifikasi';
+                }
+                finishModal.classList.add('open');
+            } else if (activeDetail.proofSrc && lightbox) {
+                if (lbTitle) lbTitle.textContent = activeDetail.title || 'Detail Bukti Pekerjaan';
+                if (lbImg) { lbImg.src = activeDetail.proofSrc; lbImg.style.display = ''; }
+                if (lbOpen) { lbOpen.href = activeDetail.proofSrc; lbOpen.style.display = ''; }
+                if (lbMeta) {
+                    var m = (activeDetail.proofBy ? 'Dikirim oleh ' + activeDetail.proofBy : '') + (activeDetail.proofAt ? ' · ' + activeDetail.proofAt : '');
+                    lbMeta.textContent = m;
+                    lbMeta.style.display = m ? '' : 'none';
+                }
+                if (lbComment) {
+                    lbComment.textContent = activeDetail.proofComment ? ('Catatan: ' + activeDetail.proofComment) : '';
+                    lbComment.style.display = activeDetail.proofComment ? '' : 'none';
+                }
+                lightbox.classList.add('open');
+            } else {
+                closeDetailModal();
+            }
+        });
+    }
 })();
 </script>

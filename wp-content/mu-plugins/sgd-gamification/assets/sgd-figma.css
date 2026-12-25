@@ -1038,6 +1038,255 @@ body.sgd-theme-sgd .sgd-mytask-card.is-compact-done {
   gap: 8px;
 }
 
+/* Clickable Task Card Hover Affordance */
+body.sgd-theme-sgd .sgd-mytask-card.sgd-fig-clickable-card {
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+body.sgd-theme-sgd .sgd-mytask-card.sgd-fig-clickable-card:hover {
+  border-color: #B9CDBE !important;
+}
+
+/* ==========================================================================
+   5B. DETAIL TUGAS OVERLAY SHEET (FIGMA 60:911)
+   ========================================================================== */
+.sgd-fig-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgba(25, 36, 30, 0.52);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.sgd-fig-detail-overlay.open {
+  display: flex;
+}
+
+.sgd-fig-detail-shell {
+  width: 100%;
+  max-width: 480px;
+  max-height: 92vh;
+  background: var(--fig-ivory);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(25, 78, 60, 0.28);
+}
+
+.sgd-fig-detail-appbar {
+  background: var(--fig-forest);
+  height: 64px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.sgd-fig-detail-back {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--fig-forest-pill);
+  border: none;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sgd-fig-detail-appbar-title {
+  font-family: var(--fig-font);
+  font-size: 18px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.sgd-fig-detail-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sgd-fig-dt-title {
+  font-family: var(--fig-font);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.45px;
+  color: var(--fig-ink);
+  margin: 0;
+}
+
+.sgd-fig-dt-project {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fig-muted);
+  margin: 3px 0 0;
+}
+
+.sgd-fig-dt-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sgd-fig-dt-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sgd-fig-dt-meta-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fig-muted);
+}
+
+.sgd-fig-dt-meta-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fig-ink);
+  word-break: break-word;
+}
+
+.sgd-fig-dt-scope-list {
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fig-ink);
+}
+
+.sgd-fig-dt-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sgd-fig-dt-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fig-ink);
+  cursor: pointer;
+}
+
+.sgd-fig-dt-check-item input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  accent-color: var(--fig-forest);
+  flex-shrink: 0;
+}
+
+.sgd-fig-dt-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 12px 13px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.sgd-fig-dt-callout strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.sgd-fig-dt-callout.is-green {
+  background: var(--fig-forest-tint);
+  color: var(--fig-forest);
+}
+
+.sgd-fig-dt-callout.is-amber {
+  background: var(--fig-amber-tint);
+  color: var(--fig-amber-ink);
+}
+
+.sgd-fig-dt-callout.is-red {
+  background: var(--fig-red-tint);
+  color: var(--fig-red-ink);
+}
+
+.sgd-fig-dt-textarea {
+  background: var(--fig-surface-soft) !important;
+  border: 1px solid var(--fig-border) !important;
+  border-radius: 10px !important;
+  padding: 10px 12px !important;
+  font-size: 13px !important;
+  width: 100%;
+  resize: vertical;
+}
+
+.sgd-fig-dt-help-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sgd-fig-dt-outline-btn {
+  height: 40px;
+  border-radius: 10px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border-strong);
+  color: var(--fig-forest);
+  font-family: var(--fig-font);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.sgd-fig-dt-outline-btn:hover {
+  background: var(--fig-forest-tint);
+}
+
+.sgd-fig-detail-footer {
+  background: var(--fig-surface);
+  border-top: 1px solid var(--fig-border);
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .sgd-fig-detail-overlay {
+    padding: 0;
+  }
+
+  .sgd-fig-detail-shell {
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+}
+
 body.sgd-theme-sgd .sgd-todo-pill.is-pending-pill:not(.is-active) {
   background: var(--fig-surface) !important;
   border-color: #E7CE9F !important;
