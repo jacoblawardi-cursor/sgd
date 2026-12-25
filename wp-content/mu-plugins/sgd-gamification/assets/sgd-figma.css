@@ -1230,6 +1230,45 @@ body.sgd-theme-sgd .sgd-mytask-card.sgd-fig-clickable-card:hover {
   color: var(--fig-red-ink);
 }
 
+/* Figma 61:1080 — Perlu Revisi & Catatan Supervisor */
+.sgd-fig-rev-note {
+  background: #FFF9EE;
+  border: 1px solid #F0DFC2;
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sgd-fig-rev-title {
+  font-family: var(--fig-font);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #774A0C;
+  margin: 0;
+}
+
+.sgd-fig-rev-body {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  color: #242923;
+  margin: 0;
+}
+
+.sgd-fig-dt-rev-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .sgd-fig-dt-textarea {
   background: var(--fig-surface-soft) !important;
   border: 1px solid var(--fig-border) !important;

@@ -414,9 +414,9 @@ $page_streak = sgd_get_user_streak( $current_user_id );
                     <?php endif; ?>
 
                     <?php if ( $wt_revision && ! empty( $wt->verification_notes ) ): ?>
-                        <div class="sgd-work-item-callout callout-amber" style="margin-bottom:10px;">
-                            <strong style="display:block; margin-bottom:2px;">Catatan Supervisor<?php echo ! empty( $wt->verified_by_name ) ? ' (' . esc_html( $wt->verified_by_name ) . ')' : ''; ?></strong>
-                            <?php echo esc_html( $wt->verification_notes ); ?>
+                        <div class="sgd-fig-rev-note" style="margin-bottom:10px;">
+                            <div class="sgd-fig-rev-title">Catatan supervisor<?php echo ! empty( $wt->verified_by_name ) ? ' (' . esc_html( $wt->verified_by_name ) . ')' : ''; ?></div>
+                            <div class="sgd-fig-rev-body"><?php echo esc_html( $wt->verification_notes ); ?></div>
                         </div>
                     <?php endif; ?>
 
@@ -728,9 +728,9 @@ $page_streak = sgd_get_user_streak( $current_user_id );
                 <?php endif; ?>
 
                 <?php if ( $is_needs_revision && ! empty( $task->verification_notes ) ): ?>
-                    <div class="sgd-work-item-callout callout-amber" style="margin-bottom:12px;">
-                        <strong style="display:block; margin-bottom:2px;">Catatan Supervisor</strong>
-                        <?php echo esc_html( $task->verification_notes ); ?>
+                    <div class="sgd-fig-rev-note" style="margin-bottom:12px;">
+                        <div class="sgd-fig-rev-title">Catatan supervisor</div>
+                        <div class="sgd-fig-rev-body"><?php echo esc_html( $task->verification_notes ); ?></div>
                     </div>
                 <?php endif; ?>
 

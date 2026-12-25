@@ -296,9 +296,9 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                     </div>
 
                                     <?php if ( $dt_is_rev && ! empty( $dt->verification_notes ) ): ?>
-                                        <div class="sgd-todo-help-note-inline is-requested" style="margin:0;">
-                                            <strong style="display:block; margin-bottom:2px;">Catatan Supervisor</strong>
-                                            <?php echo esc_html( $dt->verification_notes ); ?>
+                                        <div class="sgd-fig-rev-note">
+                                            <div class="sgd-fig-rev-title">Catatan supervisor</div>
+                                            <div class="sgd-fig-rev-body"><?php echo esc_html( $dt->verification_notes ); ?></div>
                                         </div>
                                     <?php endif; ?>
 
@@ -328,7 +328,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                             <?php endif; ?>
                                         <?php else: ?>
                                             <?php if ( $dt_is_rev ): ?>
-                                                <span class="sgd-fig-pill is-red"><span class="sgd-fig-dot"></span> Perlu revisi</span>
+                                                <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Perlu revisi</span>
                                             <?php else: ?>
                                                 <span class="sgd-fig-pill is-green">Aktif</span>
                                             <?php endif; ?>
@@ -566,9 +566,9 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                     </div>
 
                                     <?php if ( $is_revision && $ver_notes !== '' ): ?>
-                                        <div class="sgd-todo-help-note-inline is-requested" style="margin:0;">
-                                            <strong style="display:block; margin-bottom:2px;">Catatan Supervisor</strong>
-                                            <?php echo esc_html( $ver_notes ); ?>
+                                        <div class="sgd-fig-rev-note">
+                                            <div class="sgd-fig-rev-title">Catatan supervisor</div>
+                                            <div class="sgd-fig-rev-body"><?php echo esc_html( $ver_notes ); ?></div>
                                         </div>
                                     <?php endif; ?>
 
@@ -598,7 +598,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                             <?php endif; ?>
                                         <?php else: ?>
                                             <?php if ( $is_revision ): ?>
-                                                <span class="sgd-fig-pill is-red"><span class="sgd-fig-dot"></span> Perlu revisi</span>
+                                                <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Perlu revisi</span>
                                             <?php else: ?>
                                                 <span class="sgd-fig-pill is-green">Aktif</span>
                                             <?php endif; ?>
@@ -730,13 +730,16 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <p id="sgd-dt-proof-comment" style="font-size:13px; color:var(--fig-ink); margin:0;"></p>
             </section>
 
-            <!-- 5. CATATAN SUPERVISOR (REVISI) / KENDALA / OPERASIONAL -->
-            <div class="sgd-fig-dt-callout is-red" id="sgd-dt-rev-box" style="display:none;">
-                <div>
-                    <strong>Catatan Supervisor</strong>
-                    <span id="sgd-dt-rev-text"></span>
+            <!-- 5. CATATAN SUPERVISOR (FIGMA 61:1080) / KENDALA / OPERASIONAL -->
+            <section class="sgd-fig-dt-rev-card" id="sgd-dt-rev-box" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Perlu revisi</span>
                 </div>
-            </div>
+                <div style="display:flex; flex-direction:column; gap:3px;">
+                    <div class="sgd-fig-rev-title">Catatan supervisor</div>
+                    <div class="sgd-fig-rev-body" id="sgd-dt-rev-text"></div>
+                </div>
+            </section>
 
             <div class="sgd-fig-dt-callout is-amber" id="sgd-dt-help-box" style="display:none;">
                 <div>
@@ -1192,8 +1195,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         if (dtStatusPill) {
             dtStatusPill.textContent = d.statusLabel || 'Aktif';
             dtStatusPill.className = 'sgd-fig-pill ' + (
-                d.statusKey === 'pending' ? 'is-amber' :
-                (d.statusKey === 'revision' ? 'is-red' : 'is-green')
+                (d.statusKey === 'pending' || d.statusKey === 'revision') ? 'is-amber' : 'is-green'
             );
         }
         if (dtRewardText) dtRewardText.textContent = d.rewardLabel || '';
