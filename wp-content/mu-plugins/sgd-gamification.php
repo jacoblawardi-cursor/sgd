@@ -8636,6 +8636,11 @@ function sgd_render_portal_override() {
 
     $view_file = SGD_PLUGIN_DIR . '/views/index.php';
     if ( file_exists( $view_file ) ) {
+        if ( ! headers_sent() ) {
+            nocache_headers();
+            header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
+            header( 'Pragma: no-cache' );
+        }
         include $view_file;
         exit;
     }
