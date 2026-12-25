@@ -170,13 +170,61 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                         </select>
                     </div>
 
-                    <div class="sgd-form-group">
-                        <label class="sgd-form-label" for="sgd-todo-deadline">Deadline</label>
-                        <input type="date"
-                               id="sgd-todo-deadline"
-                               name="deadline"
-                               class="sgd-form-input"
-                               value="<?php echo esc_attr( $edit_item && ! empty( $edit_item->deadline ) && $edit_item->deadline !== '0000-00-00' ? $edit_item->deadline : '' ); ?>">
+                    <?php
+                        $edit_dl_raw = ( $edit_item && ! empty( $edit_item->deadline ) && $edit_item->deadline !== '0000-00-00' ) ? $edit_item->deadline : '';
+                        $edit_dl_fmt = '';
+                        if ( $edit_dl_raw !== '' && function_exists( 'sgd_get_todo_deadline_meta' ) ) {
+                            $edit_dl_meta = sgd_get_todo_deadline_meta( $edit_dl_raw, 'open' );
+                            $edit_dl_fmt  = (string) ( $edit_dl_meta['formatted'] ?? '' );
+                        }
+                    ?>
+                    <div class="sgd-form-group sgd-datepicker-field">
+                        <label class="sgd-form-label" for="sgd-todo-deadline-trigger">Deadline</label>
+                        <div class="sgd-datepicker-wrap" id="sgd-todo-datepicker">
+                            <input type="hidden"
+                                   id="sgd-todo-deadline"
+                                   name="deadline"
+                                   value="<?php echo esc_attr( $edit_dl_raw ); ?>">
+                            <button type="button"
+                                    id="sgd-todo-deadline-trigger"
+                                    class="sgd-form-input sgd-datepicker-trigger <?php echo $edit_dl_raw !== '' ? 'has-value' : ''; ?>"
+                                    aria-haspopup="dialog"
+                                    aria-expanded="false">
+                                <span class="sgd-dp-icon">📅</span>
+                                <span class="sgd-dp-text" id="sgd-todo-deadline-text">
+                                    <?php echo $edit_dl_fmt !== '' ? esc_html( $edit_dl_fmt ) : 'Pilih tanggal...'; ?>
+                                </span>
+                                <span class="sgd-dp-caret">▾</span>
+                            </button>
+                            <button type="button"
+                                    id="sgd-todo-deadline-clear"
+                                    class="sgd-dp-clear-btn"
+                                    title="Hapus deadline"
+                                    aria-label="Hapus deadline"
+                                    style="<?php echo $edit_dl_raw !== '' ? '' : 'display:none;'; ?>">&times;</button>
+
+                            <div class="sgd-cal-popover" id="sgd-todo-cal-popover" role="dialog" aria-label="Pilih tanggal deadline">
+                                <div class="sgd-cal-quick-row">
+                                    <button type="button" class="sgd-cal-quick-btn" data-offset="0">Hari Ini</button>
+                                    <button type="button" class="sgd-cal-quick-btn" data-offset="1">Besok</button>
+                                    <button type="button" class="sgd-cal-quick-btn" data-offset="3">+3 Hari</button>
+                                    <button type="button" class="sgd-cal-quick-btn" data-offset="7">+7 Hari</button>
+                                </div>
+                                <div class="sgd-cal-header">
+                                    <button type="button" class="sgd-cal-nav-btn" id="sgd-cal-prev" aria-label="Bulan sebelumnya">‹</button>
+                                    <strong class="sgd-cal-month-label" id="sgd-cal-month-label"></strong>
+                                    <button type="button" class="sgd-cal-nav-btn" id="sgd-cal-next" aria-label="Bulan berikutnya">›</button>
+                                </div>
+                                <div class="sgd-cal-weekdays">
+                                    <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+                                </div>
+                                <div class="sgd-cal-days" id="sgd-cal-days"></div>
+                                <div class="sgd-cal-footer">
+                                    <button type="button" class="sgd-cal-foot-btn is-clear" id="sgd-cal-clear-btn">✕ Kosongkan</button>
+                                    <button type="button" class="sgd-cal-foot-btn" id="sgd-cal-close-btn">Tutup</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="sgd-form-group">
@@ -908,5 +956,183 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             lightbox.classList.add('open');
         });
     });
+
+    // Interactive Popup Calendar Datepicker for To Do Deadline
+    (function initTodoDatepicker() {
+        var wrap = document.getElementById('sgd-todo-datepicker');
+        var hiddenInp = document.getElementById('sgd-todo-deadline');
+        var triggerBtn = document.getElementById('sgd-todo-deadline-trigger');
+        var textEl = document.getElementById('sgd-todo-deadline-text');
+        var clearBtn = document.getElementById('sgd-todo-deadline-clear');
+        var popover = document.getElementById('sgd-todo-cal-popover');
+        var monthLabel = document.getElementById('sgd-cal-month-label');
+        var daysGrid = document.getElementById('sgd-cal-days');
+        var prevBtn = document.getElementById('sgd-cal-prev');
+        var nextBtn = document.getElementById('sgd-cal-next');
+        var clearFoot = document.getElementById('sgd-cal-clear-btn');
+        var closeFoot = document.getElementById('sgd-cal-close-btn');
+        if (!wrap || !hiddenInp || !triggerBtn || !popover || !daysGrid) return;
+
+        var hariShort = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+        var bulanShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        var bulanFull = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+        var now = new Date();
+        var todayY = now.getFullYear();
+        var todayM = now.getMonth();
+        var todayD = now.getDate();
+
+        function pad2(n) { return n < 10 ? '0' + n : String(n); }
+        function toYmd(y, m, d) { return y + '-' + pad2(m + 1) + '-' + pad2(d); }
+        function parseYmd(str) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((str || '').trim());
+            if (!m) return null;
+            return { y: parseInt(m[1], 10), m: parseInt(m[2], 10) - 1, d: parseInt(m[3], 10) };
+        }
+        function formatIndo(y, m, d) {
+            var dt = new Date(y, m, d);
+            return hariShort[dt.getDay()] + ', ' + d + ' ' + bulanShort[m] + ' ' + y;
+        }
+
+        var initParsed = parseYmd(hiddenInp.value);
+        var viewYear = initParsed ? initParsed.y : todayY;
+        var viewMonth = initParsed ? initParsed.m : todayM;
+
+        function setDeadline(ymd) {
+            hiddenInp.value = ymd || '';
+            var p = parseYmd(ymd);
+            if (p) {
+                textEl.textContent = formatIndo(p.y, p.m, p.d);
+                triggerBtn.classList.add('has-value');
+                if (clearBtn) clearBtn.style.display = '';
+                viewYear = p.y;
+                viewMonth = p.m;
+            } else {
+                textEl.textContent = 'Pilih tanggal...';
+                triggerBtn.classList.remove('has-value');
+                if (clearBtn) clearBtn.style.display = 'none';
+            }
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            monthLabel.textContent = bulanFull[viewMonth] + ' ' + viewYear;
+            daysGrid.innerHTML = '';
+
+            var firstDay = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun..6=Sat
+            var mondayOffset = (firstDay + 6) % 7; // 0=Mon..6=Sun
+            var daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+            var selectedYmd = hiddenInp.value;
+            var todayYmd = toYmd(todayY, todayM, todayD);
+
+            for (var i = 0; i < mondayOffset; i++) {
+                var blank = document.createElement('span');
+                blank.className = 'sgd-cal-day is-empty';
+                daysGrid.appendChild(blank);
+            }
+
+            for (var d = 1; d <= daysInMonth; d++) {
+                var ymd = toYmd(viewYear, viewMonth, d);
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sgd-cal-day';
+                btn.textContent = String(d);
+                btn.setAttribute('data-ymd', ymd);
+                var dow = (mondayOffset + d - 1) % 7;
+                if (dow >= 5) btn.classList.add('is-weekend');
+                if (ymd === todayYmd) btn.classList.add('is-today');
+                if (ymd === selectedYmd) btn.classList.add('is-selected');
+                btn.addEventListener('click', (function(picked) {
+                    return function() {
+                        setDeadline(picked);
+                        closePopover();
+                    };
+                })(ymd));
+                daysGrid.appendChild(btn);
+            }
+        }
+
+        function openPopover() {
+            var p = parseYmd(hiddenInp.value);
+            if (p) {
+                viewYear = p.y;
+                viewMonth = p.m;
+            }
+            renderCalendar();
+            popover.classList.add('open');
+            triggerBtn.setAttribute('aria-expanded', 'true');
+        }
+
+        function closePopover() {
+            popover.classList.remove('open');
+            triggerBtn.setAttribute('aria-expanded', 'false');
+        }
+
+        triggerBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (popover.classList.contains('open')) {
+                closePopover();
+            } else {
+                openPopover();
+            }
+        });
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                setDeadline('');
+            });
+        }
+
+        if (clearFoot) {
+            clearFoot.addEventListener('click', function() {
+                setDeadline('');
+                closePopover();
+            });
+        }
+
+        if (closeFoot) {
+            closeFoot.addEventListener('click', closePopover);
+        }
+
+        if (prevBtn) {
+            prevBtn.addEventListener('click', function() {
+                viewMonth--;
+                if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+                renderCalendar();
+            });
+        }
+
+        if (nextBtn) {
+            nextBtn.addEventListener('click', function() {
+                viewMonth++;
+                if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+                renderCalendar();
+            });
+        }
+
+        popover.querySelectorAll('.sgd-cal-quick-btn').forEach(function(qbtn) {
+            qbtn.addEventListener('click', function() {
+                var offset = parseInt(qbtn.getAttribute('data-offset') || '0', 10) || 0;
+                var target = new Date(todayY, todayM, todayD + offset);
+                setDeadline(toYmd(target.getFullYear(), target.getMonth(), target.getDate()));
+                closePopover();
+            });
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!wrap.contains(e.target)) {
+                closePopover();
+            }
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && popover.classList.contains('open')) {
+                closePopover();
+            }
+        });
+    })();
 })();
 </script>
