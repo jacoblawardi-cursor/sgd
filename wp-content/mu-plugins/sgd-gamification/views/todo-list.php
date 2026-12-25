@@ -68,6 +68,31 @@ foreach ( $todo_items as $ti ) {
     }
 }
 
+// Also include submitted Daily Tasks (wp_sgd_tasks) waiting for supervisor verification so Manager/Direktur can verify everything in one place
+global $wpdb;
+$table_daily_tasks   = $wpdb->prefix . 'sgd_tasks';
+$pending_daily_verif = [];
+if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_daily_tasks'" ) === $table_daily_tasks ) {
+    if ( $can_manage ) {
+        $pending_daily_verif = (array) $wpdb->get_results(
+            "SELECT * FROM `$table_daily_tasks`
+             WHERE type = 'daily' AND status IN ('submitted', 'pending_verification')
+             ORDER BY completed_time DESC, id DESC"
+        );
+    } else {
+        $pending_daily_verif = (array) $wpdb->get_results( $wpdb->prepare(
+            "SELECT * FROM `$table_daily_tasks`
+             WHERE type = 'daily' AND status IN ('submitted', 'pending_verification')
+               AND (completed_by = %d OR assigned_to = %d)
+             ORDER BY completed_time DESC, id DESC",
+            $current_user_id,
+            $current_user_id
+        ) );
+    }
+    $pending_cnt += count( $pending_daily_verif );
+}
+$total_todo_rows = count( $todo_items ) + count( $pending_daily_verif );
+
 $todo_nonce = wp_create_nonce( 'sgd_todo_list_action' );
 $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'todo-list' ) : home_url( '/?sgd_page=todo-list' );
 $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'task' ) : home_url( '/?sgd_page=task' );
@@ -321,7 +346,7 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                 ⏳ Verifikasi <span><?php echo (int) $pending_cnt; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill" data-filter="all">
-                🌐 All <span><?php echo count( $todo_items ); ?></span>
+                🌐 All <span><?php echo (int) $total_todo_rows; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill" data-filter="closed">
                 ⚪ Closed <span><?php echo (int) $closed_cnt; ?></span>
@@ -383,7 +408,7 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                 </tr>
             </thead>
             <tbody>
-                <?php if ( empty( $todo_items ) ): ?>
+                <?php if ( empty( $todo_items ) && empty( $pending_daily_verif ) ): ?>
                     <tr class="sgd-todo-empty-row">
                         <td colspan="8">
                             <div class="sgd-todo-empty">
@@ -394,6 +419,143 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
                         </td>
                     </tr>
                 <?php else: ?>
+                    <?php foreach ( $pending_daily_verif as $pdt ):
+                        $pdt_asgn_u  = ( (int) ( $pdt->assigned_to ?? 0 ) > 0 ) ? get_user_by( 'id', (int) $pdt->assigned_to ) : null;
+                        $pdt_comp_u  = ( (int) ( $pdt->completed_by ?? 0 ) > 0 ) ? get_user_by( 'id', (int) $pdt->completed_by ) : $pdt_asgn_u;
+                        $pdt_at_fmt  = ( ! empty( $pdt->completed_time ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $pdt->completed_time ) : '';
+                        $pdt_proof   = trim( (string) ( $pdt->proof_image_url ?? '' ) );
+                        $pdt_notes   = trim( (string) ( $pdt->proof_notes ?? '' ) );
+                        $pdt_xp      = ! empty( $pdt->reward_xp ) ? (int) $pdt->reward_xp : ( ! empty( $pdt->reward_diamonds ) ? (int) $pdt->reward_diamonds : 200 );
+                        $pdt_mine    = ( (int) ( $pdt->assigned_to ?? 0 ) === $current_user_id || (int) ( $pdt->completed_by ?? 0 ) === $current_user_id );
+                        $pdt_dl_meta = ( ! empty( $pdt->scheduled_date ) && $pdt->scheduled_date !== '0000-00-00' && function_exists( 'sgd_get_todo_deadline_meta' ) )
+                            ? sgd_get_todo_deadline_meta( $pdt->scheduled_date, 'closed' )
+                            : [ 'formatted' => '' ];
+                        $pdt_search  = strtolower( $pdt->title . ' tugas harian ' . ( $pdt->category ?? '' ) . ' ' . ( $pdt_comp_u ? $pdt_comp_u->display_name : '' ) . ' ' . $pdt_notes );
+                    ?>
+                        <tr class="sgd-todo-row"
+                            data-status="pending"
+                            data-mine="<?php echo $pdt_mine ? '1' : '0'; ?>"
+                            data-urgent="0"
+                            data-project="0"
+                            data-guild="0"
+                            data-overdue="0"
+                            data-sos="0"
+                            data-search="<?php echo esc_attr( $pdt_search ); ?>">
+
+                            <!-- TITLE & SUBMITTED PROOF -->
+                            <td class="sgd-todo-cell-title">
+                                <div class="sgd-todo-title-wrap">
+                                    <div class="sgd-todo-badges-row">
+                                        <span class="sgd-daily-recurring-badge">📜 Tugas Harian<?php echo ! empty( $pdt->is_recurring ) ? ' · 🔄 Rutin' : ''; ?></span>
+                                    </div>
+                                    <div class="sgd-todo-title-text"><?php echo esc_html( $pdt->title ); ?></div>
+                                    <div class="sgd-todo-proof-summary is-compact">
+                                        <?php if ( $pdt_proof !== '' ): ?>
+                                            <button type="button"
+                                                    class="sgd-todo-proof-thumb-btn sgd-todo-proof-lightbox-trigger"
+                                                    data-proof-src="<?php echo esc_url( $pdt_proof ); ?>"
+                                                    data-proof-title="<?php echo esc_attr( $pdt->title ); ?>"
+                                                    data-proof-by="<?php echo esc_attr( $pdt_comp_u ? $pdt_comp_u->display_name : '' ); ?>"
+                                                    data-proof-at="<?php echo esc_attr( $pdt_at_fmt ); ?>"
+                                                    data-proof-comment="<?php echo esc_attr( $pdt_notes ); ?>"
+                                                    title="Lihat foto bukti">
+                                                <img src="<?php echo esc_url( $pdt_proof ); ?>" alt="Bukti foto" class="sgd-todo-proof-thumb" loading="lazy">
+                                            </button>
+                                        <?php endif; ?>
+                                        <div class="sgd-todo-proof-details">
+                                            <?php if ( $pdt_comp_u ): ?>
+                                                <div class="sgd-todo-finished-by" style="margin-top:0;">
+                                                    📤 Dikirim oleh <strong><?php echo esc_html( $pdt_comp_u->display_name ); ?></strong><?php if ( $pdt_at_fmt !== '' ): ?> <span class="sgd-todo-finished-at">· <?php echo esc_html( $pdt_at_fmt ); ?></span><?php endif; ?>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if ( $pdt_notes !== '' ): ?>
+                                                <div class="sgd-todo-proof-comment">💬 <?php echo esc_html( $pdt_notes ); ?></div>
+                                            <?php endif; ?>
+                                            <?php if ( $pdt_proof !== '' ): ?>
+                                                <button type="button"
+                                                        class="sgd-todo-proof-view-link sgd-todo-proof-lightbox-trigger"
+                                                        data-proof-src="<?php echo esc_url( $pdt_proof ); ?>"
+                                                        data-proof-title="<?php echo esc_attr( $pdt->title ); ?>"
+                                                        data-proof-by="<?php echo esc_attr( $pdt_comp_u ? $pdt_comp_u->display_name : '' ); ?>"
+                                                        data-proof-at="<?php echo esc_attr( $pdt_at_fmt ); ?>"
+                                                        data-proof-comment="<?php echo esc_attr( $pdt_notes ); ?>">
+                                                    📸 Lihat Bukti
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+
+                            <!-- PROJECT -->
+                            <td>
+                                <span class="sgd-todo-project-pill">📜 Tugas Harian</span>
+                            </td>
+
+                            <!-- ASSIGNED TO -->
+                            <td>
+                                <?php if ( $pdt_asgn_u ): ?>
+                                    <span class="sgd-todo-assignee-pill">🎯 <?php echo esc_html( $pdt_asgn_u->display_name ); ?></span>
+                                <?php elseif ( $pdt_comp_u ): ?>
+                                    <span class="sgd-todo-assignee-pill">🎯 <?php echo esc_html( $pdt_comp_u->display_name ); ?></span>
+                                <?php else: ?>
+                                    <span class="sgd-todo-assignee-all">🌐 All Heroes</span>
+                                <?php endif; ?>
+                            </td>
+
+                            <!-- DEADLINE -->
+                            <td>
+                                <?php if ( ! empty( $pdt_dl_meta['formatted'] ) ): ?>
+                                    <span class="sgd-todo-deadline-pill tone-done">📅 <?php echo esc_html( $pdt_dl_meta['formatted'] ); ?></span>
+                                <?php else: ?>
+                                    <span class="sgd-todo-deadline-none">🔄 Harian</span>
+                                <?php endif; ?>
+                            </td>
+
+                            <!-- REWARD -->
+                            <td class="sgd-todo-cell-reward">
+                                +<?php echo number_format( $pdt_xp ); ?> XP ⭐
+                            </td>
+
+                            <!-- STATUS -->
+                            <td>
+                                <span class="sgd-todo-status-badge is-pending">⏳ VERIFIKASI</span>
+                            </td>
+
+                            <!-- HELP BEACON -->
+                            <td class="sgd-todo-cell-beacon">
+                                <span class="sgd-todo-beacon is-none">None</span>
+                            </td>
+
+                            <!-- ACTIONS -->
+                            <td style="text-align:right; white-space:nowrap;">
+                                <div class="sgd-todo-actions">
+                                    <?php if ( $can_manage ): ?>
+                                        <form method="post"
+                                              action="<?php echo esc_url( $todo_url ); ?>"
+                                              style="display:inline;"
+                                              onsubmit="return confirm('Verifikasi &amp; setujui Tugas Harian \'<?php echo esc_js( $pdt->title ); ?>\'? Reward +<?php echo (int) $pdt_xp; ?> XP akan langsung diberikan.');">
+                                            <input type="hidden" name="sgd_action" value="sgd_verify_daily_task">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $pdt->id; ?>">
+                                            <input type="hidden" name="redirect_to" value="todo-list">
+                                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green" title="Setujui bukti &amp; selesaikan Tugas Harian">
+                                                ✅ Setujui
+                                            </button>
+                                        </form>
+                                        <button type="button"
+                                                class="sgd-btn sgd-btn-sm sgd-btn-amber sgd-todo-daily-revision-trigger"
+                                                data-task-id="<?php echo (int) $pdt->id; ?>"
+                                                data-todo-title="<?php echo esc_attr( $pdt->title ); ?>"
+                                                title="Minta Teknisi memperbaiki bukti / Tugas Harian">
+                                            ↩️ Revisi
+                                        </button>
+                                    <?php else: ?>
+                                        <span style="color:#b45309; font-size:11px; font-weight:700;">Menunggu Verifikasi</span>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
                     <?php foreach ( $todo_items as $item ):
                         $assigned_u   = ( (int) $item->assigned_to > 0 ) ? get_user_by( 'id', (int) $item->assigned_to ) : null;
                         $is_urgent    = ! empty( $item->is_urgent );
@@ -785,9 +947,11 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
             <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-todo-revision-modal').classList.remove('open');">&times;</button>
         </div>
         <form method="post" action="<?php echo esc_url( $todo_url ); ?>">
-            <input type="hidden" name="sgd_action" value="sgd_todo_request_revision">
+            <input type="hidden" name="sgd_action" id="sgd-todo-revision-action" value="sgd_todo_request_revision">
             <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+            <input type="hidden" name="redirect_to" value="todo-list">
             <input type="hidden" name="todo_id" id="sgd-todo-revision-id" value="">
+            <input type="hidden" name="task_id" id="sgd-todo-revision-daily-id" value="">
             <div class="sgd-modal-body">
                 <div style="font-size:12.5px; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--sgd-amber-tint); border:1px solid var(--sgd-amber-border);">
                     Tugas: <strong id="sgd-todo-revision-title-display"></strong>
@@ -935,15 +1099,31 @@ $task_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'tas
         });
     });
 
-    // Manager / Director Revision modal trigger
+    // Manager / Director Revision modal trigger (handles both To Do List & Daily Tasks)
     var revModal = document.getElementById('sgd-todo-revision-modal');
+    var revAction = document.getElementById('sgd-todo-revision-action');
     var revIdInp = document.getElementById('sgd-todo-revision-id');
+    var revDailyIdInp = document.getElementById('sgd-todo-revision-daily-id');
     var revTitleEl = document.getElementById('sgd-todo-revision-title-display');
     var revNotesEl = document.getElementById('sgd-todo-revision-notes');
     document.querySelectorAll('.sgd-todo-revision-trigger').forEach(function(btn) {
         btn.addEventListener('click', function() {
             if (!revModal) return;
+            if (revAction) revAction.value = 'sgd_todo_request_revision';
             revIdInp.value = btn.getAttribute('data-todo-id') || '';
+            if (revDailyIdInp) revDailyIdInp.value = '';
+            revTitleEl.textContent = btn.getAttribute('data-todo-title') || '';
+            revNotesEl.value = '';
+            revModal.classList.add('open');
+            revNotesEl.focus();
+        });
+    });
+    document.querySelectorAll('.sgd-todo-daily-revision-trigger').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!revModal) return;
+            if (revAction) revAction.value = 'sgd_revise_daily_task';
+            revIdInp.value = '';
+            if (revDailyIdInp) revDailyIdInp.value = btn.getAttribute('data-task-id') || '';
             revTitleEl.textContent = btn.getAttribute('data-todo-title') || '';
             revNotesEl.value = '';
             revModal.classList.add('open');

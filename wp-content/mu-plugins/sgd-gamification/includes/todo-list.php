@@ -411,6 +411,13 @@ function sgd_get_todo_list_counts() {
     $open    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status IN ('open', 'needs_revision')" );
     $pending = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status = 'pending_verification'" );
     $sos     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE status IN ('open', 'needs_revision') AND help_status = 'requested'" );
+
+    // Include submitted Daily Tasks (wp_sgd_tasks) waiting for supervisor verification so To Do List badge matches
+    $table_tasks = $wpdb->prefix . 'sgd_tasks';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_tasks'" ) === $table_tasks ) {
+        $pending += (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND status IN ('submitted', 'pending_verification')" );
+    }
+
     return [ 'open' => $open, 'pending' => $pending, 'sos' => $sos ];
 }
 
