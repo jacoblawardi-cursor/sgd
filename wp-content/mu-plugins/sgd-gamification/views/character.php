@@ -39,6 +39,123 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
 
 <div class="sgd-armory-page-wrapper">
 
+    <!-- LOW HP / KO NOTIFICATION BANNER (PROFILE PAGE ONLY) -->
+    <?php
+    $hp_status     = (string) ( $user_hp_data['status'] ?? 'healthy' );
+    $show_hp_alert = $is_logged_in && in_array( $hp_status, [ 'warning', 'critical', 'ko' ], true );
+    if ( $show_hp_alert ):
+        $hp_urgent_bundle = function_exists( 'sgd_get_user_urgent_hp_tasks' )
+            ? sgd_get_user_urgent_hp_tasks( $user_id, 4 )
+            : [ 'tasks' => [], 'total_unfinished' => 0, 'draining_count' => 0, 'total_daily_drain' => 0 ];
+        $hp_urgent_tasks  = (array) ( $hp_urgent_bundle['tasks'] ?? [] );
+        $hp_total_unfin   = (int) ( $hp_urgent_bundle['total_unfinished'] ?? 0 );
+        $hp_draining_cnt  = (int) ( $hp_urgent_bundle['draining_count'] ?? 0 );
+        $hp_daily_drain   = (int) ( $hp_urgent_bundle['total_daily_drain'] ?? 0 );
+        $hp_cur           = (int) ( $user_hp_data['hp'] ?? 0 );
+        $hp_max           = max( 1, (int) ( $user_hp_data['max_hp'] ?? 100 ) );
+        $hp_pct           = (int) ( $user_hp_data['percent'] ?? 0 );
+        $days_to_ko       = ( $hp_cur > 0 && $hp_daily_drain > 0 ) ? (int) ceil( $hp_cur / $hp_daily_drain ) : 0;
+        $hp_rank_catalog  = function_exists( 'sgd_get_quest_ranks' ) ? sgd_get_quest_ranks() : [];
+    ?>
+        <div class="sgd-hp-alert-banner is-<?php echo esc_attr( $hp_status ); ?>" id="sgd-low-hp-warning-banner" role="alert" style="margin-bottom:14px;">
+            <div class="sgd-hp-alert-head">
+                <div class="sgd-hp-alert-head-left">
+                    <span class="sgd-hp-alert-icon">
+                        <?php echo $hp_status === 'ko' ? '💀' : ( $hp_status === 'critical' ? '🚨' : '⚠️' ); ?>
+                    </span>
+                    <div class="sgd-hp-alert-copy">
+                        <strong class="sgd-hp-alert-title">
+                            <?php if ( $hp_status === 'ko' ): ?>
+                                HP ANDA 0 / <?php echo $hp_max; ?> (KO)!
+                            <?php elseif ( $hp_status === 'critical' ): ?>
+                                BAHAYA! HP KRITIS (<?php echo $hp_cur; ?> / <?php echo $hp_max; ?> HP) — HAMPIR KO!
+                            <?php else: ?>
+                                PERINGATAN: HP ANDA RENDAH (<?php echo $hp_cur; ?> / <?php echo $hp_max; ?> HP)
+                            <?php endif; ?>
+                        </strong>
+                        <span class="sgd-hp-alert-sub">
+                            <?php if ( $hp_status === 'ko' ): ?>
+                                HP Anda habis karena tugas belum diselesaikan. <strong>Manager Anda telah menerima notifikasi</strong> — segera selesaikan tugas Anda atau minta Manager memulihkan HP Anda.
+                            <?php elseif ( $hp_daily_drain > 0 ): ?>
+                                Anda memiliki <strong><?php echo $hp_draining_cnt; ?> tugas aktif yang mengurangi -<?php echo $hp_daily_drain; ?> HP/hari</strong><?php echo $days_to_ko > 0 ? ' — HP bisa mencapai <strong>0 (KO) dalam ' . ( $days_to_ko === 1 ? '1 hari' : $days_to_ko . ' hari' ) . '</strong> jika tidak segera diselesaikan!' : '!'; ?>
+                            <?php elseif ( $hp_total_unfin > 0 ): ?>
+                                Segera selesaikan tugas prioritas Anda di bawah sebelum melewati batas waktu agar HP tidak turun hingga 0 (KO).
+                            <?php else: ?>
+                                HP Anda sedang rendah. Selesaikan tugas tepat waktu atau minta Manager memulihkan HP Anda jika perlu.
+                            <?php endif; ?>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="sgd-hp-alert-head-right">
+                    <div class="sgd-hp-alert-meter" title="Sisa HP Anda: <?php echo $hp_cur; ?> / <?php echo $hp_max; ?> HP">
+                        <div class="sgd-hp-alert-meter-track">
+                            <div class="sgd-hp-alert-meter-fill" style="width:<?php echo $hp_pct; ?>%;"></div>
+                        </div>
+                        <span class="sgd-hp-alert-meter-lbl"><?php echo $hp_cur; ?>/<?php echo $hp_max; ?> HP</span>
+                    </div>
+                    <?php if ( ! empty( $hp_urgent_tasks ) ): ?>
+                        <button type="button"
+                                class="sgd-hp-alert-toggle-btn"
+                                id="sgd-hp-alert-toggle-btn"
+                                aria-expanded="true"
+                                onclick="(function(btn){var body=document.getElementById('sgd-hp-alert-tasks');if(!body)return;var hidden=body.style.display==='none';body.style.display=hidden?'':'none';btn.setAttribute('aria-expanded',hidden?'true':'false');btn.textContent=hidden?'▾ Sembunyikan Tugas':'▸ Lihat <?php echo count( $hp_urgent_tasks ); ?> Tugas Cepat';})(this);">
+                            ▾ Sembunyikan Tugas
+                        </button>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <?php if ( ! empty( $hp_urgent_tasks ) ): ?>
+                <div class="sgd-hp-alert-tasks-wrap" id="sgd-hp-alert-tasks">
+                    <div class="sgd-hp-alert-tasks-caption">
+                        <span>⚡ Tugas yang perlu segera diselesaikan untuk menghentikan / mencegah pengurangan HP:</span>
+                        <div class="sgd-hp-alert-quick-links">
+                            <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>">📌 Tugas Saya</a>
+                            <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>">📋 Semua Tugas (<?php echo $hp_total_unfin; ?>)</a>
+                        </div>
+                    </div>
+                    <div class="sgd-hp-reminder-list">
+                        <?php foreach ( $hp_urgent_tasks as $ut ):
+                            $ut_rk      = $ut['quest_rank'] ?? 'F';
+                            $ut_rk_meta = $hp_rank_catalog[ $ut_rk ] ?? [ 'icon' => '⚔️', 'color' => '#fbbf24' ];
+                            $ut_is_dr   = ! empty( $ut['is_draining'] );
+                        ?>
+                            <a href="<?php echo esc_url( $ut['action_url'] ); ?>" class="sgd-hp-reminder-item <?php echo $ut_is_dr ? 'is-draining' : ''; ?>">
+                                <div class="sgd-hp-reminder-main">
+                                    <div class="sgd-hp-reminder-badges">
+                                        <span class="sgd-hp-rem-rank" style="border-color:<?php echo esc_attr( $ut_rk_meta['color'] ); ?>; color:<?php echo esc_attr( $ut_rk_meta['color'] ); ?>;">
+                                            <?php echo esc_html( ( $ut_rk_meta['icon'] ?? '⚔️' ) . ' Rank ' . $ut_rk ); ?>
+                                        </span>
+                                        <span class="sgd-hp-rem-drain <?php echo $ut_is_dr ? 'is-active' : ''; ?>">
+                                            <?php echo $ut_is_dr ? '👹' : '💔'; ?> -<?php echo (int) $ut['daily_damage']; ?> HP/hari
+                                        </span>
+                                        <span class="sgd-hp-rem-status">
+                                            <?php echo esc_html( $ut['status_label'] ); ?>
+                                        </span>
+                                    </div>
+                                    <div class="sgd-hp-reminder-title">
+                                        <?php echo esc_html( wp_html_excerpt( $ut['title'], 72, '…' ) ); ?>
+                                    </div>
+                                    <div class="sgd-hp-reminder-meta">
+                                        🏢 <?php echo esc_html( wp_html_excerpt( $ut['context_name'], 36, '…' ) ); ?> • Status: <?php echo esc_html( $ut['column_name'] ); ?>
+                                    </div>
+                                </div>
+                                <span class="sgd-hp-reminder-cta">
+                                    ⚡ Kerjakan →
+                                </span>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php else: ?>
+                <div class="sgd-hp-alert-empty-cta">
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">📌 Buka Tugas Saya</a>
+                </div>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
     <!-- WOW ARMORY TOP HEADER BANNER -->
     <header class="sgd-armory-header">
         <div class="sgd-armory-header-inner">
