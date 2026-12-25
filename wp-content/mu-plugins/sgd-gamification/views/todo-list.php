@@ -716,7 +716,8 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                 +<?php echo number_format( (int) $item->reward ); ?> 💎
                             </td>
 
-                            <!-- STATUS (OPEN / VERIFIKASI / REVISI / CLOSED) -->
+                            <!-- STATUS (OPEN / VERIFIKASI / REVISI / TERVERIFIKASI / CLOSED) -->
+                            <?php $is_verified_closed = ( ! $is_open && ! $is_pending && ! $is_revision && ( ! empty( $item->verified_by ) || ! empty( $item->verified_at ) || $proof_photo !== '' ) ); ?>
                             <td>
                                 <?php if ( $is_pending ): ?>
                                     <span class="sgd-todo-status-badge is-pending">⏳ VERIFIKASI</span>
@@ -728,14 +729,14 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                         <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
                                         <input type="hidden" name="todo_id" value="<?php echo (int) $item->id; ?>">
                                         <button type="submit"
-                                                class="sgd-todo-status-badge <?php echo $is_open ? 'is-open' : 'is-closed'; ?> is-clickable"
+                                                class="sgd-todo-status-badge <?php echo $is_open ? 'is-open' : ( $is_verified_closed ? 'is-verified' : 'is-closed' ); ?> is-clickable"
                                                 title="Klik untuk ubah ke <?php echo $is_open ? 'CLOSED' : 'OPEN'; ?>">
-                                            <?php echo $is_open ? 'OPEN' : 'CLOSED'; ?>
+                                            <?php echo $is_open ? 'OPEN' : ( $is_verified_closed ? '✓ TERVERIFIKASI' : 'CLOSED' ); ?>
                                         </button>
                                     </form>
                                 <?php else: ?>
-                                    <span class="sgd-todo-status-badge <?php echo $is_open ? 'is-open' : 'is-closed'; ?>">
-                                        <?php echo $is_open ? 'OPEN' : 'CLOSED'; ?>
+                                    <span class="sgd-todo-status-badge <?php echo $is_open ? 'is-open' : ( $is_verified_closed ? 'is-verified' : 'is-closed' ); ?>">
+                                        <?php echo $is_open ? 'OPEN' : ( $is_verified_closed ? '✓ TERVERIFIKASI' : 'CLOSED' ); ?>
                                     </span>
                                 <?php endif; ?>
                             </td>

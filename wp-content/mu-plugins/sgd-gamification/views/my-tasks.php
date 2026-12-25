@@ -216,6 +216,9 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $dt_comp_u    = ! empty( $dt->completed_by ) ? get_user_by( 'id', (int) $dt->completed_by ) : null;
                             $dt_comp_fmt  = ( ! empty( $dt->completed_time ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dt->completed_time ) : '';
                             $dt_has_evid  = ( $dt_proof !== '' || $dt_notes !== '' );
+                            $dt_ver_u     = ! empty( $dt->verified_by ) ? get_user_by( 'id', (int) $dt->verified_by ) : null;
+                            $dt_ver_at    = ( ! empty( $dt->verified_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dt->verified_at ) : $dt_comp_fmt;
+                            $dt_is_ver    = ( $dt_is_comp && ( $dt_ver_u || ! empty( $dt->verified_at ) || $dt_has_evid ) );
                             $dt_search    = strtolower( $dt->title . ' tugas harian ' . ( $dt->category ?? '' ) . ' ' . ( $dt->description ?? '' ) . ' ' . $dt_notes );
                             $dt_asgn_u    = ! empty( $dt->assigned_to ) ? get_user_by( 'id', (int) $dt->assigned_to ) : null;
                             $dt_detail    = [
@@ -224,7 +227,10 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                 'title'       => (string) $dt->title,
                                 'project'     => 'Tugas Harian' . ( ! empty( $dt->is_recurring ) ? ' · Rutin' : '' ),
                                 'statusKey'   => $dt_is_comp ? 'closed' : ( $dt_is_sub ? 'pending' : ( $dt_is_rev ? 'revision' : 'open' ) ),
-                                'statusLabel' => $dt_is_comp ? 'Selesai' : ( $dt_is_sub ? 'Menunggu verifikasi' : ( $dt_is_rev ? 'Perlu revisi' : 'Aktif' ) ),
+                                'statusLabel' => $dt_is_ver ? 'Terverifikasi' : ( $dt_is_comp ? 'Selesai' : ( $dt_is_sub ? 'Menunggu verifikasi' : ( $dt_is_rev ? 'Perlu revisi' : 'Aktif' ) ) ),
+                                'isVerified'  => (bool) $dt_is_ver,
+                                'verifiedBy'  => $dt_ver_u ? $dt_ver_u->display_name : 'Supervisor',
+                                'verifiedAt'  => $dt_ver_at,
                                 'rewardLabel' => '+' . number_format( $dt_xp ) . ' XP',
                                 'rewardVal'   => (int) $dt_xp,
                                 'assignee'    => $dt_asgn_u ? $dt_asgn_u->display_name : 'Semua Tim',
@@ -260,7 +266,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                     <div class="sgd-fig-done-row">
                                         <h3 class="sgd-fig-task-title"><?php echo esc_html( $dt->title ); ?></h3>
                                         <div class="sgd-fig-done-right">
-                                            <span class="sgd-fig-pill is-green"><?php echo $ico ? $ico( 'check', 13 ) : '✓'; ?> Selesai</span>
+                                            <span class="sgd-fig-pill is-green"><?php echo $ico ? $ico( 'check', 13 ) : '✓'; ?> <?php echo $dt_is_ver ? 'Terverifikasi' : 'Selesai'; ?></span>
                                         </div>
                                     </div>
                                     <?php if ( $dt_has_evid || $dt_help_st === 'dispatched' ): ?>
@@ -441,6 +447,9 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $help_st      = (string) ( $item->help_status ?: 'none' );
                             $has_evid     = ( $proof_photo !== '' || $comp_comment !== '' );
                             $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $is_open ? 'open' : 'closed' ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
+                            $item_ver_u   = ! empty( $item->verified_by ) ? get_user_by( 'id', (int) $item->verified_by ) : null;
+                            $item_ver_at  = ( ! empty( $item->verified_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $item->verified_at ) : $comp_at_fmt;
+                            $item_is_ver  = ( $is_closed && ( $item_ver_u || ! empty( $item->verified_at ) || $has_evid ) );
                             $search_str   = strtolower( $item->title . ' ' . $grp['name'] . ' ' . ( $is_urgent ? 'urgent mendesak' : '' ) . ' ' . ( $dl_meta['formatted'] ?? '' ) . ' ' . ( $item->help_notes ?? '' ) . ' ' . $comp_comment . ' ' . $ver_notes );
                             $item_asgn_u  = ! empty( $item->assigned_to ) ? get_user_by( 'id', (int) $item->assigned_to ) : null;
                             $item_detail  = [
@@ -449,7 +458,10 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                 'title'       => (string) $item->title,
                                 'project'     => $grp['name'] . ( $grp['region'] !== '' ? ' · ' . $grp['region'] : '' ),
                                 'statusKey'   => $is_closed ? 'closed' : ( $is_pending ? 'pending' : ( $is_revision ? 'revision' : 'open' ) ),
-                                'statusLabel' => $is_closed ? 'Selesai' : ( $is_pending ? 'Menunggu verifikasi' : ( $is_revision ? 'Perlu revisi' : 'Aktif' ) ),
+                                'statusLabel' => $item_is_ver ? 'Terverifikasi' : ( $is_closed ? 'Selesai' : ( $is_pending ? 'Menunggu verifikasi' : ( $is_revision ? 'Perlu revisi' : 'Aktif' ) ) ),
+                                'isVerified'  => (bool) $item_is_ver,
+                                'verifiedBy'  => $item_ver_u ? $item_ver_u->display_name : 'Supervisor',
+                                'verifiedAt'  => $item_ver_at,
                                 'rewardLabel' => ( (int) $item->reward > 0 ) ? '+' . number_format( (int) $item->reward ) . ' Gems' : 'Tugas proyek',
                                 'rewardVal'   => (int) $item->reward,
                                 'assignee'    => $is_urgent ? 'Terbuka (Lv.' . $min_level . '+)' : ( $item_asgn_u ? $item_asgn_u->display_name : 'Semua Tim' ),
@@ -489,7 +501,7 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                     <div class="sgd-fig-done-row">
                                         <h3 class="sgd-fig-task-title"><?php echo esc_html( $item->title ); ?></h3>
                                         <div class="sgd-fig-done-right">
-                                            <span class="sgd-fig-pill is-green"><?php echo $ico ? $ico( 'check', 13 ) : '✓'; ?> Selesai</span>
+                                            <span class="sgd-fig-pill is-green"><?php echo $ico ? $ico( 'check', 13 ) : '✓'; ?> <?php echo $item_is_ver ? 'Terverifikasi' : 'Selesai'; ?></span>
                                         </div>
                                     </div>
                                     <?php if ( $has_evid || $help_st === 'dispatched' || $can_manage ): ?>
@@ -730,7 +742,51 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <p id="sgd-dt-proof-comment" style="font-size:13px; color:var(--fig-ink); margin:0;"></p>
             </section>
 
-            <!-- 5. CATATAN SUPERVISOR (FIGMA 61:1080) / KENDALA / OPERASIONAL -->
+            <!-- 5. STATUS TERVERIFIKASI (FIGMA 61:1165) / CATATAN SUPERVISOR (61:1080) / KENDALA / OPERASIONAL -->
+            <section class="sgd-fig-dt-rev-card" id="sgd-dt-verified-card" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span class="sgd-fig-pill is-green"><span class="sgd-fig-dot"></span> Terverifikasi</span>
+                    <span style="font-size:11.5px; color:var(--fig-muted);" id="sgd-dt-ver-time"></span>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:2px;">
+                    <div style="font-size:14.5px; font-weight:700; color:var(--fig-forest);">Bukti diterima</div>
+                    <div style="font-size:12.5px; color:var(--fig-muted);" id="sgd-dt-ver-by">Ditinjau Supervisor</div>
+                </div>
+            </section>
+
+            <section class="sgd-fig-card" id="sgd-dt-timeline-card" style="display:none;">
+                <h3 class="sgd-fig-section-title" style="margin-bottom:10px;">Riwayat verifikasi</h3>
+                <div class="sgd-fig-dt-timeline">
+                    <div class="sgd-fig-dt-tl-row">
+                        <span class="sgd-fig-dt-tl-dot"></span>
+                        <div class="sgd-fig-dt-tl-body">
+                            <div class="sgd-fig-dt-tl-top">
+                                <strong>Bukti dikirim</strong>
+                                <span id="sgd-dt-tl-sent-at"></span>
+                            </div>
+                            <div class="sgd-fig-dt-tl-sub" id="sgd-dt-tl-sent-by"></div>
+                        </div>
+                    </div>
+                    <div class="sgd-fig-dt-tl-row">
+                        <span class="sgd-fig-dt-tl-dot"></span>
+                        <div class="sgd-fig-dt-tl-body">
+                            <div class="sgd-fig-dt-tl-top">
+                                <strong style="color:var(--fig-forest);">Bukti ditinjau</strong>
+                                <span id="sgd-dt-tl-ver-at"></span>
+                            </div>
+                            <div class="sgd-fig-dt-tl-sub" id="sgd-dt-tl-ver-by"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="sgd-fig-card" id="sgd-dt-status-done-card" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <strong style="font-size:14px; color:var(--fig-forest);">Status tugas: Selesai</strong>
+                    <span class="sgd-fig-pill is-gold" id="sgd-dt-done-reward"></span>
+                </div>
+            </section>
+
             <section class="sgd-fig-dt-rev-card" id="sgd-dt-rev-box" style="display:none;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                     <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> Perlu revisi</span>
@@ -1169,6 +1225,16 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
     var dtProofComment = document.getElementById('sgd-dt-proof-comment');
     var dtRevBox = document.getElementById('sgd-dt-rev-box');
     var dtRevText = document.getElementById('sgd-dt-rev-text');
+    var dtVerCard = document.getElementById('sgd-dt-verified-card');
+    var dtVerTime = document.getElementById('sgd-dt-ver-time');
+    var dtVerBy = document.getElementById('sgd-dt-ver-by');
+    var dtTlCard = document.getElementById('sgd-dt-timeline-card');
+    var dtTlSentAt = document.getElementById('sgd-dt-tl-sent-at');
+    var dtTlSentBy = document.getElementById('sgd-dt-tl-sent-by');
+    var dtTlVerAt = document.getElementById('sgd-dt-tl-ver-at');
+    var dtTlVerBy = document.getElementById('sgd-dt-tl-ver-by');
+    var dtDoneCard = document.getElementById('sgd-dt-status-done-card');
+    var dtDoneReward = document.getElementById('sgd-dt-done-reward');
     var dtHelpBox = document.getElementById('sgd-dt-help-box');
     var dtHelpText = document.getElementById('sgd-dt-help-text');
     var dtOpText = document.getElementById('sgd-dt-op-text');
@@ -1282,6 +1348,26 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         if (dtRevBox) {
             dtRevBox.style.display = d.revNote ? '' : 'none';
             if (dtRevText) dtRevText.textContent = d.revNote || '';
+        }
+        var showVerified = (d.statusKey === 'closed' && !!d.isVerified);
+        if (dtVerCard) {
+            dtVerCard.style.display = showVerified ? '' : 'none';
+            if (dtVerTime) dtVerTime.textContent = d.verifiedAt || d.proofAt || '';
+            if (dtVerBy) dtVerBy.textContent = 'Ditinjau ' + (d.verifiedBy || 'Supervisor') + ' · Supervisor';
+        }
+        if (dtTlCard) {
+            dtTlCard.style.display = showVerified ? '' : 'none';
+            if (dtTlSentAt) dtTlSentAt.textContent = d.proofAt || '';
+            if (dtTlSentBy) dtTlSentBy.textContent = (d.proofBy || d.assignee || 'Teknisi') + ' · Kiriman bukti';
+            if (dtTlVerAt) dtTlVerAt.textContent = d.verifiedAt || d.proofAt || '';
+            if (dtTlVerBy) dtTlVerBy.textContent = (d.verifiedBy || 'Supervisor') + ' · Bukti diterima';
+        }
+        if (dtDoneCard) {
+            dtDoneCard.style.display = showVerified ? '' : 'none';
+            if (dtDoneReward) {
+                dtDoneReward.textContent = d.rewardLabel || '';
+                dtDoneReward.style.display = d.rewardVal > 0 ? '' : 'none';
+            }
         }
         if (dtHelpBox) {
             dtHelpBox.style.display = (d.helpStatus && d.helpStatus !== 'none' && d.helpNotes) ? '' : 'none';

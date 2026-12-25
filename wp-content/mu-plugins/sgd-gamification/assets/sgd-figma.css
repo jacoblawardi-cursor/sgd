@@ -1269,6 +1269,66 @@ body.sgd-theme-sgd .sgd-mytask-card.sgd-fig-clickable-card:hover {
   gap: 8px;
 }
 
+/* Figma 61:1165 — Riwayat Verifikasi Timeline & Terverifikasi Badge */
+.sgd-fig-dt-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  padding-left: 18px;
+}
+
+.sgd-fig-dt-timeline::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  bottom: 18px;
+  width: 2px;
+  background: #C9D8CD;
+}
+
+.sgd-fig-dt-tl-row {
+  position: relative;
+}
+
+.sgd-fig-dt-tl-dot {
+  position: absolute;
+  left: -18px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fig-forest);
+}
+
+.sgd-fig-dt-tl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--fig-ink);
+}
+
+.sgd-fig-dt-tl-top span {
+  font-size: 11px;
+  color: var(--fig-muted);
+  white-space: nowrap;
+}
+
+.sgd-fig-dt-tl-sub {
+  font-size: 11.5px;
+  color: var(--fig-muted);
+  margin-top: 2px;
+}
+
+body.sgd-theme-sgd .sgd-todo-status-badge.is-verified {
+  background: var(--fig-forest-tint) !important;
+  color: var(--fig-forest) !important;
+  border: 1px solid #C9D8CD !important;
+}
+
 .sgd-fig-dt-textarea {
   background: var(--fig-surface-soft) !important;
   border: 1px solid var(--fig-border) !important;
