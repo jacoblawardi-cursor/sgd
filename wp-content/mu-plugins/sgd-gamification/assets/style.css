@@ -20282,7 +20282,8 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
     display: flex !important;
     flex-wrap: nowrap !important;
     align-items: stretch !important;
-    justify-content: flex-start !important;
+    justify-content: center !important;
+    justify-content: safe center !important;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -20308,9 +20309,13 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
     box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.5) !important;
   }
 
-  .sgd-nav-tabs.sgd-nav-tabs-compact {
-    justify-content: space-around !important;
+  .sgd-nav-tabs.sgd-nav-tabs-compact,
+  body.sgd-theme-sgd .sgd-nav-tabs.sgd-nav-tabs-compact,
+  body.sgd-theme-genshin .sgd-nav-tabs.sgd-nav-tabs-compact,
+  body.sgd-theme-hearthstone .sgd-nav-tabs.sgd-nav-tabs-compact {
+    justify-content: center !important;
     overflow-x: hidden !important;
+    gap: 6px !important;
   }
 
   .sgd-nav-tabs .sgd-tab-btn,
@@ -20332,9 +20337,9 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
 
   .sgd-nav-tabs.sgd-nav-tabs-compact .sgd-tab-btn,
   body.sgd-theme-sgd .sgd-nav-tabs.sgd-nav-tabs-compact .sgd-tab-btn {
-    flex: 1 1 0% !important;
-    min-width: 0 !important;
-    max-width: 160px;
+    flex: 0 1 88px !important;
+    min-width: 68px !important;
+    max-width: 96px !important;
   }
 
   .sgd-nav-tabs .sgd-tab-btn .sgd-nav-ico {
@@ -21095,14 +21100,13 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
     display: none !important;
   }
 
-  /* Show burger button inside sticky bottom nav bar, pinned on the right edge */
+  /* Show burger button inside sticky bottom nav bar, rightmost item */
   .sgd-nav-tabs .sgd-tab-btn.sgd-bottom-burger-btn,
   body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-bottom-burger-btn {
     display: flex !important;
     cursor: pointer;
     background: transparent;
     font-family: var(--sgd-font-sans, 'Plus Jakarta Sans', sans-serif);
-    margin-left: auto !important;
   }
 
   /* When nav has many scrollable tabs (Manager/Director/Admin), pin MENU to right edge */
