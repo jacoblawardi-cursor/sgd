@@ -21189,3 +21189,99 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
     transform: translateY(0);
   }
 }
+
+/* ==========================================================================
+   HIDE XP & HP BARS INSIDE MOBILE BURGER DRAWER — KEEP THEM ON PROFILE PAGE
+   ========================================================================== */
+@media (max-width: 900px) {
+  .sgd-top-hud .sgd-hud-inner .sgd-user-hp-hud,
+  .sgd-top-hud .sgd-hud-inner .sgd-fancy-xp-wrap {
+    display: none !important;
+  }
+}
+
+.sgd-profile-vitals-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  max-width: 560px;
+}
+
+.sgd-profile-vital-item {
+  background: var(--sgd-ivory, #F8F5EE);
+  border: 1.5px solid var(--sgd-border, #E2DDD2);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.sgd-profile-vital-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  margin-bottom: 5px;
+}
+
+.sgd-profile-vital-lbl {
+  font-weight: 800;
+  color: var(--sgd-charcoal, #1F2421);
+}
+
+.sgd-profile-vital-val {
+  font-weight: 800;
+  color: var(--sgd-charcoal, #1F2421);
+  font-size: 11.5px;
+}
+
+.sgd-profile-vital-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(31, 36, 33, 0.12);
+  overflow: hidden;
+}
+
+.sgd-profile-vital-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.sgd-profile-vital-item.is-hp .sgd-profile-vital-fill {
+  background: #16A34A;
+}
+
+.sgd-profile-vital-item.is-hp.is-warning {
+  border-color: var(--sgd-amber-border, #F59E0B);
+  background: var(--sgd-amber-tint, #FEF3C7);
+}
+.sgd-profile-vital-item.is-hp.is-warning .sgd-profile-vital-fill {
+  background: #D97706;
+}
+
+.sgd-profile-vital-item.is-hp.is-critical,
+.sgd-profile-vital-item.is-hp.is-ko {
+  border-color: var(--sgd-red-border, #FCA5A5);
+  background: var(--sgd-red-tint, #FEE2E2);
+}
+.sgd-profile-vital-item.is-hp.is-critical .sgd-profile-vital-fill,
+.sgd-profile-vital-item.is-hp.is-ko .sgd-profile-vital-fill {
+  background: #DC2626;
+}
+
+.sgd-profile-vital-item.is-xp {
+  border-color: var(--sgd-forest-border, #B8D4C8);
+  background: var(--sgd-forest-tint, #EAF3EF);
+}
+.sgd-profile-vital-item.is-xp .sgd-profile-vital-fill {
+  background: linear-gradient(90deg, #1F4E3D 0%, #D4A017 100%);
+}
+
+@media (max-width: 640px) {
+  .sgd-profile-vitals-bars {
+    grid-template-columns: 1fr;
+    max-width: 100%;
+  }
+}

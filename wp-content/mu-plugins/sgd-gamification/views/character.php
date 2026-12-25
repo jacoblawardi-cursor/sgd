@@ -8,6 +8,9 @@ $user_login = $current_user ? $current_user->user_login : 'hero';
 $display_name = $is_logged_in ? $current_user->display_name : 'Highlord Adraal';
 
 $xp_data = sgd_get_user_xp_data( $user_id );
+$user_hp_data = ( $is_logged_in && function_exists( 'sgd_get_user_hp_data' ) )
+    ? sgd_get_user_hp_data( $user_id )
+    : [ 'hp' => 100, 'max_hp' => 100, 'percent' => 100, 'status' => 'healthy', 'is_ko' => false ];
 $user_diamonds = sgd_get_diamonds( $user_id );
 $job_class = sgd_get_user_job_class( $user_id );
 $user_avatar = sgd_get_user_avatar( $user_id );
@@ -78,6 +81,31 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
                         <?php echo esc_html( $xp_data['faction'] ); ?>
                     </span>
                 </div>
+
+                <!-- PROFILE HP & XP PROGRESS BARS -->
+                <?php if ( $is_logged_in ): ?>
+                    <div class="sgd-profile-vitals-bars">
+                        <div class="sgd-profile-vital-item is-hp is-<?php echo esc_attr( $user_hp_data['status'] ); ?>" title="HP Anda: <?php echo (int) $user_hp_data['hp']; ?> / <?php echo (int) $user_hp_data['max_hp']; ?> HP • Tugas yang belum selesai mengurangi HP setiap hari sesuai Rank.">
+                            <div class="sgd-profile-vital-row">
+                                <span class="sgd-profile-vital-lbl"><?php echo ! empty( $user_hp_data['is_ko'] ) ? '💀 KO!' : '❤️ HP'; ?></span>
+                                <strong class="sgd-profile-vital-val"><?php echo (int) $user_hp_data['hp']; ?> / <?php echo (int) $user_hp_data['max_hp']; ?></strong>
+                            </div>
+                            <div class="sgd-profile-vital-track">
+                                <div class="sgd-profile-vital-fill" style="width:<?php echo (int) $user_hp_data['percent']; ?>%;"></div>
+                            </div>
+                        </div>
+
+                        <div class="sgd-profile-vital-item is-xp" title="Experience: <?php echo number_format( (int) $xp_data['total_xp'] ); ?> Total XP • <?php echo number_format( (int) $xp_data['xp_in_level'] ); ?> / <?php echo number_format( (int) $xp_data['xp_needed'] ); ?> XP (<?php echo (int) $xp_data['percent']; ?>%) ke Level <?php echo min( 60, (int) $xp_data['level'] + 1 ); ?>">
+                            <div class="sgd-profile-vital-row">
+                                <span class="sgd-profile-vital-lbl">👑 LVL <?php echo (int) $xp_data['level']; ?> XP</span>
+                                <strong class="sgd-profile-vital-val"><?php echo number_format( (int) $xp_data['xp_in_level'] ); ?> / <?php echo number_format( (int) $xp_data['xp_needed'] ); ?> XP (<?php echo (int) $xp_data['percent']; ?>%)</strong>
+                            </div>
+                            <div class="sgd-profile-vital-track">
+                                <div class="sgd-profile-vital-fill" style="width:<?php echo (int) $xp_data['percent']; ?>%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <!-- Quick Action: Switch RPG Class (Locked when sgd_lock_avatar_change is active) -->
