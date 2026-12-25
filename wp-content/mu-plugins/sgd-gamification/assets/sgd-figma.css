@@ -1361,11 +1361,16 @@ body.sgd-theme-sgd .sgd-mytask-card {
   border: 1px solid var(--fig-border) !important;
   border-radius: 12px !important;
   padding: 13px 14px !important;
-  display: flex !important;
+  display: flex;
   flex-direction: column !important;
   align-items: stretch !important;
   gap: 10px !important;
   box-shadow: none !important;
+}
+
+body.sgd-theme-sgd .sgd-mytask-card.is-filtered-out,
+body.sgd-theme-sgd .sgd-mytask-project-group.is-filtered-out {
+  display: none !important;
 }
 
 body.sgd-theme-sgd .sgd-mytask-card.is-pending {

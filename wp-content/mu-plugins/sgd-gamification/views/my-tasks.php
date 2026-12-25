@@ -105,8 +105,8 @@ if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_dt'" ) === $table_dt ) {
 }
 $total_all_tasks = count( $my_items ) + count( $my_daily_tasks );
 
-// Default filter: match Figma 60:711 (Semua first & active when 0 active tasks, or Semua first matching Figma)
-$default_filter = 'all';
+// Default to Aktif when there are active tasks (so newly assigned work appears immediately at top); fall back to Semua if 0 active
+$default_filter = ( $open_cnt > 0 ) ? 'open' : 'all';
 
 // Daily Spin Wheel (Bonus Harian) status
 $has_spun_today_task = ( get_user_meta( $current_user_id, 'sgd_last_wheel_spin', true ) === $today_ymd );
@@ -152,10 +152,10 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         </div>
 
         <div class="sgd-todo-filter-pills sgd-fig-five-pills" id="sgd-mytask-filter-pills">
-            <button type="button" class="sgd-todo-pill is-active" data-filter="all">
+            <button type="button" class="sgd-todo-pill <?php echo $default_filter === 'all' ? 'is-active' : ''; ?>" data-filter="all">
                 Semua <span><?php echo (int) $total_all_tasks; ?></span>
             </button>
-            <button type="button" class="sgd-todo-pill" data-filter="open">
+            <button type="button" class="sgd-todo-pill <?php echo $default_filter === 'open' ? 'is-active' : ''; ?>" data-filter="open">
                 Aktif <span><?php echo (int) $open_cnt; ?></span>
             </button>
             <button type="button" class="sgd-todo-pill" data-filter="urgent">
@@ -389,13 +389,14 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             }
 
             uasort( $project_groups, function( $a, $b ) {
-                $a_has_proj = $a['project_id'] > 0 ? 1 : 0;
-                $b_has_proj = $b['project_id'] > 0 ? 1 : 0;
-                if ( $a_has_proj !== $b_has_proj ) return $b_has_proj - $a_has_proj;
+                // Always prioritize groups that have active/open tasks at the top
                 $a_has_open = $a['open_cnt'] > 0 ? 1 : 0;
                 $b_has_open = $b['open_cnt'] > 0 ? 1 : 0;
                 if ( $a_has_open !== $b_has_open ) return $b_has_open - $a_has_open;
                 if ( $a['urgent_cnt'] !== $b['urgent_cnt'] ) return $b['urgent_cnt'] - $a['urgent_cnt'];
+                $a_has_proj = $a['project_id'] > 0 ? 1 : 0;
+                $b_has_proj = $b['project_id'] > 0 ? 1 : 0;
+                if ( $a_has_proj !== $b_has_proj ) return $b_has_proj - $a_has_proj;
                 return strcasecmp( $a['name'], $b['name'] );
             } );
             ?>
@@ -937,10 +938,12 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 else if (activeFilter === 'urgent' && !urgent) ok = false;
                 else if (activeFilter === 'overdue' && !overdue) ok = false;
                 if (ok && q && txt.indexOf(q) === -1) ok = false;
+                card.classList.toggle('is-filtered-out', !ok);
                 card.style.display = ok ? '' : 'none';
                 if (ok) visibleInGroup++;
             });
 
+            group.classList.toggle('is-filtered-out', visibleInGroup === 0);
             group.style.display = visibleInGroup > 0 ? '' : 'none';
             totalVisible += visibleInGroup;
         });
