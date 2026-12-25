@@ -688,6 +688,20 @@ $mobile_admin_alert_count = ( $is_admin ? ( $sos_count + $pending_orders_count +
                 <?php endif; ?>
             </a>
         <?php endif; ?>
+
+        <!-- MOBILE STICKY BOTTOM BAR BURGER MENU BUTTON (<= 768px ONLY) -->
+        <button type="button"
+                class="sgd-tab-btn sgd-bottom-burger-btn"
+                id="sgd-bottom-burger-toggle"
+                aria-expanded="false"
+                aria-controls="sgd-hud-drawer"
+                title="Menu Cepat &amp; Profil">
+            <span class="sgd-nav-ico sgd-mobile-toggle-icon" aria-hidden="true">☰</span>
+            <span class="sgd-nav-lbl">MENU</span>
+            <?php if ( $mobile_admin_alert_count > 0 ): ?>
+                <span class="sgd-badge-count sgd-badge-red"><?php echo (int) $mobile_admin_alert_count; ?></span>
+            <?php endif; ?>
+        </button>
     </nav>
 
     <!-- HERO TITLE ARMORY MODAL -->

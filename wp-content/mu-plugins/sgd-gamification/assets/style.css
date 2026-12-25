@@ -21081,3 +21081,111 @@ body.sgd-theme-sgd .sgd-todo-table tbody tr.is-urgent-row {
   background: var(--sgd-red-tint);
   color: var(--sgd-red);
 }
+
+/* ==========================================================================
+   MOBILE BOTTOM STICKY BAR — BURGER MENU BUTTON & SLIDE-UP DRAWER (<= 768px)
+   ========================================================================== */
+.sgd-bottom-burger-btn {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  /* Hide top-bar burger button on phones since it lives in the sticky bottom bar */
+  .sgd-hud-mobile-quick .sgd-mobile-hud-toggle {
+    display: none !important;
+  }
+
+  /* Show burger button inside sticky bottom nav bar, pinned on the right edge */
+  .sgd-nav-tabs .sgd-tab-btn.sgd-bottom-burger-btn,
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-bottom-burger-btn {
+    display: flex !important;
+    cursor: pointer;
+    background: transparent;
+    font-family: var(--sgd-font-sans, 'Plus Jakarta Sans', sans-serif);
+    margin-left: auto !important;
+  }
+
+  /* When nav has many scrollable tabs (Manager/Director/Admin), pin MENU to right edge */
+  .sgd-nav-tabs:not(.sgd-nav-tabs-compact) .sgd-bottom-burger-btn {
+    position: sticky !important;
+    right: -8px !important;
+    z-index: 5 !important;
+    padding-left: 10px !important;
+    padding-right: 12px !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs:not(.sgd-nav-tabs-compact) .sgd-bottom-burger-btn {
+    background: rgba(255, 253, 249, 0.98) !important;
+    box-shadow: -8px 0 12px rgba(255, 253, 249, 0.96) !important;
+  }
+
+  body.sgd-theme-genshin .sgd-nav-tabs:not(.sgd-nav-tabs-compact) .sgd-bottom-burger-btn {
+    background: rgba(18, 25, 48, 0.98) !important;
+    box-shadow: -8px 0 12px rgba(18, 25, 48, 0.96) !important;
+  }
+
+  body.sgd-theme-hearthstone .sgd-nav-tabs:not(.sgd-nav-tabs-compact) .sgd-bottom-burger-btn {
+    background: rgba(30, 16, 8, 0.98) !important;
+    box-shadow: -8px 0 12px rgba(30, 16, 8, 0.96) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-tab-btn.sgd-bottom-burger-btn.is-open {
+    background: var(--sgd-forest) !important;
+    border-color: var(--sgd-forest) !important;
+    color: #FFFFFF !important;
+  }
+
+  .sgd-nav-tabs .sgd-tab-btn.sgd-bottom-burger-btn.is-open {
+    background: #1F4E3D !important;
+    color: #FFFFFF !important;
+  }
+
+  /* Prevent backdrop-filter on .sgd-top-hud from trapping fixed bottom-sheet drawer */
+  body.sgd-theme-genshin .sgd-top-hud,
+  body.sgd-theme-hearthstone .sgd-top-hud {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Open HUD / Quick Menu drawer as a slide-up bottom sheet right above the sticky bottom bar */
+  .sgd-top-hud.is-mobile-open .sgd-hud-inner {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+    top: auto !important;
+    z-index: 1190 !important;
+    max-height: calc(100dvh - 130px) !important;
+    padding: 16px 14px 18px !important;
+    border-radius: 18px 18px 0 0 !important;
+    border-top: 2px solid var(--sgd-forest, #1F4E3D) !important;
+    box-shadow: 0 -12px 36px rgba(31, 36, 33, 0.24) !important;
+    overflow-y: auto !important;
+    animation: sgdSlideUpSheet 0.18s ease-out !important;
+  }
+
+  body.sgd-theme-sgd .sgd-top-hud.is-mobile-open .sgd-hud-inner {
+    background: #FFFDF9 !important;
+  }
+
+  body.sgd-theme-genshin .sgd-top-hud.is-mobile-open .sgd-hud-inner {
+    background: rgba(18, 25, 48, 0.98) !important;
+    border-top-color: rgba(245, 196, 105, 0.7) !important;
+  }
+
+  body.sgd-theme-hearthstone .sgd-top-hud.is-mobile-open .sgd-hud-inner {
+    background: rgba(30, 16, 8, 0.98) !important;
+    border-top-color: #d4a017 !important;
+  }
+}
+
+@keyframes sgdSlideUpSheet {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

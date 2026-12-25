@@ -393,25 +393,34 @@ document.addEventListener('DOMContentLoaded', function() {
     // ==========================================
     const topHud = document.getElementById('sgd-top-hud');
     const mobileHudToggle = document.getElementById('sgd-mobile-hud-toggle');
-    if (topHud && mobileHudToggle) {
-        const toggleIcon = mobileHudToggle.querySelector('.sgd-mobile-toggle-icon');
-
+    const bottomBurgerToggle = document.getElementById('sgd-bottom-burger-toggle');
+    const burgerTriggers = [mobileHudToggle, bottomBurgerToggle].filter(Boolean);
+    if (topHud && burgerTriggers.length > 0) {
         function setMobileHudOpen(open) {
             topHud.classList.toggle('is-mobile-open', open);
-            mobileHudToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-            if (toggleIcon) {
-                toggleIcon.textContent = open ? '✕' : '☰';
-            }
+            document.body.classList.toggle('sgd-mobile-drawer-open', open);
+            burgerTriggers.forEach(function(btn) {
+                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                btn.classList.toggle('is-open', open);
+                const icon = btn.querySelector('.sgd-mobile-toggle-icon');
+                if (icon) {
+                    icon.textContent = open ? '✕' : '☰';
+                }
+            });
         }
 
-        mobileHudToggle.addEventListener('click', function(e) {
-            e.stopPropagation();
-            AudioEngine.playClick();
-            setMobileHudOpen(!topHud.classList.contains('is-mobile-open'));
+        burgerTriggers.forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                AudioEngine.playClick();
+                setMobileHudOpen(!topHud.classList.contains('is-mobile-open'));
+            });
         });
 
         document.addEventListener('click', function(e) {
-            if (topHud.classList.contains('is-mobile-open') && !topHud.contains(e.target)) {
+            if (!topHud.classList.contains('is-mobile-open')) return;
+            const clickedTrigger = burgerTriggers.some(function(btn) { return btn.contains(e.target); });
+            if (!topHud.contains(e.target) && !clickedTrigger) {
                 setMobileHudOpen(false);
             }
         });
