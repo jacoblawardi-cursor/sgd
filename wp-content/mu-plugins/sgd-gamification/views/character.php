@@ -252,14 +252,12 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
         </div>
     </header>
 
-    <!-- SECONDARY SUBNAV TABS (CHARACTER, ACHIEVEMENTS, COLLECTIONS, RAID PROGRESSION, PLAYER VS PLAYER, REPUTATION) -->
+    <!-- SECONDARY SUBNAV TABS (CHARACTER, ACHIEVEMENTS, COLLECTIONS, REPUTATION) -->
     <nav class="sgd-armory-subnav">
         <div class="sgd-armory-subnav-inner">
             <button type="button" class="sgd-armory-nav-tab active" data-tab="character">CHARACTER</button>
             <button type="button" class="sgd-armory-nav-tab" data-tab="achievements">ACHIEVEMENTS</button>
             <button type="button" class="sgd-armory-nav-tab" data-tab="collections">COLLECTIONS</button>
-            <button type="button" class="sgd-armory-nav-tab" data-tab="raid">RAID PROGRESSION</button>
-            <button type="button" class="sgd-armory-nav-tab" data-tab="pvp">PLAYER VS PLAYER</button>
             <button type="button" class="sgd-armory-nav-tab" data-tab="reputation">REPUTATION</button>
         </div>
     </nav>
@@ -667,90 +665,7 @@ $class_meta = $class_titles[ $active_rpg_class ] ?? $class_titles['paladin'];
     </div>
 
     <!-- ======================================================== -->
-    <!-- TAB 4: RAID PROGRESSION -->
-    <!-- ======================================================== -->
-    <div class="sgd-armory-tab-pane" id="pane-raid">
-        <div class="sgd-pane-content-card">
-            <h2 style="font-family:var(--font-title); color:var(--wow-gold-light); font-size:22px; margin-bottom:12px;">
-                🏰 SPRINT RAID PROGRESSION
-            </h2>
-            <p style="color:#94a3b8; font-size:13px; margin-bottom:20px;">
-                Catatan penyelesaian target raid sprint tim dan peluncuran proyek besar Sunggiardi Construction (SGD).
-            </p>
-
-            <div class="sgd-raid-list">
-                <div class="sgd-raid-item cleared">
-                    <div class="sgd-raid-banner-icon">⚔️</div>
-                    <div class="sgd-raid-details">
-                        <div class="sgd-raid-title">Sprint Q1: The Emerald Nightmare (Inisiasi Sistem)</div>
-                        <div class="sgd-raid-status">7 / 7 Mythic Bosses Cleared (100%)</div>
-                    </div>
-                    <span class="sgd-raid-badge mythic">MYTHIC CLEARED</span>
-                </div>
-
-                <div class="sgd-raid-item cleared">
-                    <div class="sgd-raid-banner-icon">🔮</div>
-                    <div class="sgd-raid-details">
-                        <div class="sgd-raid-title">Sprint Q2: The Nighthold (Automasi & Workflow)</div>
-                        <div class="sgd-raid-status">10 / 10 Heroic Bosses Cleared (100%)</div>
-                    </div>
-                    <span class="sgd-raid-badge heroic">HEROIC CLEARED</span>
-                </div>
-
-                <div class="sgd-raid-item progress">
-                    <div class="sgd-raid-banner-icon">🔥</div>
-                    <div class="sgd-raid-details">
-                        <div class="sgd-raid-title">Sprint Q3: Tomb of Sargeras (Ekspansi Lapangan)</div>
-                        <div class="sgd-raid-status">6 / 9 Heroic Bosses Cleared (67%)</div>
-                    </div>
-                    <span class="sgd-raid-badge in-progress">IN PROGRESS</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ======================================================== -->
-    <!-- TAB 5: PLAYER VS PLAYER / HALL OF LEGENDS -->
-    <!-- ======================================================== -->
-    <div class="sgd-armory-tab-pane" id="pane-pvp">
-        <div class="sgd-pane-content-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:10px;">
-                <div>
-                    <h2 style="font-family:var(--font-title); color:var(--wow-gold-light); font-size:22px; margin-bottom:4px;">
-                        ⚔️ HALL OF LEGENDS & GUILD DUELS
-                    </h2>
-                    <p style="color:#94a3b8; font-size:13px;">
-                        Peringkat hero teratas dan perolehan Kudos antar sesama pejuang divisi.
-                    </p>
-                </div>
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'leaderboard' ) ); ?>" class="sgd-btn sgd-btn-gold">
-                    Buka Hall of Legends ➔
-                </a>
-            </div>
-
-            <div class="sgd-pvp-stats-row">
-                <div class="sgd-pvp-stat-box">
-                    <div class="sgd-pvp-stat-num" style="color:#00e5ff;"><?php echo $xp_data['level']; ?></div>
-                    <div class="sgd-pvp-stat-lbl">Hero Level</div>
-                </div>
-                <div class="sgd-pvp-stat-box">
-                    <div class="sgd-pvp-stat-num" style="color:#ffd700;"><?php echo number_format( $xp_data['total_xp'] ); ?></div>
-                    <div class="sgd-pvp-stat-lbl">Lifetime XP</div>
-                </div>
-                <div class="sgd-pvp-stat-box">
-                    <div class="sgd-pvp-stat-num" style="color:#a335ee;"><?php echo $xp_data['kudos_received']; ?></div>
-                    <div class="sgd-pvp-stat-lbl">Honor Kudos Received</div>
-                </div>
-                <div class="sgd-pvp-stat-box">
-                    <div class="sgd-pvp-stat-num" style="color:#2ecc71;"><?php echo $streak_info['best']; ?> Days</div>
-                    <div class="sgd-pvp-stat-lbl">Best Streak Record</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ======================================================== -->
-    <!-- TAB 6: REPUTATION -->
+    <!-- TAB 4: REPUTATION -->
     <!-- ======================================================== -->
     <div class="sgd-armory-tab-pane" id="pane-reputation">
         <div class="sgd-pane-content-card">
