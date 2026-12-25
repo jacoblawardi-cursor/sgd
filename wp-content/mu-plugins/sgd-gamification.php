@@ -3818,7 +3818,7 @@ function sgd_handle_form_actions() {
         }
         wp_set_current_user( $user->ID );
         sgd_set_flash( 'success', 'Welcome back, brave hero ' . esc_html( $user->display_name ) . '!' );
-        wp_safe_redirect( sgd_get_portal_url() );
+        wp_safe_redirect( sgd_get_portal_url( 'task' ) );
         exit;
     }
 
@@ -8623,10 +8623,10 @@ function sgd_render_portal_override() {
         }
     }
 
-    // Logged-in users visiting the bare homepage default to ?sgd_page=daily
+    // Logged-in users visiting the bare homepage default to ?sgd_page=task
     $req_method = strtoupper( $_SERVER['REQUEST_METHOD'] ?? 'GET' );
     if ( is_user_logged_in() && ! isset( $_GET['sgd_page'] ) && in_array( $req_method, [ 'GET', 'HEAD' ], true ) ) {
-        $default_url = sgd_get_portal_url( 'daily' );
+        $default_url = sgd_get_portal_url( 'task' );
         if ( ! empty( $_GET['sgd_date'] ) ) {
             $default_url = add_query_arg( 'sgd_date', sanitize_text_field( $_GET['sgd_date'] ), $default_url );
         }

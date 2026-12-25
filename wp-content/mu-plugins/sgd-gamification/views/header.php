@@ -8,7 +8,7 @@ $user_diamonds = sgd_get_diamonds( $user_id );
 $is_admin = current_user_can( 'administrator' );
 $user_role_tier = ( $is_logged_in && function_exists( 'sgd_get_user_role_tier' ) ) ? sgd_get_user_role_tier( $user_id ) : 'teknisi';
 $is_teknisi_nav = ( $is_logged_in && $user_role_tier === 'teknisi' );
-$default_tab = $is_logged_in ? ( $is_teknisi_nav ? 'task' : 'daily' ) : 'home';
+$default_tab = $is_logged_in ? 'task' : 'home';
 $active_tab = sanitize_text_field( $_GET['sgd_page'] ?? $default_tab );
 if ( $active_tab === 'hari-ini' ) $active_tab = 'home';
 $active_theme = function_exists( 'sgd_get_current_theme' ) ? sgd_get_current_theme() : 'sgd';
