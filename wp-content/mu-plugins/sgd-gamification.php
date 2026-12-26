@@ -47,6 +47,9 @@ if ( file_exists( SGD_PLUGIN_DIR . '/includes/guilds.php' ) ) {
 if ( file_exists( SGD_PLUGIN_DIR . '/includes/operations-suite.php' ) ) {
     require_once SGD_PLUGIN_DIR . '/includes/operations-suite.php';
 }
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/daily-quest.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/daily-quest.php';
+}
 
 // 1. Database & Role Setup
 function sgd_install_database() {
@@ -1652,95 +1655,54 @@ function sgd_get_user_wheel_eligibility( $user_id = 0 ) {
         return [
             'unlocked'        => false,
             'completed_today' => 0,
-            'remaining_today' => 1,
-            'required_today'  => 1,
+            'remaining_today' => 4,
+            'required_today'  => 4,
+            'pending_today'   => 0,
             'remaining_todo'  => 0,
             'remaining_daily' => 0,
             'reason'          => 'Silakan masuk terlebih dahulu untuk membuka Bonus Harian.',
         ];
     }
 
-    global $wpdb;
-    $today              = current_time( 'Y-m-d' );
-    $todo_done_today    = 0;
-    $daily_done_today   = 0;
-    $remaining_daily    = 0;
-    $assigned_daily_cnt = 0;
+    $today = current_time( 'Y-m-d' );
+    if ( function_exists( 'sgd_get_user_daily_quest_summary' ) ) {
+        $dq            = sgd_get_user_daily_quest_summary( $user_id, $today );
+        $ver_cnt       = (int) ( $dq['verified_count'] ?? 0 );
+        $pend_cnt      = (int) ( $dq['pending_count'] ?? 0 );
+        $target        = 4;
+        $unlocked      = ( $ver_cnt >= $target );
+        $done_for_prog = min( $target, $ver_cnt );
+        $rem           = max( 0, $target - $ver_cnt );
 
-    // 1. Check To Do List / Task completions today (including pending verification submissions by Teknisi)
-    $table_todo = $wpdb->prefix . 'sgd_todo_list';
-    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_todo'" ) === $table_todo ) {
-        $todo_done_today = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_todo` WHERE status IN ('closed', 'pending_verification') AND completed_by = %d AND DATE(completed_at) = %s",
-            $user_id,
-            $today
-        ) );
-    }
-
-    // 2. Check Daily Tasks table (wp_sgd_tasks)
-    $table_tasks = $wpdb->prefix . 'sgd_tasks';
-    if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_tasks'" ) === $table_tasks ) {
-        $daily_done_today = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND completed_by = %d AND status IN ('completed', 'submitted', 'pending_verification') AND DATE(completed_time) = %s",
-            $user_id,
-            $today
-        ) );
-        $remaining_daily = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND assigned_to = %d AND status IN ('open', 'in_progress', 'needs_revision') AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
-            $user_id,
-            $today
-        ) );
-        $assigned_daily_cnt = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM `$table_tasks` WHERE type = 'daily' AND assigned_to = %d AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)",
-            $user_id,
-            $today
-        ) );
-    }
-
-    // 3. Fallback check on sgd_task_logs in case a recurring daily task was reset after completion today
-    if ( $daily_done_today === 0 ) {
-        $table_logs = $wpdb->prefix . 'sgd_task_logs';
-        if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_logs'" ) === $table_logs ) {
-            $daily_done_today = (int) $wpdb->get_var( $wpdb->prepare(
-                "SELECT COUNT(*) FROM `$table_logs` WHERE user_id = %d AND task_type = 'daily' AND DATE(completed_time) = %s",
-                $user_id,
-                $today
-            ) );
+        if ( $unlocked ) {
+            $reason = "Daily Complete tercapai ({$ver_cnt} dari 7 kategori terverifikasi)! Roda Bonus Harian kini terbuka.";
+        } else {
+            $pend_txt = $pend_cnt > 0 ? " ({$pend_cnt} kategori sedang menunggu verifikasi supervisor)." : '.';
+            $reason   = "Capai minimal 4 dari 7 kategori Daily Quest terverifikasi untuk membuka Bonus Harian. Saat ini {$ver_cnt}/4 terverifikasi{$pend_txt}";
         }
-    }
 
-    $completed_today = $todo_done_today + $daily_done_today;
-
-    if ( $assigned_daily_cnt > 0 ) {
-        // User has directly assigned daily task(s): unlock once daily task(s) are finished (other To Do tasks don't block)
-        $remaining_today = $remaining_daily;
-        $required_today  = max( 1, $assigned_daily_cnt );
-        $done_for_prog   = min( $required_today, max( $daily_done_today, $assigned_daily_cnt - $remaining_daily ) );
-        $unlocked        = ( $remaining_daily === 0 && ( $daily_done_today >= 1 || $completed_today >= 1 ) );
-    } else {
-        // No directly-assigned daily task: unlock as soon as at least 1 task is completed today
-        $remaining_today = ( $completed_today >= 1 ) ? 0 : 1;
-        $required_today  = 1;
-        $done_for_prog   = min( 1, $completed_today );
-        $unlocked        = ( $completed_today >= 1 );
-    }
-
-    if ( $unlocked ) {
-        $reason = 'Tugas harian Anda sudah selesai! Roda Bonus Harian kini terbuka.';
-    } elseif ( $assigned_daily_cnt > 0 && $remaining_daily > 0 ) {
-        $reason = "Selesaikan {$remaining_daily} Tugas Harian Anda hari ini terlebih dahulu untuk membuka Bonus Harian (tidak perlu menyelesaikan semua tugas proyek hari ini).";
-    } else {
-        $reason = 'Selesaikan minimal 1 tugas Anda hari ini terlebih dahulu untuk membuka Bonus Harian.';
+        return [
+            'unlocked'        => $unlocked,
+            'completed_today' => $done_for_prog,
+            'remaining_today' => $rem,
+            'required_today'  => $target,
+            'pending_today'   => $pend_cnt,
+            'verified_total'  => $ver_cnt,
+            'remaining_todo'  => 0,
+            'remaining_daily' => $rem,
+            'reason'          => $reason,
+        ];
     }
 
     return [
-        'unlocked'        => $unlocked,
-        'completed_today' => $done_for_prog,
-        'remaining_today' => $remaining_today,
-        'required_today'  => $required_today,
+        'unlocked'        => false,
+        'completed_today' => 0,
+        'remaining_today' => 4,
+        'required_today'  => 4,
+        'pending_today'   => 0,
         'remaining_todo'  => 0,
-        'remaining_daily' => $remaining_daily,
-        'reason'          => $reason,
+        'remaining_daily' => 4,
+        'reason'          => 'Capai minimal 4 dari 7 kategori Daily Quest terverifikasi untuk membuka Bonus Harian.',
     ];
 }
 
@@ -1782,7 +1744,8 @@ function sgd_run_daily_reset() {
              proof_notes = NULL,
              verified_by = 0,
              verified_time = NULL,
-             verification_notes = NULL
+             verification_notes = NULL,
+             revision_count = 0
          WHERE type = 'daily' AND (category IS NULL OR category != 'Promotion Evaluation')"
     );
 
@@ -7147,12 +7110,22 @@ function sgd_handle_form_actions() {
             }
             $task_id = (int) ( $_POST['task_id'] ?? 0 );
             $rev_notes = sanitize_textarea_field( wp_unslash( $_POST['revision_notes'] ?? 'Mohon lengkapi bukti foto dan submit ulang.' ) );
-            $wpdb->update( $table_tasks, [
-                'status'             => 'needs_revision',
-                'verified_by'        => $current_user_id,
-                'verified_time'      => current_time( 'mysql' ),
-                'verification_notes' => $rev_notes,
-            ], [ 'id' => $task_id ] );
+            if ( function_exists( 'sgd_ensure_daily_quest_schema' ) ) {
+                sgd_ensure_daily_quest_schema();
+            }
+            $wpdb->query( $wpdb->prepare(
+                "UPDATE `$table_tasks`
+                 SET status = 'needs_revision',
+                     verified_by = %d,
+                     verified_time = %s,
+                     verification_notes = %s,
+                     revision_count = COALESCE(revision_count, 0) + 1
+                 WHERE id = %d",
+                $current_user_id,
+                current_time( 'mysql' ),
+                $rev_notes,
+                $task_id
+            ) );
 
             sgd_set_flash( 'success', '↩️ Tugas harian dikembalikan ke status Needs Revision dengan catatan supervisor.' );
             $redirect_to = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );

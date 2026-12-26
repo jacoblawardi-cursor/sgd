@@ -1222,13 +1222,24 @@ function sgd_handle_todo_list_actions() {
             exit;
         }
 
-        $wpdb->update( $table, [
-            'status'             => 'needs_revision',
-            'verified_by'        => $current_user_id,
-            'verified_at'        => $now,
-            'verification_notes' => $rev_notes,
-            'updated_at'         => $now,
-        ], [ 'id' => $item_id ] );
+        if ( function_exists( 'sgd_ensure_daily_quest_schema' ) ) {
+            sgd_ensure_daily_quest_schema();
+        }
+        $wpdb->query( $wpdb->prepare(
+            "UPDATE `$table`
+             SET status = 'needs_revision',
+                 verified_by = %d,
+                 verified_at = %s,
+                 verification_notes = %s,
+                 revision_count = COALESCE(revision_count, 0) + 1,
+                 updated_at = %s
+             WHERE id = %d",
+            $current_user_id,
+            $now,
+            $rev_notes,
+            $now,
+            $item_id
+        ) );
 
         sgd_set_flash( 'success', "↩️ Permintaan revisi dikirim untuk \"{$item->title}\". Tugas dikembalikan ke Teknisi." );
         wp_safe_redirect( $todo_url );

@@ -429,19 +429,32 @@ $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'ov
             <?php endforeach; ?>
         <?php endif; ?>
 
-        <!-- ULASAN DAILY QUEST CARD -->
-        <a href="<?php echo esc_url( $verif_queue_url ); ?>" class="sgd-fig-nav-card" style="flex-direction:column; align-items:stretch; gap:6px;">
+        <!-- ULASAN DAILY QUEST CARD (FIGMA 61:2062 — INCLUDES 4-OF-7 CATEGORY SUBMISSIONS) -->
+        <?php
+        $home_dq_entries = function_exists( 'sgd_get_pending_daily_quest_entries' ) ? sgd_get_pending_daily_quest_entries( 10 ) : [];
+        $home_dq_cats    = function_exists( 'sgd_get_daily_quest_categories' ) ? sgd_get_daily_quest_categories() : [];
+        $home_dq_wait    = count( $home_dq_entries ) + count( $submitted_daily_tasks );
+        $home_dq_url     = sgd_get_portal_url( 'daily' ) . '#sgd-dq-supervisor-queue';
+        ?>
+        <a href="<?php echo esc_url( $home_dq_url ); ?>" class="sgd-fig-nav-card" style="flex-direction:column; align-items:stretch; gap:6px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                 <strong style="font-size:15.5px; color:var(--fig-ink);">Ulasan Daily Quest</strong>
                 <div style="display:inline-flex; align-items:center; gap:6px;">
-                    <span class="sgd-fig-pill <?php echo count( $submitted_daily_tasks ) > 0 ? 'is-amber' : 'is-green'; ?>">
-                        <span class="sgd-fig-dot"></span> <?php echo count( $submitted_daily_tasks ); ?> menunggu
+                    <span class="sgd-fig-pill <?php echo $home_dq_wait > 0 ? 'is-amber' : 'is-green'; ?>">
+                        <span class="sgd-fig-dot"></span> <?php echo (int) $home_dq_wait; ?> menunggu
                     </span>
                     <span style="color:var(--fig-forest);"><?php echo $ico_home ? $ico_home( 'chevron', 17 ) : '›'; ?></span>
                 </div>
             </div>
             <div style="font-size:13px; color:var(--fig-muted);">
-                <?php if ( ! empty( $submitted_daily_tasks ) ):
+                <?php if ( ! empty( $home_dq_entries ) ):
+                    $first_dqe   = $home_dq_entries[0];
+                    $first_dqe_u = get_user_by( 'id', (int) $first_dqe->user_id );
+                    $first_dqe_c = $home_dq_cats[ $first_dqe->category_key ]['label'] ?? ucfirst( $first_dqe->category_key );
+                ?>
+                    <strong style="color:var(--fig-ink);"><?php echo esc_html( $first_dqe_c ); ?></strong>
+                    <?php if ( $first_dqe_u ): ?> &middot; <?php echo esc_html( $first_dqe_u->display_name ); ?><?php endif; ?>
+                <?php elseif ( ! empty( $submitted_daily_tasks ) ):
                     $first_dq = $submitted_daily_tasks[0];
                     $first_dq_u = ! empty( $first_dq->completed_by ) ? get_user_by( 'id', (int) $first_dq->completed_by ) : null;
                 ?>

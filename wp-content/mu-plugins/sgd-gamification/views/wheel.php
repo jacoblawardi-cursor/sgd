@@ -124,16 +124,16 @@ $is_teknisi_wheel = ( $is_logged_in && function_exists( 'sgd_get_user_role_tier'
             <div class="sgd-spin-locked-card">
                 <div class="sgd-wheel-lock-badge">🔒 BONUS HARIAN TERKUNCI</div>
                 <h3 class="sgd-wheel-lock-title">
-                    Selesaikan Tugas Harian Terlebih Dahulu
+                    Capai 4 dari 7 Kategori Daily Quest
                 </h3>
                 <p class="sgd-wheel-lock-desc">
-                    <?php echo esc_html( $wheel_elig['reason'] ?? 'Selesaikan tugas harian Anda hari ini untuk membuka Spin Wheel.' ); ?>
+                    <?php echo esc_html( $wheel_elig['reason'] ?? 'Capai minimal 4 dari 7 kategori Daily Quest terverifikasi untuk membuka Bonus Harian.' ); ?>
                 </p>
 
                 <div class="sgd-wheel-lock-progress">
                     <div class="sgd-wheel-lock-progress-row">
-                        <span>Progres Tugas Hari Ini</span>
-                        <strong><?php echo $w_done; ?> / <?php echo $w_req; ?> Selesai</strong>
+                        <span>Kategori Daily Quest Terverifikasi</span>
+                        <strong><?php echo $w_done; ?> / <?php echo $w_req; ?> Terverifikasi</strong>
                     </div>
                     <div class="sgd-wheel-lock-bar">
                         <div class="sgd-wheel-lock-bar-fill" style="width:<?php echo $w_pct; ?>%;"></div>
@@ -141,14 +141,12 @@ $is_teknisi_wheel = ( $is_logged_in && function_exists( 'sgd_get_user_role_tier'
                 </div>
 
                 <div class="sgd-wheel-lock-actions">
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
-                        📌 Buka Tugas Saya
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-green">
+                        📋 Buka Daily Quest (4/7)
                     </a>
-                    <?php if ( ! $is_teknisi_wheel ): ?>
-                        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
-                            📜 Tugas Harian
-                        </a>
-                    <?php endif; ?>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-btn-blue">
+                        📌 Tugas Saya
+                    </a>
                 </div>
             </div>
         <?php elseif ( ! $has_spun_today ): ?>

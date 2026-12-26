@@ -689,14 +689,19 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         <?php endif; ?>
     </div>
 
-    <!-- BOTTOM DAILY QUEST & BONUS HARIAN STRIPS (MATCHING FIGMA 60:711) -->
-    <?php if ( ! empty( $my_daily_tasks ) ): ?>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-fig-daily-strip">
-            <?php echo $ico ? $ico( 'tasks', 19 ) : ''; ?>
-            <span>Daily Quest &middot; <?php echo (int) $daily_done_cnt; ?>/<?php echo count( $my_daily_tasks ); ?> terverifikasi</span>
-            <?php echo $ico ? $ico( 'chevron', 18 ) : '›'; ?>
-        </a>
-    <?php endif; ?>
+    <!-- BOTTOM DAILY QUEST (4 OF 7) & BONUS HARIAN STRIPS (MATCHING FIGMA 60:711) -->
+    <?php
+    $my_dq_sum = function_exists( 'sgd_get_user_daily_quest_summary' )
+        ? sgd_get_user_daily_quest_summary( $current_user_id, $today_ymd )
+        : [ 'verified_count' => 0, 'pending_count' => 0, 'target' => 4, 'is_complete' => false ];
+    $my_dq_ver  = (int) ( $my_dq_sum['verified_count'] ?? 0 );
+    $my_dq_pend = (int) ( $my_dq_sum['pending_count'] ?? 0 );
+    ?>
+    <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) ); ?>" class="sgd-fig-daily-strip">
+        <?php echo $ico ? $ico( 'tasks', 19 ) : ''; ?>
+        <span>Daily Quest &middot; <?php echo min( 4, $my_dq_ver ); ?>/4 terverifikasi<?php echo $my_dq_pend > 0 ? ' · ' . (int) $my_dq_pend . ' menunggu' : ''; ?></span>
+        <?php echo $ico ? $ico( 'chevron', 18 ) : '›'; ?>
+    </a>
 
     <?php if ( $has_spun_today_task ):
         $today_wheel_prize = get_user_meta( $current_user_id, 'sgd_last_wheel_reward', true ) ?: 'Hadiah Harian';

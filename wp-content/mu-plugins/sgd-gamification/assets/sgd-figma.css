@@ -1432,6 +1432,48 @@ body.sgd-theme-sgd .sgd-todo-status-badge.is-verified {
   gap: 10px;
 }
 
+.sgd-fig-dq-segments {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sgd-fig-dq-seg {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fig-border);
+  transition: background 0.2s ease;
+}
+
+.sgd-fig-dq-seg.is-verified {
+  background: var(--fig-forest);
+}
+
+.sgd-fig-dq-seg.is-pending {
+  background: #D9952B;
+}
+
+.sgd-fig-dq-row {
+  display: flex;
+  flex-direction: column;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--fig-border);
+  transition: background 0.14s ease;
+}
+
+.sgd-fig-dq-row:last-child {
+  border-bottom: none;
+}
+
+.sgd-fig-dq-row.is-tappable {
+  cursor: pointer;
+}
+
+.sgd-fig-dq-row.is-tappable:hover {
+  background: #FAF9F4;
+}
+
 @media (max-width: 640px) {
   .sgd-fig-form-grid-2 {
     grid-template-columns: 1fr;
