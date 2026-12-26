@@ -232,7 +232,7 @@ $hdr_hp_is_low = in_array( (string) ( $user_hp_data['status'] ?? 'healthy' ), [ 
                         </a>
                         <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'pmo' ) ? 'active' : ''; ?>">
                             <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'project', 18 ); ?></span>
-                            <span class="sgd-mb-lbl">PMO</span>
+                            <span class="sgd-mb-lbl">Portofolio Proyek</span>
                         </a>
                         <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'finance' ) ? 'active' : ''; ?>">
                             <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'gem', 18 ); ?></span>
@@ -611,7 +611,7 @@ $hdr_hp_is_low = in_array( (string) ( $user_hp_data['status'] ?? 'healthy' ), [ 
                 <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'doc', 20 ); ?></span><span class="sgd-nav-lbl">Work Setup</span>
             </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'pmo' ) ? 'active' : ''; ?>">
-                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'project', 20 ); ?></span><span class="sgd-nav-lbl">PMO</span>
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'project', 20 ); ?></span><span class="sgd-nav-lbl">Portofolio</span>
             </a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-tab-btn sgd-mob-secondary <?php echo ( $active_tab === 'finance' ) ? 'active' : ''; ?>">
                 <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'gem', 20 ); ?></span><span class="sgd-nav-lbl">Finance</span>

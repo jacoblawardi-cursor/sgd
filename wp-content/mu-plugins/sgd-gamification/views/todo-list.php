@@ -25,9 +25,10 @@ foreach ( $all_guilds as $gl ) {
 }
 $todo_items      = function_exists( 'sgd_get_todo_list_items' ) ? sgd_get_todo_list_items() : [];
 
-// Optional edit target (?edit_todo=ID) for Director / Manager / Admin
-$edit_todo_id = $can_manage ? (int) ( $_GET['edit_todo'] ?? 0 ) : 0;
-$edit_item    = null;
+// Optional edit target (?edit_todo=ID) or preselected project (?project_id=ID) for Director / Manager / Admin
+$edit_todo_id      = $can_manage ? (int) ( $_GET['edit_todo'] ?? 0 ) : 0;
+$preselect_proj_id = $can_manage ? (int) ( $_GET['project_id'] ?? 0 ) : 0;
+$edit_item         = null;
 if ( $edit_todo_id > 0 ) {
     foreach ( $todo_items as $ti ) {
         if ( (int) $ti->id === $edit_todo_id ) {
@@ -128,8 +129,8 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <?php echo $ico_todo ? $ico_todo( 'tasks', 15 ) : '📌'; ?> Tugas Saya
             </a>
             <?php if ( $can_manage ): ?>
-                <a href="<?php echo esc_url( $reg_project_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
-                    <?php echo $ico_todo ? $ico_todo( 'project', 15 ) : '🏗️'; ?> + Daftar Proyek
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
+                    <?php echo $ico_todo ? $ico_todo( 'project', 15 ) : '🏗️'; ?> Portofolio Proyek
                 </a>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
                     <?php echo $ico_todo ? $ico_todo( 'doc', 15 ) : '📋'; ?> Templat &amp; Impor
@@ -146,7 +147,7 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
 
     <!-- ADD / EDIT FORM (DIRECTOR, MANAGER & ADMIN ONLY — SGD IDENTITY THEME) -->
     <?php if ( $can_manage ): ?>
-        <div class="sgd-todo-editor-panel sgd-add-task-sgd-theme" id="sgd-todo-editor-panel" style="<?php echo ( $edit_item || empty( $todo_items ) ) ? '' : 'display:none;'; ?>">
+        <div class="sgd-todo-editor-panel sgd-add-task-sgd-theme" id="sgd-todo-editor-panel" style="<?php echo ( $edit_item || $preselect_proj_id > 0 || empty( $todo_items ) ) ? '' : 'display:none;'; ?>">
             <div class="sgd-todo-editor-head">
                 <strong><?php echo $edit_item ? '✏️ Edit To Do #' . (int) $edit_item->id : '➕ Tambah To Do Baru'; ?></strong>
                 <?php if ( $edit_item ): ?>
@@ -206,9 +207,12 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                         </label>
                         <select id="sgd-todo-project" name="project_id" class="sgd-form-select" required>
                             <option value="">— Pilih Proyek Terdaftar * —</option>
-                            <?php foreach ( $approved_projects as $pr ): ?>
-                                <option value="<?php echo (int) $pr->id; ?>" <?php selected( $edit_item ? (int) ( $edit_item->project_id ?? 0 ) : 0, (int) $pr->id ); ?>>
-                                    🏗️ <?php echo esc_html( $pr->name ); ?>
+                            <?php
+                            $sel_proj_val = $edit_item ? (int) ( $edit_item->project_id ?? 0 ) : $preselect_proj_id;
+                            foreach ( $approved_projects as $pr ):
+                            ?>
+                                <option value="<?php echo (int) $pr->id; ?>" <?php selected( $sel_proj_val, (int) $pr->id ); ?>>
+                                    🏗️ <?php echo esc_html( $pr->name . ( ( (string) ( $pr->complexity_mode ?? 'simple' ) ) === 'advanced' ? ' [Advanced]' : ' [Simple]' ) ); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>

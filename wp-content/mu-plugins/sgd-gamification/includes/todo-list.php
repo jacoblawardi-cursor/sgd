@@ -535,10 +535,15 @@ function sgd_handle_todo_list_actions() {
     }
 
     $return_page = sanitize_text_field( $_POST['return_page'] ?? 'todo-list' );
-    if ( ! in_array( $return_page, [ 'todo-list', 'task' ], true ) ) {
+    if ( ! in_array( $return_page, [ 'todo-list', 'task', 'pmo' ], true ) ) {
         $return_page = 'todo-list';
     }
-    $todo_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
+    $return_pid = max( 0, (int) ( $_POST['return_project_id'] ?? 0 ) );
+    if ( $return_page === 'pmo' && $return_pid > 0 ) {
+        $todo_url = add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => $return_pid ], home_url( '/' ) );
+    } else {
+        $todo_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
+    }
 
     if ( ! is_user_logged_in() ) {
         if ( function_exists( 'sgd_set_flash' ) ) {

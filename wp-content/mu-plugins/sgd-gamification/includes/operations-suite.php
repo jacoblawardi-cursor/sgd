@@ -51,6 +51,30 @@ function sgd_ensure_operations_suite_schema() {
         if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'pic_user_id'" ) ) {
             $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN pic_user_id BIGINT UNSIGNED NOT NULL DEFAULT 0" );
         }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'business_purpose'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN business_purpose VARCHAR(30) NOT NULL DEFAULT 'klien'" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'complexity_mode'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN complexity_mode VARCHAR(20) NOT NULL DEFAULT 'simple'" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'execution_pattern'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN execution_pattern VARCHAR(30) NOT NULL DEFAULT 'one_time'" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'business_category'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN business_category VARCHAR(100) DEFAULT NULL" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'client_property'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN client_property VARCHAR(255) DEFAULT NULL" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'start_date'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN start_date DATE DEFAULT NULL" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'target_date'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN target_date DATE DEFAULT NULL" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'billing_basis'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN billing_basis VARCHAR(100) DEFAULT NULL" );
+        }
     }
 
     // 2. Checklist Templates (Work Setup 04)
@@ -268,6 +292,7 @@ function sgd_handle_operations_suite_actions() {
     $ops_actions = [
         'sgd_ops_register_project',
         'sgd_ops_approve_project',
+        'sgd_ops_upgrade_project_mode',
         'sgd_ops_save_checklist_template',
         'sgd_ops_delete_checklist_template',
         'sgd_ops_apply_checklist_template',
@@ -319,21 +344,48 @@ function sgd_handle_operations_suite_actions() {
 
     // 0A. Register New Project / Operation (Figma Projects v2: Daftar Proyek -> Lingkup & PIC -> Persetujuan)
     if ( $action === 'sgd_ops_register_project' ) {
-        $proj_name = sanitize_text_field( wp_unslash( $_POST['project_name'] ?? '' ) );
-        $proj_addr = sanitize_textarea_field( wp_unslash( $_POST['project_address'] ?? '' ) );
-        $scope     = sanitize_textarea_field( wp_unslash( $_POST['scope_summary'] ?? '' ) );
-        $mode      = sanitize_key( $_POST['project_mode'] ?? 'simple' );
-        $modes     = sgd_get_project_modes();
-        if ( ! isset( $modes[ $mode ] ) ) {
-            $mode = 'simple';
+        $proj_name  = sanitize_text_field( wp_unslash( $_POST['project_name'] ?? '' ) );
+        $client_prp = sanitize_text_field( wp_unslash( $_POST['client_property'] ?? '' ) );
+        $proj_addr  = sanitize_textarea_field( wp_unslash( $_POST['project_address'] ?? '' ) );
+        if ( $proj_addr === '' && $client_prp !== '' ) {
+            $proj_addr = $client_prp;
         }
+        $scope      = sanitize_textarea_field( wp_unslash( $_POST['scope_summary'] ?? '' ) );
+        $purpose    = sanitize_key( $_POST['business_purpose'] ?? 'klien' );
+        if ( ! in_array( $purpose, [ 'klien', 'internal', 'operasi' ], true ) ) {
+            $purpose = 'klien';
+        }
+        $complexity = sanitize_key( $_POST['complexity_mode'] ?? 'simple' );
+        if ( ! in_array( $complexity, [ 'simple', 'advanced' ], true ) ) {
+            $complexity = 'simple';
+        }
+        $pattern    = sanitize_key( $_POST['execution_pattern'] ?? 'one_time' );
+        if ( ! in_array( $pattern, [ 'one_time', 'recurring', 'continuous' ], true ) ) {
+            $pattern = 'one_time';
+        }
+        $biz_cat    = sanitize_text_field( wp_unslash( $_POST['business_category'] ?? '' ) );
+        $start_dt   = function_exists( 'sgd_sanitize_todo_deadline' ) ? sgd_sanitize_todo_deadline( $_POST['start_date'] ?? '' ) : null;
+        $target_dt  = function_exists( 'sgd_sanitize_todo_deadline' ) ? sgd_sanitize_todo_deadline( $_POST['target_date'] ?? '' ) : null;
+        $bill_basis = sanitize_text_field( wp_unslash( $_POST['billing_basis'] ?? '' ) );
+
+        // Derive canonical project_mode from Figma axes
+        if ( $purpose === 'operasi' || $pattern === 'continuous' ) {
+            $mode = 'continuous_ops';
+        } elseif ( $purpose === 'internal' ) {
+            $mode = 'internal';
+        } elseif ( $pattern === 'recurring' ) {
+            $mode = 'annual_contract';
+        } else {
+            $mode = ( $complexity === 'advanced' ) ? 'advanced' : 'simple';
+        }
+        $modes      = sgd_get_project_modes();
         $val        = max( 0, (int) preg_replace( '/[^0-9]/', '', (string) ( $_POST['contract_value'] ?? '0' ) ) );
         $pic_uid    = max( 0, (int) ( $_POST['pic_user_id'] ?? $user_id ) );
         $mgr_uid    = max( 0, (int) ( $_POST['manager_id'] ?? $user_id ) );
         $is_dir_adm = current_user_can( 'administrator' ) || ( function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $user_id ) === 'direktur' );
 
         if ( $proj_name === '' || $proj_addr === '' ) {
-            sgd_set_flash( 'error', '⚠️ Nama Proyek / Operasi dan Alamat / Lokasi wajib diisi.' );
+            sgd_set_flash( 'error', '⚠️ Nama Proyek / Operasi dan Klien / Lokasi wajib diisi.' );
             wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'register_project' => '1' ], home_url( '/' ) ) );
             exit;
         }
@@ -357,29 +409,65 @@ function sgd_handle_operations_suite_actions() {
 
         $approval_st = $is_dir_adm ? 'approved' : 'pending_approval';
         $wpdb->insert( $wpdb->prefix . 'sgd_projects', [
-            'team_id'         => $new_team_id,
-            'manager_id'      => $mgr_uid,
-            'name'            => $proj_name,
-            'address'         => $proj_addr,
-            'description'     => $scope,
-            'lat'             => $geo['lat'],
-            'lng'             => $geo['lng'],
-            'region_label'    => $geo['region_label'],
-            'boss_style'      => 'iron_golem',
-            'project_mode'    => $mode,
-            'approval_status' => $approval_st,
-            'contract_value'  => $val,
-            'scope_summary'   => $scope,
-            'pic_user_id'     => $pic_uid,
-            'created_by'      => $user_id,
-            'created_at'      => $now,
-            'updated_at'      => $now,
+            'team_id'           => $new_team_id,
+            'manager_id'        => $mgr_uid,
+            'name'              => $proj_name,
+            'address'           => $proj_addr,
+            'description'       => $scope,
+            'lat'               => $geo['lat'],
+            'lng'               => $geo['lng'],
+            'region_label'      => $geo['region_label'],
+            'boss_style'        => 'iron_golem',
+            'project_mode'      => $mode,
+            'business_purpose'  => $purpose,
+            'complexity_mode'   => $complexity,
+            'execution_pattern' => $pattern,
+            'business_category' => $biz_cat !== '' ? $biz_cat : null,
+            'client_property'   => $client_prp !== '' ? $client_prp : $proj_addr,
+            'start_date'        => $start_dt,
+            'target_date'       => $target_dt,
+            'billing_basis'     => $bill_basis !== '' ? $bill_basis : null,
+            'approval_status'   => $approval_st,
+            'contract_value'    => $val,
+            'scope_summary'     => $scope,
+            'pic_user_id'       => $pic_uid,
+            'created_by'        => $user_id,
+            'created_at'        => $now,
+            'updated_at'        => $now,
         ] );
+        $new_pid = (int) $wpdb->insert_id;
 
+        $comp_lbl = ( $complexity === 'advanced' ) ? 'Advanced' : 'Simple';
         if ( $approval_st === 'approved' ) {
-            sgd_set_flash( 'celebration', "✅ Proyek \"{$proj_name}\" ({$modes[$mode]['label']}) terdaftar & disetujui! Sekarang Anda dapat membuat tugas untuk proyek ini." );
+            sgd_set_flash( 'celebration', "✅ Proyek \"{$proj_name}\" ({$comp_lbl} · {$modes[$mode]['label']}) terdaftar & aktif! Sekarang Anda dapat menambahkan To Do List di dalam proyek ini." );
         } else {
-            sgd_set_flash( 'celebration', "📨 Pendaftaran proyek \"{$proj_name}\" ({$modes[$mode]['label']}) dikirim untuk persetujuan Direktur. Tugas dapat dibuat setelah proyek disetujui." );
+            sgd_set_flash( 'celebration', "📨 Pendaftaran proyek \"{$proj_name}\" ({$comp_lbl}) dikirim untuk persetujuan Direktur. To Do List dapat ditambahkan setelah proyek disetujui." );
+        }
+        wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => $new_pid ], home_url( '/' ) ) );
+        exit;
+    }
+
+    // 0C. Upgrade / Switch Project Complexity Mode (Simple <-> Advanced, preserving scope approval — Figma 37:331)
+    if ( $action === 'sgd_ops_upgrade_project_mode' ) {
+        $pid  = (int) ( $_POST['project_id'] ?? 0 );
+        $next = sanitize_key( $_POST['complexity_mode'] ?? 'advanced' );
+        if ( ! in_array( $next, [ 'simple', 'advanced' ], true ) ) {
+            $next = 'advanced';
+        }
+        if ( $pid > 0 ) {
+            $patch = [
+                'complexity_mode' => $next,
+                'updated_at'      => $now,
+            ];
+            $cur = $wpdb->get_row( $wpdb->prepare( "SELECT project_mode FROM `{$wpdb->prefix}sgd_projects` WHERE id = %d", $pid ) );
+            if ( $cur && in_array( (string) $cur->project_mode, [ 'simple', 'advanced' ], true ) ) {
+                $patch['project_mode'] = $next;
+            }
+            $wpdb->update( $wpdb->prefix . 'sgd_projects', $patch, [ 'id' => $pid ] );
+            $lbl = ( $next === 'advanced' ) ? 'Advanced (Proyek Lanjutan)' : 'Simple (Proyek Sederhana)';
+            sgd_set_flash( 'celebration', "🔄 Mode proyek diubah menjadi {$lbl}. Otorisasi lingkup tetap berlaku." );
+            wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => $pid ], home_url( '/' ) ) );
+            exit;
         }
         wp_safe_redirect( $redirect_url );
         exit;

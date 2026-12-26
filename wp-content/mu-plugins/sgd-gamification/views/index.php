@@ -61,6 +61,7 @@ switch ( $page ) {
         require_once __DIR__ . '/supervisor-hub.php';
         break;
     case 'work-setup':
+    case 'portofolio':
     case 'pmo':
     case 'finance':
     case 'management':

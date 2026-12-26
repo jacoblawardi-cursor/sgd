@@ -472,10 +472,10 @@ $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'ov
             <span>Buka antrean verifikasi</span>
         </a>
 
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-fig-cta-secondary">
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-cta-secondary">
             <span style="display:inline-flex; align-items:center; gap:9px;">
                 <?php echo $ico_home ? $ico_home( 'doc', 17 ) : '📋'; ?>
-                <span>Proyek &amp; Pekerjaan</span>
+                <span>Portofolio Proyek &amp; Pekerjaan</span>
             </span>
             <?php echo $ico_home ? $ico_home( 'chevron', 17 ) : '›'; ?>
         </a>
@@ -485,7 +485,7 @@ $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'ov
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'bantuan-kendala' ) ); ?>" class="sgd-fig-filter-pill">⚑ Bantuan &amp; Kendala</a>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'tim' ) ); ?>" class="sgd-fig-filter-pill">👥 Tim</a>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-fig-filter-pill">📋 Work Setup</a>
-                <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-filter-pill">🏗️ PMO</a>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-filter-pill">🏗️ Portofolio</a>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-fig-filter-pill">💰 Finance</a>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'management' ) ); ?>" class="sgd-fig-filter-pill">🏛️ Management</a>
             </div>
