@@ -47,6 +47,12 @@ $projects_count_hdr = ( $wpdb->get_var( "SHOW TABLES LIKE '$table_projects_hdr'"
     ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_projects_hdr" )
     : 0;
 $todo_counts_hdr = function_exists( 'sgd_get_todo_list_counts' ) ? sgd_get_todo_list_counts() : [ 'open' => 0, 'sos' => 0 ];
+$verif_total_hdr = 0;
+if ( $is_logged_in && ! $is_teknisi_nav ) {
+    $verif_dq_entries_hdr = function_exists( 'sgd_get_pending_daily_quest_entries' ) ? count( sgd_get_pending_daily_quest_entries( 50 ) ) : 0;
+    $verif_daily_tasks_hdr = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table_tasks WHERE type = 'daily' AND status IN ('submitted', 'pending_verification')" );
+    $verif_total_hdr = (int) ( $todo_counts_hdr['pending'] ?? 0 ) + $verif_dq_entries_hdr + $verif_daily_tasks_hdr;
+}
 $my_task_counts_hdr = ( $is_logged_in && function_exists( 'sgd_get_user_assigned_todo_counts' ) )
     ? sgd_get_user_assigned_todo_counts( $user_id )
     : [ 'open' => 0, 'overdue' => 0, 'total' => 0 ];
@@ -214,9 +220,17 @@ $hdr_hp_is_low = in_array( (string) ( $user_hp_data['status'] ?? 'healthy' ), [ 
                         <span class="sgd-mb-lbl">Hari Ini</span>
                     </a>
                     <?php if ( ! $is_teknisi_nav ): ?>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'verifikasi' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'verifikasi' || $active_tab === 'antrean-verifikasi' ) ? 'active' : ''; ?>">
+                            <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'check', 18 ); ?></span>
+                            <span class="sgd-mb-lbl">Verifikasi<?php echo $verif_total_hdr > 0 ? ' (' . (int) $verif_total_hdr . ')' : ''; ?></span>
+                        </a>
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
+                            <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'tasks', 18 ); ?></span>
+                            <span class="sgd-mb-lbl">Task Saya</span>
+                        </a>
                         <a href="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'todo-list' || $active_tab === 'todo' ) ? 'active' : ''; ?>">
                             <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'shield', 18 ); ?></span>
-                            <span class="sgd-mb-lbl">To Do / Verifikasi</span>
+                            <span class="sgd-mb-lbl">To Do List</span>
                         </a>
                         <a href="<?php echo esc_url( sgd_get_portal_url( 'bantuan-kendala' ) ); ?>" class="sgd-mobile-burger-link <?php echo ( $active_tab === 'bantuan-kendala' ) ? 'active' : ''; ?>">
                             <span class="sgd-mb-ico"><?php echo sgd_figma_icon( 'flag', 18 ); ?></span>
@@ -576,9 +590,15 @@ $hdr_hp_is_low = in_array( (string) ( $user_hp_data['status'] ?? 'healthy' ), [ 
             <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-tab-btn sgd-mob-primary <?php echo ( $active_tab === 'home' ) ? 'active' : ''; ?>">
                 <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'home', 20 ); ?></span><span class="sgd-nav-lbl">Hari Ini</span>
             </a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'verifikasi' ) ); ?>" class="sgd-tab-btn sgd-mob-primary <?php echo ( $active_tab === 'verifikasi' || $active_tab === 'antrean-verifikasi' ) ? 'active' : ''; ?>">
+                <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'check', 20 ); ?></span><span class="sgd-nav-lbl">Verifikasi</span>
+                <?php if ( $verif_total_hdr > 0 ): ?>
+                    <span class="sgd-badge-count sgd-badge-amber"><?php echo (int) $verif_total_hdr; ?></span>
+                <?php endif; ?>
+            </a>
         <?php endif; ?>
 
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn sgd-mob-primary <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
+        <a href="<?php echo esc_url( sgd_get_portal_url( 'task' ) ); ?>" class="sgd-tab-btn <?php echo $is_teknisi_nav ? 'sgd-mob-primary' : 'sgd-mob-secondary'; ?> <?php echo ( $active_tab === 'task' || $active_tab === 'my-tasks' ) ? 'active' : ''; ?>">
             <span class="sgd-nav-ico"><?php echo sgd_figma_icon( 'tasks', 20 ); ?></span><span class="sgd-nav-lbl"><?php echo $is_teknisi_nav ? 'Tugas' : 'Task'; ?></span>
             <?php if ( ! empty( $my_task_counts_hdr['overdue'] ) ): ?>
                 <span class="sgd-badge-count sgd-badge-red"><?php echo (int) $my_task_counts_hdr['open']; ?></span>

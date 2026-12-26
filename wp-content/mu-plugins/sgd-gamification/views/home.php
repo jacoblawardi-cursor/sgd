@@ -308,11 +308,13 @@ if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_todo_home'" ) === $table_todo_hom
         "SELECT COUNT(*) FROM `$table_todo_home` WHERE status = 'needs_revision'"
     );
 }
-$fig_verif_total   = count( $todo_pending_rows ) + count( $submitted_daily_tasks ) + count( $all_submitted_jobs );
+$home_dq_entries   = function_exists( 'sgd_get_pending_daily_quest_entries' ) ? sgd_get_pending_daily_quest_entries( 10 ) : [];
+$home_dq_cats      = function_exists( 'sgd_get_daily_quest_categories' ) ? sgd_get_daily_quest_categories() : [];
+$fig_verif_total   = count( $todo_pending_rows ) + count( $home_dq_entries ) + count( $submitted_daily_tasks ) + count( $all_submitted_jobs );
 $fig_followup_tot  = $todo_rev_cnt + count( $critical_overdue_jobs );
 $fig_blocked_total = count( $todo_sos_rows ) + count( $sos_requests ) + count( $all_blocked_jobs );
 $ico_home          = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
-$verif_queue_url   = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'pending' ], home_url( '/' ) );
+$verif_queue_url   = sgd_get_portal_url( 'verifikasi' );
 $sos_queue_url     = sgd_get_portal_url( 'bantuan-kendala' );
 $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'overdue' ], home_url( '/' ) );
 ?>
@@ -431,10 +433,8 @@ $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'ov
 
         <!-- ULASAN DAILY QUEST CARD (FIGMA 61:2062 — INCLUDES 4-OF-7 CATEGORY SUBMISSIONS) -->
         <?php
-        $home_dq_entries = function_exists( 'sgd_get_pending_daily_quest_entries' ) ? sgd_get_pending_daily_quest_entries( 10 ) : [];
-        $home_dq_cats    = function_exists( 'sgd_get_daily_quest_categories' ) ? sgd_get_daily_quest_categories() : [];
-        $home_dq_wait    = count( $home_dq_entries ) + count( $submitted_daily_tasks );
-        $home_dq_url     = sgd_get_portal_url( 'daily' ) . '#sgd-dq-supervisor-queue';
+        $home_dq_wait = count( $home_dq_entries ) + count( $submitted_daily_tasks );
+        $home_dq_url  = add_query_arg( [ 'sgd_page' => 'verifikasi', 'tab' => 'daily' ], home_url( '/' ) );
         ?>
         <a href="<?php echo esc_url( $home_dq_url ); ?>" class="sgd-fig-nav-card" style="flex-direction:column; align-items:stretch; gap:6px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">

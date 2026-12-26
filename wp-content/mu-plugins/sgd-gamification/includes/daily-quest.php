@@ -314,11 +314,15 @@ function sgd_handle_daily_quest_actions() {
     }
 
     $return_page  = sanitize_key( $_POST['return_page'] ?? 'daily' );
-    $allowed_ret  = [ 'daily', 'task', 'todo-list', 'home', 'wheel' ];
+    $allowed_ret  = [ 'daily', 'task', 'todo-list', 'home', 'wheel', 'verifikasi' ];
     if ( ! in_array( $return_page, $allowed_ret, true ) ) {
         $return_page = 'daily';
     }
-    $redirect_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
+    if ( $return_page === 'verifikasi' ) {
+        $redirect_url = add_query_arg( [ 'sgd_page' => 'verifikasi', 'tab' => 'daily' ], home_url( '/' ) );
+    } else {
+        $redirect_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
+    }
 
     if ( ! is_user_logged_in() ) {
         sgd_set_flash( 'error', '⚠️ Silakan masuk terlebih dahulu.' );

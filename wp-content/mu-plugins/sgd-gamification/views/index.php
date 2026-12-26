@@ -60,6 +60,10 @@ switch ( $page ) {
     case 'tim':
         require_once __DIR__ . '/supervisor-hub.php';
         break;
+    case 'verifikasi':
+    case 'antrean-verifikasi':
+        require_once __DIR__ . '/antrean-verifikasi.php';
+        break;
     case 'work-setup':
     case 'portofolio':
     case 'pmo':

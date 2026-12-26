@@ -535,7 +535,7 @@ function sgd_handle_todo_list_actions() {
     }
 
     $return_page = sanitize_text_field( $_POST['return_page'] ?? 'todo-list' );
-    if ( ! in_array( $return_page, [ 'todo-list', 'task', 'pmo' ], true ) ) {
+    if ( ! in_array( $return_page, [ 'todo-list', 'task', 'pmo', 'verifikasi' ], true ) ) {
         $return_page = 'todo-list';
     }
     $return_pid = max( 0, (int) ( $_POST['return_project_id'] ?? 0 ) );
