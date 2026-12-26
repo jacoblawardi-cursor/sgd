@@ -2078,7 +2078,7 @@ body.sgd-theme-sgd .sgd-proof-upload-box {
   background: var(--fig-forest-tint);
 }
 
-/* Segmented Switch (Figma 61:2173 — Pekerjaan vs Antrean Verifikasi) */
+/* Segmented Switch (Figma 61:2173 / 61:2950 — Aktif / Verifikasi / Kendala) */
 .sgd-fig-seg-switch {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2086,16 +2086,23 @@ body.sgd-theme-sgd .sgd-proof-upload-box {
   margin-bottom: 12px;
 }
 
+.sgd-fig-seg-switch.sgd-fig-seg-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
 .sgd-fig-seg-btn {
-  height: 44px;
-  border-radius: 12px;
+  height: 42px;
+  border-radius: 11px;
   background: var(--fig-surface);
   border: 1px solid #C9D8CD;
   color: var(--fig-forest);
   font-family: var(--fig-font);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  padding: 0 6px;
+  white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -2103,6 +2110,108 @@ body.sgd-theme-sgd .sgd-proof-upload-box {
   background: var(--fig-forest);
   border-color: var(--fig-forest);
   color: #FFFFFF;
+}
+
+/* Mobile Responsive Cards for To Do List Table (Zero Horizontal Overflow on <= 900px) */
+@media (max-width: 900px) {
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table-card {
+    background: transparent !important;
+    border: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table,
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table thead {
+    display: none !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px;
+    background: var(--fig-surface) !important;
+    border: 1px solid var(--fig-border) !important;
+    border-radius: 12px !important;
+    padding: 13px 14px !important;
+    margin-bottom: 10px !important;
+    width: 100% !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row.is-filtered-out,
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row[style*="display: none"] {
+    display: none !important;
+  }
+
+  body.sgd-theme-sgd .sgd-nav-tabs .sgd-bottom-burger-btn {
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 !important;
+    border: none !important;
+    text-align: left !important;
+    white-space: normal !important;
+    width: 100% !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(1) {
+    order: 1;
+    display: block !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(6) {
+    order: 2;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(2)::before { content: 'Proyek'; font-size: 11px; color: var(--fig-muted); font-weight: 600; }
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(3)::before { content: 'Ditugaskan ke'; font-size: 11px; color: var(--fig-muted); font-weight: 600; }
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(4)::before { content: 'Tenggat'; font-size: 11px; color: var(--fig-muted); font-weight: 600; }
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(5)::before { content: 'Imbalan'; font-size: 11px; color: var(--fig-muted); font-weight: 600; }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(2) { order: 3; font-size: 12.5px; }
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(3) { order: 4; font-size: 12.5px; }
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(4) { order: 5; font-size: 12.5px; }
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(5) { order: 6; font-size: 12.5px; }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(7) {
+    order: 7;
+    display: block !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-table tbody tr.sgd-todo-row td:nth-child(8) {
+    order: 8;
+    padding-top: 10px !important;
+    margin-top: 2px;
+    border-top: 1px solid var(--fig-border) !important;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    gap: 7px !important;
+    width: 100%;
+  }
+
+  body.sgd-theme-sgd .sgd-todo-page-wrap .sgd-todo-search-controls {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100%;
+  }
 }
 
 /* Supervisor Antrean Verifikasi & To Do List Harmonization */

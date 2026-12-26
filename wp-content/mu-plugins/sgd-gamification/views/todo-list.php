@@ -338,14 +338,17 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         </div>
     <?php endif; ?>
 
-    <!-- SEGMENTED QUICK SWITCH (FIGMA 61:2173 — PEKERJAAN vs ANTREAN VERIFIKASI) -->
+    <!-- SEGMENTED QUICK SWITCH (FIGMA 61:2173 / 61:2950 — AKTIF / VERIFIKASI / KENDALA) -->
     <?php if ( $can_manage ): ?>
-        <div class="sgd-fig-seg-switch" id="sgd-todo-seg-switch">
-            <button type="button" class="sgd-fig-seg-btn <?php echo $initial_todo_filter !== 'pending' ? 'is-active' : ''; ?>" data-seg-filter="open">
-                Pekerjaan Aktif (<?php echo (int) $open_cnt; ?>)
+        <div class="sgd-fig-seg-switch sgd-fig-seg-3" id="sgd-todo-seg-switch">
+            <button type="button" class="sgd-fig-seg-btn <?php echo ( $initial_todo_filter !== 'pending' && $initial_todo_filter !== 'sos' ) ? 'is-active' : ''; ?>" data-seg-filter="open">
+                Aktif (<?php echo (int) $open_cnt; ?>)
             </button>
             <button type="button" class="sgd-fig-seg-btn <?php echo $initial_todo_filter === 'pending' ? 'is-active' : ''; ?>" data-seg-filter="pending">
-                Antrean Verifikasi (<?php echo (int) $pending_cnt; ?>)
+                Verifikasi (<?php echo (int) $pending_cnt; ?>)
+            </button>
+            <button type="button" class="sgd-fig-seg-btn <?php echo $initial_todo_filter === 'sos' ? 'is-active' : ''; ?>" data-seg-filter="sos">
+                Kendala (<?php echo (int) $sos_cnt; ?>)
             </button>
         </div>
     <?php endif; ?>
@@ -1093,6 +1096,7 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             if (ok && pSel !== '' && proj !== pSel) ok = false;
             if (ok && gSel !== '' && gld !== gSel) ok = false;
             if (ok && q && txt.indexOf(q) === -1) ok = false;
+            row.classList.toggle('is-filtered-out', !ok);
             row.style.display = ok ? '' : 'none';
         });
     }
@@ -1136,7 +1140,9 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
     function syncSegButtons() {
         segBtns.forEach(function(b) {
             var sf = b.getAttribute('data-seg-filter');
-            b.classList.toggle('is-active', sf === 'pending' ? activeFilter === 'pending' : activeFilter !== 'pending');
+            if (sf === 'pending') b.classList.toggle('is-active', activeFilter === 'pending');
+            else if (sf === 'sos') b.classList.toggle('is-active', activeFilter === 'sos');
+            else b.classList.toggle('is-active', activeFilter !== 'pending' && activeFilter !== 'sos');
         });
     }
     segBtns.forEach(function(b) {
