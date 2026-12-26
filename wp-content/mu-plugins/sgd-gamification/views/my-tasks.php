@@ -83,10 +83,8 @@ if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_dt'" ) === $table_dt ) {
         "SELECT * FROM `$table_dt`
          WHERE type = 'daily'
            AND (assigned_to = %d OR assigned_to = 0)
-           AND (scheduled_date IS NULL OR scheduled_date = '0000-00-00' OR scheduled_date <= %s)
          ORDER BY (status IN ('open', 'in_progress', 'needs_revision')) DESC, (status IN ('submitted', 'pending_verification')) DESC, (assigned_to = %d) DESC, id DESC",
         $current_user_id,
-        $today_ymd,
         $current_user_id
     ) );
     foreach ( $my_daily_tasks as $dt_it ) {
@@ -217,15 +215,16 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $dt_comp_fmt  = ( ! empty( $dt->completed_time ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dt->completed_time ) : '';
                             $dt_has_evid  = ( $dt_proof !== '' || $dt_notes !== '' );
                             $dt_ver_u     = ! empty( $dt->verified_by ) ? get_user_by( 'id', (int) $dt->verified_by ) : null;
-                            $dt_ver_at    = ( ! empty( $dt->verified_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dt->verified_at ) : $dt_comp_fmt;
-                            $dt_is_ver    = ( $dt_is_comp && ( $dt_ver_u || ! empty( $dt->verified_at ) || $dt_has_evid ) );
-                            $dt_search    = strtolower( $dt->title . ' tugas harian ' . ( $dt->category ?? '' ) . ' ' . ( $dt->description ?? '' ) . ' ' . $dt_notes );
+                            $dt_ver_raw   = ! empty( $dt->verified_time ) ? $dt->verified_time : ( ! empty( $dt->verified_at ) ? $dt->verified_at : '' );
+                            $dt_ver_at    = ( $dt_ver_raw !== '' && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dt_ver_raw ) : $dt_comp_fmt;
+                            $dt_is_ver    = ( $dt_is_comp && ( $dt_ver_u || $dt_ver_raw !== '' || $dt_has_evid ) );
+                            $dt_search    = strtolower( $dt->title . ' tugas harian rutin berulang ' . ( $dt->category ?? '' ) . ' ' . ( $dt->description ?? '' ) . ' ' . $dt_notes );
                             $dt_asgn_u    = ! empty( $dt->assigned_to ) ? get_user_by( 'id', (int) $dt->assigned_to ) : null;
                             $dt_detail    = [
                                 'kind'        => 'daily',
                                 'id'          => (int) $dt->id,
                                 'title'       => (string) $dt->title,
-                                'project'     => 'Tugas Harian' . ( ! empty( $dt->is_recurring ) ? ' · Rutin' : '' ),
+                                'project'     => 'Tugas Harian · Berulang setiap hari',
                                 'statusKey'   => $dt_is_comp ? 'closed' : ( $dt_is_sub ? 'pending' : ( $dt_is_rev ? 'revision' : 'open' ) ),
                                 'statusLabel' => $dt_is_ver ? 'Terverifikasi' : ( $dt_is_comp ? 'Selesai' : ( $dt_is_sub ? 'Menunggu verifikasi' : ( $dt_is_rev ? 'Perlu revisi' : 'Aktif' ) ) ),
                                 'isVerified'  => (bool) $dt_is_ver,
@@ -234,11 +233,11 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                 'rewardLabel' => '+' . number_format( $dt_xp ) . ' XP',
                                 'rewardVal'   => (int) $dt_xp,
                                 'assignee'    => $dt_asgn_u ? $dt_asgn_u->display_name : 'Semua Tim',
-                                'deadline'    => 'Hari ini, reset 00.00',
-                                'metaLabel'   => 'Kategori',
-                                'metaValue'   => ! empty( $dt->category ) ? (string) $dt->category : 'Daily Quest',
+                                'deadline'    => 'Berulang setiap hari · reset 00.00',
+                                'metaLabel'   => 'Jadwal',
+                                'metaValue'   => 'Rutin Harian' . ( ! empty( $dt->category ) ? ' · ' . (string) $dt->category : '' ),
                                 'scope'       => trim( (string) ( $dt->description ?? '' ) ),
-                                'opNote'      => 'Kirim foto bukti penyelesaian sebelum pukul 00.00 untuk dihitung pada streak harian.',
+                                'opNote'      => 'Tugas rutin ini otomatis muncul kembali setiap hari pukul 00.00 WIB. Kirim foto bukti penyelesaian hari ini untuk menjaga streak harian.',
                                 'revNote'     => $dt_is_rev ? trim( (string) ( $dt->verification_notes ?? '' ) ) : '',
                                 'helpStatus'  => $dt_help_st,
                                 'helpNotes'   => trim( (string) ( $dt->help_notes ?? '' ) ),

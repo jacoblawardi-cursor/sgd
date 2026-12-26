@@ -1532,10 +1532,15 @@ add_action( 'init', function() {
         sgd_process_overdue_task_penalties( false );
     }
 
-    // Ensure WP-Cron daily recurring reset is scheduled
+    // Ensure WP-Cron daily recurring reset is scheduled AND guarantee catch-up reset on first visit of each new day
     if ( ! wp_next_scheduled( 'sgd_daily_quest_reset_cron' ) ) {
         $midnight = strtotime( 'tomorrow midnight', current_time( 'timestamp' ) );
         wp_schedule_event( $midnight, 'daily', 'sgd_daily_quest_reset_cron' );
+    }
+    $today_reset_ymd = current_time( 'Y-m-d' );
+    if ( get_option( 'sgd_last_daily_reset_date', '' ) !== $today_reset_ymd ) {
+        update_option( 'sgd_last_daily_reset_date', $today_reset_ymd );
+        sgd_run_daily_reset();
     }
 } );
 
@@ -1761,23 +1766,28 @@ function sgd_run_daily_reset() {
     global $wpdb;
     $table_tasks = $wpdb->prefix . 'sgd_tasks';
 
-    // Find and reset all recurring daily tasks back to open
+    // Reset all recurring daily tasks back to open for their assigned users each morning (preserve Promotion Trials)
     $affected = $wpdb->query(
-        "UPDATE $table_tasks 
-         SET status = 'open', 
-             claimed_by = 0, 
-             help_status = 'none', 
-             need_help_by = 0, 
-             need_help_time = NULL, 
-             help_notes = NULL, 
-             completed_by = 0, 
-             completed_time = NULL, 
-             proof_image_url = NULL, 
-             proof_notes = NULL 
-         WHERE type = 'daily' AND is_recurring = 1"
+        "UPDATE $table_tasks
+         SET status = 'open',
+             is_recurring = 1,
+             claimed_by = 0,
+             help_status = 'none',
+             need_help_by = 0,
+             need_help_time = NULL,
+             help_notes = NULL,
+             completed_by = 0,
+             completed_time = NULL,
+             proof_image_url = NULL,
+             proof_notes = NULL,
+             verified_by = 0,
+             verified_time = NULL,
+             verification_notes = NULL
+         WHERE type = 'daily' AND (category IS NULL OR category != 'Promotion Evaluation')"
     );
 
     update_option( 'sgd_last_daily_reset', current_time( 'mysql' ) );
+    update_option( 'sgd_last_daily_reset_date', current_time( 'Y-m-d' ) );
 
     // Also run daily HP penalties for unfinished assigned tasks (scaled by Quest Rank)
     if ( function_exists( 'sgd_process_overdue_task_penalties' ) ) {
@@ -4543,11 +4553,11 @@ function sgd_handle_form_actions() {
         $reward = (int) ( $_POST['reward_diamonds'] ?? ( $type === 'urgent' ? 1000 : 200 ) );
         $reward_xp = (int) ( $_POST['reward_xp'] ?? ( ! empty( $_POST['reward_diamonds'] ) ? $_POST['reward_diamonds'] : 200 ) );
         $assigned_to = (int) ( $_POST['assigned_to'] ?? 0 );
-        $scheduled_date = sgd_sanitize_scheduled_date( $_POST['scheduled_date'] ?? '' );
-        $is_recurring = isset( $_POST['is_recurring'] ) ? 1 : ( ( ! isset( $_POST['task_id'] ) && $type === 'daily' && empty( $scheduled_date ) ) ? 1 : 0 );
+        $scheduled_date = ( $type === 'daily' ) ? null : sgd_sanitize_scheduled_date( $_POST['scheduled_date'] ?? '' );
+        $is_recurring = ( $type === 'daily' && $category !== 'Promotion Evaluation' ) ? 1 : ( isset( $_POST['is_recurring'] ) ? 1 : 0 );
 
         if ( empty( $title ) ) {
-            sgd_set_flash( 'error', 'Task title cannot be empty.' );
+            sgd_set_flash( 'error', 'Judul tugas harian tidak boleh kosong.' );
         } else {
             $data = [
                 'type'            => $type,
@@ -4564,23 +4574,40 @@ function sgd_handle_form_actions() {
 
             if ( $task_id > 0 ) {
                 $wpdb->update( $table_tasks, $data, [ 'id' => $task_id ] );
-                sgd_set_flash( 'success', 'Tugas berhasil diperbarui.' );
+                sgd_set_flash( 'success', 'Tugas harian berulang berhasil diperbarui.' );
             } else {
                 $data['status'] = 'open';
                 $data['help_status'] = 'none';
                 $wpdb->insert( $table_tasks, $data );
 
-                $date_note = $scheduled_date ? ' untuk dikerjakan tanggal ' . date( 'd M Y', strtotime( $scheduled_date ) ) : '';
+                $recur_note = ( $type === 'daily' ) ? ' (otomatis berulang setiap hari pukul 00.00)' : '';
                 if ( $assigned_to > 0 ) {
                     $target_hero = get_user_by( 'id', $assigned_to );
                     $hero_name = $target_hero ? $target_hero->display_name : 'Karyawan';
-                    sgd_set_flash( 'success', "🎯 Tugas '{$title}' ditugaskan ke {$hero_name}{$date_note}!" );
+                    sgd_set_flash( 'success', "🔄 Tugas harian '{$title}' ditugaskan ke {$hero_name}{$recur_note}!" );
                 } else {
-                    sgd_set_flash( 'success', "🎯 Tugas baru '{$title}' dibuat{$date_note}!" );
+                    sgd_set_flash( 'success', "🔄 Tugas harian '{$title}' dibuat untuk semua karyawan{$recur_note}!" );
                 }
             }
         }
         $redirect_page = sanitize_text_field( $_POST['redirect_to'] ?? ( current_user_can( 'administrator' ) ? 'admin' : 'daily' ) );
+        wp_safe_redirect( sgd_get_portal_url( $redirect_page ) );
+        exit;
+    }
+
+    // Delete Recurring Daily Task (Administrator, Direktur, and Manager)
+    if ( $action === 'sgd_delete_daily_task' ) {
+        $can_assign_daily_del = function_exists( 'sgd_user_can_assign_daily_task' )
+            ? sgd_user_can_assign_daily_task( $current_user_id )
+            : current_user_can( 'administrator' );
+        $del_task_id = (int) ( $_POST['task_id'] ?? 0 );
+        if ( $can_assign_daily_del && $del_task_id > 0 ) {
+            $wpdb->delete( $table_tasks, [ 'id' => $del_task_id, 'type' => 'daily' ] );
+            sgd_set_flash( 'success', '🗑️ Tugas harian berhasil dihapus.' );
+        } else {
+            sgd_set_flash( 'error', '⛔ Tidak memiliki izin untuk menghapus tugas harian.' );
+        }
+        $redirect_page = sanitize_text_field( $_POST['redirect_to'] ?? 'daily' );
         wp_safe_redirect( sgd_get_portal_url( $redirect_page ) );
         exit;
     }
