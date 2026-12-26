@@ -443,6 +443,12 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             $completed_u  = ( ! empty( $item->completed_by ) ) ? get_user_by( 'id', (int) $item->completed_by ) : null;
                             $comp_at_fmt  = ( ! empty( $item->completed_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $item->completed_at ) : '';
                             $proof_photo  = trim( (string) ( $item->proof_photo_url ?? '' ) );
+                            $proof_before = trim( (string) ( $item->proof_before_url ?? '' ) );
+                            $prereq_lock  = function_exists( 'sgd_get_todo_prerequisite_lock' ) ? sgd_get_todo_prerequisite_lock( $item ) : [ 'locked' => false, 'prereq_title' => '', 'reason' => '' ];
+                            $is_prereq_lk = ! empty( $prereq_lock['locked'] ) && ! $can_manage;
+                            if ( $is_prereq_lk ) {
+                                $can_finish = false;
+                            }
                             $comp_comment = trim( (string) ( $item->completion_comment ?? '' ) );
                             $ver_notes    = trim( (string) ( $item->verification_notes ?? '' ) );
                             $help_st      = (string) ( $item->help_status ?: 'none' );
@@ -491,6 +497,9 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                 'minLevel'        => (int) $min_level,
                                 'isUrgent'        => (bool) $is_urgent,
                                 'proofSrc'        => $proof_photo,
+                                'proofBeforeSrc'  => $proof_before,
+                                'prereqLocked'    => (bool) $is_prereq_lk,
+                                'prereqReason'    => (string) ( $prereq_lock['reason'] ?? '' ),
                                 'proofBy'         => $completed_u ? $completed_u->display_name : '',
                                 'proofAt'         => $comp_at_fmt,
                                 'proofComment'    => $comp_comment,
@@ -646,7 +655,11 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                                     <?php echo $help_st === 'requested' ? 'Ubah kendala' : 'Bantuan'; ?>
                                                 </button>
 
-                                                <?php if ( $can_finish ): ?>
+                                                <?php if ( $is_prereq_lk ): ?>
+                                                    <span class="sgd-fig-pill is-neutral" title="<?php echo esc_attr( $prereq_lock['reason'] ); ?>">
+                                                        <?php echo $ico ? $ico( 'lock', 12 ) : '🔒'; ?> Prasyarat belum selesai
+                                                    </span>
+                                                <?php elseif ( $can_finish ): ?>
                                                     <button type="button"
                                                             class="sgd-btn sgd-btn-sm sgd-fig-btn-primary sgd-mytask-finish-trigger"
                                                             data-todo-id="<?php echo (int) $item->id; ?>"
@@ -758,8 +771,15 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                     <h3 class="sgd-fig-section-title">Bukti pekerjaan</h3>
                     <span style="font-size:12px; color:var(--fig-muted);" id="sgd-dt-proof-meta"></span>
                 </div>
-                <div id="sgd-dt-proof-img-wrap" style="margin-bottom:8px;">
-                    <img id="sgd-dt-proof-img" src="" alt="Foto bukti" style="width:100%; max-height:220px; object-fit:cover; border-radius:10px; border:1px solid var(--fig-border); cursor:pointer;">
+                <div id="sgd-dt-proof-grid" style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:8px;">
+                    <div id="sgd-dt-proof-before-wrap" style="display:none;">
+                        <div style="font-size:11px; font-weight:700; color:var(--fig-muted); margin-bottom:4px;">SEBELUM</div>
+                        <img id="sgd-dt-proof-before-img" src="" alt="Foto sebelum" style="width:100%; max-height:200px; object-fit:cover; border-radius:10px; border:1px solid var(--fig-border); cursor:pointer;">
+                    </div>
+                    <div id="sgd-dt-proof-img-wrap">
+                        <div id="sgd-dt-proof-after-lbl" style="display:none; font-size:11px; font-weight:700; color:var(--fig-forest); margin-bottom:4px;">SESUDAH</div>
+                        <img id="sgd-dt-proof-img" src="" alt="Foto bukti" style="width:100%; max-height:220px; object-fit:cover; border-radius:10px; border:1px solid var(--fig-border); cursor:pointer;">
+                    </div>
                 </div>
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                     <p id="sgd-dt-proof-comment" style="font-size:13px; color:var(--fig-ink); margin:0; flex:1; min-width:0;"></p>
@@ -937,29 +957,64 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 </div>
 
                 <div class="sgd-fig-card" style="padding:13px 14px;">
-                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
-                        <label class="sgd-form-label" for="sgd-mytask-proof-photo" style="margin:0; font-weight:700; color:var(--fig-ink);">Foto pekerjaan</label>
-                        <span class="sgd-fig-pill is-amber">Wajib</span>
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                        <label class="sgd-form-label" style="margin:0; font-weight:700; color:var(--fig-ink);">Foto pekerjaan</label>
+                        <span class="sgd-fig-pill is-amber">Sesudah wajib</span>
                     </div>
-                    <label class="sgd-proof-upload-box" for="sgd-mytask-proof-photo" id="sgd-mytask-proof-dropzone">
-                        <input type="file"
-                               id="sgd-mytask-proof-photo"
-                               name="proof_photo"
-                               accept="image/*"
-                               class="sgd-proof-file-input"
-                               required>
-                        <div class="sgd-proof-upload-placeholder" id="sgd-mytask-proof-placeholder">
-                            <span style="display:inline-flex; width:40px; height:40px; border-radius:10px; background:var(--fig-forest-tint); color:var(--fig-forest); align-items:center; justify-content:center; margin-bottom:4px;">
-                                <?php echo $ico ? $ico( 'camera', 20 ) : '📷'; ?>
-                            </span>
-                            <strong style="color:var(--fig-forest);">Tambah foto</strong>
-                            <small style="color:var(--fig-muted);">Kamera atau galeri (JPG, PNG, WEBP)</small>
+                    <p style="font-size:12px; color:var(--fig-muted); margin:0 0 10px;">Ambil foto sebelum (opsional) dan sesudah dari sudut yang sama.</p>
+
+                    <div class="sgd-fig-dual-upload">
+                        <div id="sgd-mytask-before-col">
+                            <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
+                                <strong style="color:var(--fig-ink);">Sebelum</strong>
+                                <span style="color:var(--fig-muted);">Opsional</span>
+                            </div>
+                            <label class="sgd-proof-upload-box" for="sgd-mytask-proof-before" style="padding:14px 8px !important;">
+                                <input type="file"
+                                       id="sgd-mytask-proof-before"
+                                       name="proof_before"
+                                       accept="image/*"
+                                       class="sgd-proof-file-input">
+                                <div class="sgd-proof-upload-placeholder" id="sgd-mytask-before-placeholder">
+                                    <span style="display:inline-flex; width:34px; height:34px; border-radius:9px; background:var(--fig-forest-tint); color:var(--fig-forest); align-items:center; justify-content:center; margin-bottom:3px;">
+                                        <?php echo $ico ? $ico( 'camera', 18 ) : '📷'; ?>
+                                    </span>
+                                    <strong style="color:var(--fig-forest); font-size:12.5px;">Tambah foto</strong>
+                                    <small style="color:var(--fig-muted); font-size:10.5px;">Kamera / galeri</small>
+                                </div>
+                                <div class="sgd-proof-preview-wrap" id="sgd-mytask-before-preview-wrap" style="display:none;">
+                                    <img id="sgd-mytask-before-preview-img" src="" alt="Foto sebelum" class="sgd-proof-preview-img" style="max-height:95px;">
+                                    <span class="sgd-proof-preview-name" id="sgd-mytask-before-preview-name"></span>
+                                </div>
+                            </label>
                         </div>
-                        <div class="sgd-proof-preview-wrap" id="sgd-mytask-proof-preview-wrap" style="display:none;">
-                            <img id="sgd-mytask-proof-preview-img" src="" alt="Preview bukti foto" class="sgd-proof-preview-img">
-                            <span class="sgd-proof-preview-name" id="sgd-mytask-proof-preview-name"></span>
+
+                        <div>
+                            <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
+                                <strong style="color:var(--fig-ink);">Sesudah</strong>
+                                <span style="color:#774A0C; font-weight:600;">Wajib</span>
+                            </div>
+                            <label class="sgd-proof-upload-box" for="sgd-mytask-proof-photo" id="sgd-mytask-proof-dropzone" style="padding:14px 8px !important;">
+                                <input type="file"
+                                       id="sgd-mytask-proof-photo"
+                                       name="proof_photo"
+                                       accept="image/*"
+                                       class="sgd-proof-file-input"
+                                       required>
+                                <div class="sgd-proof-upload-placeholder" id="sgd-mytask-proof-placeholder">
+                                    <span style="display:inline-flex; width:34px; height:34px; border-radius:9px; background:var(--fig-forest-tint); color:var(--fig-forest); align-items:center; justify-content:center; margin-bottom:3px;">
+                                        <?php echo $ico ? $ico( 'camera', 18 ) : '📷'; ?>
+                                    </span>
+                                    <strong style="color:var(--fig-forest); font-size:12.5px;">Tambah foto</strong>
+                                    <small style="color:var(--fig-muted); font-size:10.5px;">Kamera / galeri</small>
+                                </div>
+                                <div class="sgd-proof-preview-wrap" id="sgd-mytask-proof-preview-wrap" style="display:none;">
+                                    <img id="sgd-mytask-proof-preview-img" src="" alt="Foto sesudah" class="sgd-proof-preview-img" style="max-height:95px;">
+                                    <span class="sgd-proof-preview-name" id="sgd-mytask-proof-preview-name"></span>
+                                </div>
+                            </label>
                         </div>
-                    </label>
+                    </div>
                 </div>
 
                 <div class="sgd-fig-card" style="padding:13px 14px;">
@@ -1223,6 +1278,11 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
     var finishPreviewWrap = document.getElementById('sgd-mytask-proof-preview-wrap');
     var finishPreviewImg = document.getElementById('sgd-mytask-proof-preview-img');
     var finishPreviewName = document.getElementById('sgd-mytask-proof-preview-name');
+    var finishBeforePhoto = document.getElementById('sgd-mytask-proof-before');
+    var finishBeforePh = document.getElementById('sgd-mytask-before-placeholder');
+    var finishBeforeWrap = document.getElementById('sgd-mytask-before-preview-wrap');
+    var finishBeforeImg = document.getElementById('sgd-mytask-before-preview-img');
+    var finishBeforeName = document.getElementById('sgd-mytask-before-preview-name');
     var finishComment = document.getElementById('sgd-mytask-completion-comment');
     var finishNotesMirror = document.getElementById('sgd-mytask-proof-notes-mirror');
     var finishSubmit = document.getElementById('sgd-mytask-finish-submit-btn');
@@ -1233,6 +1293,11 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
         if (finishPreviewName) finishPreviewName.textContent = '';
         if (finishPreviewWrap) finishPreviewWrap.style.display = 'none';
         if (finishPlaceholder) finishPlaceholder.style.display = '';
+        if (finishBeforePhoto) finishBeforePhoto.value = '';
+        if (finishBeforeImg) finishBeforeImg.src = '';
+        if (finishBeforeName) finishBeforeName.textContent = '';
+        if (finishBeforeWrap) finishBeforeWrap.style.display = 'none';
+        if (finishBeforePh) finishBeforePh.style.display = '';
     }
 
     document.querySelectorAll('.sgd-mytask-finish-trigger').forEach(function(btn) {
@@ -1294,6 +1359,27 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 if (finishPreviewWrap) finishPreviewWrap.style.display = '';
             };
             reader.readAsDataURL(file);
+        });
+    }
+
+    if (finishBeforePhoto) {
+        finishBeforePhoto.addEventListener('change', function() {
+            var file = finishBeforePhoto.files && finishBeforePhoto.files[0];
+            if (!file) {
+                if (finishBeforeImg) finishBeforeImg.src = '';
+                if (finishBeforeName) finishBeforeName.textContent = '';
+                if (finishBeforeWrap) finishBeforeWrap.style.display = 'none';
+                if (finishBeforePh) finishBeforePh.style.display = '';
+                return;
+            }
+            if (finishBeforeName) finishBeforeName.textContent = file.name;
+            var rdr = new FileReader();
+            rdr.onload = function(ev) {
+                if (finishBeforeImg) finishBeforeImg.src = ev.target.result;
+                if (finishBeforePh) finishBeforePh.style.display = 'none';
+                if (finishBeforeWrap) finishBeforeWrap.style.display = '';
+            };
+            rdr.readAsDataURL(file);
         });
     }
 
@@ -1373,6 +1459,10 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
     var dtChecklist = document.getElementById('sgd-dt-checklist');
     var dtProofCard = document.getElementById('sgd-dt-proof-card');
     var dtProofMeta = document.getElementById('sgd-dt-proof-meta');
+    var dtProofGrid = document.getElementById('sgd-dt-proof-grid');
+    var dtProofBeforeWrap = document.getElementById('sgd-dt-proof-before-wrap');
+    var dtProofBeforeImg = document.getElementById('sgd-dt-proof-before-img');
+    var dtProofAfterLbl = document.getElementById('sgd-dt-proof-after-lbl');
     var dtProofImgWrap = document.getElementById('sgd-dt-proof-img-wrap');
     var dtProofImg = document.getElementById('sgd-dt-proof-img');
     var dtProofComment = document.getElementById('sgd-dt-proof-comment');
@@ -1478,29 +1568,37 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             });
         }
 
-        // Submitted / completed proof preview
-        var hasProof = !!(d.proofSrc || d.proofComment);
+        // Submitted / completed proof preview (dual Sebelum + Sesudah when available)
+        var hasProof = !!(d.proofSrc || d.proofBeforeSrc || d.proofComment);
         if (dtProofCard) {
             dtProofCard.style.display = hasProof ? '' : 'none';
             if (hasProof) {
                 if (dtProofMeta) dtProofMeta.textContent = (d.proofBy ? d.proofBy : '') + (d.proofAt ? (d.proofBy ? ' · ' : '') + d.proofAt : '');
                 if (dtProofImgWrap) dtProofImgWrap.style.display = d.proofSrc ? '' : 'none';
-                var openFullProofFn = function() {
-                    if (!lightbox || !d.proofSrc) return;
-                    if (lbTitle) lbTitle.textContent = d.title || 'Detail Bukti Pekerjaan';
-                    if (lbImg) { lbImg.src = d.proofSrc; lbImg.style.display = ''; }
-                    if (lbOpen) { lbOpen.href = d.proofSrc; lbOpen.style.display = ''; }
+                var hasBothPhotos = !!(d.proofBeforeSrc && d.proofSrc);
+                if (dtProofGrid) dtProofGrid.style.gridTemplateColumns = hasBothPhotos ? '1fr 1fr' : '1fr';
+                if (dtProofBeforeWrap) dtProofBeforeWrap.style.display = d.proofBeforeSrc ? '' : 'none';
+                if (dtProofAfterLbl) dtProofAfterLbl.style.display = hasBothPhotos ? '' : 'none';
+                var openPhotoLightbox = function(imgSrc, suffix) {
+                    if (!lightbox || !imgSrc) return;
+                    if (lbTitle) lbTitle.textContent = (d.title || 'Detail Bukti Pekerjaan') + (suffix ? ' (' + suffix + ')' : '');
+                    if (lbImg) { lbImg.src = imgSrc; lbImg.style.display = ''; }
+                    if (lbOpen) { lbOpen.href = imgSrc; lbOpen.style.display = ''; }
                     if (lbMeta) { lbMeta.textContent = dtProofMeta ? dtProofMeta.textContent : ''; lbMeta.style.display = lbMeta.textContent ? '' : 'none'; }
                     if (lbComment) { lbComment.textContent = d.proofComment ? ('Catatan: ' + d.proofComment) : ''; lbComment.style.display = d.proofComment ? '' : 'none'; }
                     lightbox.classList.add('open');
                 };
+                if (dtProofBeforeImg) {
+                    dtProofBeforeImg.src = d.proofBeforeSrc || '';
+                    dtProofBeforeImg.onclick = function() { openPhotoLightbox(d.proofBeforeSrc, 'Sebelum'); };
+                }
                 if (dtProofImg) {
                     dtProofImg.src = d.proofSrc || '';
-                    dtProofImg.onclick = openFullProofFn;
+                    dtProofImg.onclick = function() { openPhotoLightbox(d.proofSrc, hasBothPhotos ? 'Sesudah' : ''); };
                 }
                 if (dtOpenFullProof) {
                     dtOpenFullProof.style.display = d.proofSrc ? '' : 'none';
-                    dtOpenFullProof.onclick = openFullProofFn;
+                    dtOpenFullProof.onclick = function() { openPhotoLightbox(d.proofSrc, hasBothPhotos ? 'Sesudah' : ''); };
                 }
                 if (dtProofComment) {
                     dtProofComment.textContent = d.proofComment ? ('Catatan: ' + d.proofComment) : 'Bukti foto terlampir.';
@@ -1569,6 +1667,11 @@ $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             if (showBlocked) {
                 if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'inline-flex';
                 dtPrimaryCtaText.textContent = 'Kirim pembaruan';
+            } else if (isOpen && d.prereqLocked) {
+                if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'none';
+                dtPrimaryCta.disabled = true;
+                dtPrimaryCta.style.opacity = '0.55';
+                dtPrimaryCtaText.textContent = d.prereqReason || 'Prasyarat tugas belum selesai';
             } else if (isOpen && d.canFinish) {
                 if (dtPrimaryCtaIco) dtPrimaryCtaIco.style.display = 'inline-flex';
                 dtPrimaryCtaText.textContent = d.statusKey === 'revision' ? 'Perbaiki bukti' : 'Kirim bukti';

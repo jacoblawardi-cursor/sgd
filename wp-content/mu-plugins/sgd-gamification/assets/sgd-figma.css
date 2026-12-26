@@ -1357,6 +1357,87 @@ body.sgd-theme-sgd .sgd-todo-status-badge.is-verified {
   font-weight: 700;
 }
 
+/* Dual Before/After Photo Upload Grid (Figma 61:931) */
+.sgd-fig-dual-upload {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* Extended Operations Suite Shared Layout (Bantuan & Kendala, Tim, PMO, Finance, Management) */
+.sgd-fig-ops-wrap {
+  max-width: 860px;
+  margin: 0 auto;
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sgd-fig-ops-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.sgd-fig-ops-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sgd-fig-ops-tab {
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  color: var(--fig-ink);
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.sgd-fig-ops-tab.is-active {
+  background: var(--fig-forest);
+  border-color: var(--fig-forest);
+  color: #FFFFFF;
+}
+
+.sgd-fig-team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.sgd-fig-form-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sgd-fig-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .sgd-fig-form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 .sgd-fig-dt-textarea {
   background: var(--fig-surface-soft) !important;
   border: 1px solid var(--fig-border) !important;

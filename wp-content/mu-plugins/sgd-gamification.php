@@ -43,6 +43,11 @@ if ( file_exists( SGD_PLUGIN_DIR . '/includes/guilds.php' ) ) {
     require_once SGD_PLUGIN_DIR . '/includes/guilds.php';
 }
 
+// Load Extended Operations Suite (Projects v2, Work Setup Templates, PMO, Finance, Management)
+if ( file_exists( SGD_PLUGIN_DIR . '/includes/operations-suite.php' ) ) {
+    require_once SGD_PLUGIN_DIR . '/includes/operations-suite.php';
+}
+
 // 1. Database & Role Setup
 function sgd_install_database() {
     global $wpdb;

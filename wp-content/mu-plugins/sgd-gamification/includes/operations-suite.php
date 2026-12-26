@@ -1,0 +1,568 @@
+<?php
+/**
+ * SGD Heroes 1.0 — Extended Operations Suite
+ * Powers Figma 01 — Implementation 1.0 Modules:
+ *  - 03 Projects v2 (Modes, Scope, Approval, Closure)
+ *  - 04 Work Setup (Checklist Templates, Batch Apply, CSV/Spreadsheet Import)
+ *  - 05 PMO (Hari Ini, Kendali Dependensi, Paket Penagihan)
+ *  - 06 Finance (Hari Ini, Tinjau Paket Penagihan, Draf Invoice, Piutang)
+ *  - 07 Management (Hari Ini, Tinjau Perubahan & Persetujuan)
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+function sgd_get_project_modes() {
+    return [
+        'simple'          => [ 'label' => 'Proyek sederhana', 'short' => 'Sederhana', 'desc' => 'Checklist ringkas & penugasan cepat' ],
+        'advanced'        => [ 'label' => 'Proyek lanjutan', 'short' => 'Lanjutan', 'desc' => 'Prasyarat tugas, impor rencana & kontrol dependensi' ],
+        'annual_contract' => [ 'label' => 'Kontrak tahunan', 'short' => 'Kontrak Tahunan', 'desc' => 'Pekerjaan pemeliharaan berulang & penagihan berkala' ],
+        'internal'        => [ 'label' => 'Proyek internal', 'short' => 'Internal', 'desc' => 'Inisiatif internal tanpa penagihan klien' ],
+        'continuous_ops'  => [ 'label' => 'Operasi berkelanjutan', 'short' => 'Operasi', 'desc' => 'Operasional rutin harian / mingguan tim' ],
+    ];
+}
+
+function sgd_ensure_operations_suite_schema() {
+    static $done = false;
+    if ( $done ) {
+        return;
+    }
+    $done = true;
+
+    global $wpdb;
+    $charset = $wpdb->get_charset_collate();
+
+    // 1. Extend wp_sgd_projects with Projects v2 fields
+    $t_proj = $wpdb->prefix . 'sgd_projects';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$t_proj'" ) === $t_proj ) {
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'project_mode'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN project_mode VARCHAR(30) NOT NULL DEFAULT 'simple'" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'approval_status'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN approval_status VARCHAR(30) NOT NULL DEFAULT 'approved'" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'contract_value'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN contract_value BIGINT NOT NULL DEFAULT 0" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'scope_summary'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN scope_summary TEXT DEFAULT NULL" );
+        }
+        if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$t_proj` LIKE 'pic_user_id'" ) ) {
+            $wpdb->query( "ALTER TABLE `$t_proj` ADD COLUMN pic_user_id BIGINT UNSIGNED NOT NULL DEFAULT 0" );
+        }
+    }
+
+    // 2. Checklist Templates (Work Setup 04)
+    $t_chk = $wpdb->prefix . 'sgd_checklist_templates';
+    $wpdb->query( "CREATE TABLE IF NOT EXISTS `$t_chk` (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        name VARCHAR(180) NOT NULL,
+        description TEXT DEFAULT NULL,
+        default_reward INT NOT NULL DEFAULT 200,
+        items_json LONGTEXT NOT NULL,
+        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+    ) $charset;" );
+
+    $chk_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$t_chk`" );
+    if ( $chk_count === 0 ) {
+        $wpdb->insert( $t_chk, [
+            'name'           => 'Servis AC Standar (3 Langkah)',
+            'description'    => 'Templat checklist pemeliharaan unit indoor & outdoor AC.',
+            'default_reward' => 200,
+            'items_json'     => wp_json_encode( [
+                'Catat identitas & label aset unit AC',
+                'Cuci unit indoor & outdoor serta cek drainase',
+                'Uji fungsi suhu, arus, dan foto bukti sesudah',
+            ] ),
+            'created_by'     => 1,
+        ] );
+        $wpdb->insert( $t_chk, [
+            'name'           => 'Inspeksi Panel & Kelistrikan (4 Langkah)',
+            'description'    => 'Templat inspeksi berkala panel distribusi gedung.',
+            'default_reward' => 250,
+            'items_json'     => wp_json_encode( [
+                'Cek keamanan area & kunci akses panel',
+                'Inspeksi visual kabel, MCB, dan koneksi terminal',
+                'Pengukuran tegangan & suhu komponen panel',
+                'Dokumentasi foto sebelum/sesudah & laporan temuan',
+            ] ),
+            'created_by'     => 1,
+        ] );
+    }
+
+    // 3. Scope Changes & Management Approvals (Projects v2 & Management 07)
+    $t_chg = $wpdb->prefix . 'sgd_scope_changes';
+    $wpdb->query( "CREATE TABLE IF NOT EXISTS `$t_chg` (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        change_type VARCHAR(30) NOT NULL DEFAULT 'scope',
+        title VARCHAR(255) NOT NULL,
+        reason TEXT DEFAULT NULL,
+        cost_delta BIGINT NOT NULL DEFAULT 0,
+        status VARCHAR(30) NOT NULL DEFAULT 'pending',
+        requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        reviewed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        review_notes TEXT DEFAULT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        reviewed_at DATETIME DEFAULT NULL,
+        PRIMARY KEY (id),
+        KEY status_idx (status),
+        KEY project_idx (project_id)
+    ) $charset;" );
+
+    // 4. Billing Packages, Draft Invoices & Receivables (PMO 05 & Finance 06)
+    $t_bill = $wpdb->prefix . 'sgd_billing_packages';
+    $wpdb->query( "CREATE TABLE IF NOT EXISTS `$t_bill` (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        package_code VARCHAR(40) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        amount BIGINT NOT NULL DEFAULT 0,
+        status VARCHAR(30) NOT NULL DEFAULT 'draft',
+        invoice_number VARCHAR(60) DEFAULT NULL,
+        due_date DATE DEFAULT NULL,
+        notes TEXT DEFAULT NULL,
+        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        reviewed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        invoiced_at DATETIME DEFAULT NULL,
+        paid_at DATETIME DEFAULT NULL,
+        PRIMARY KEY (id),
+        KEY status_idx (status),
+        KEY project_idx (project_id)
+    ) $charset;" );
+}
+
+function sgd_get_checklist_templates() {
+    global $wpdb;
+    sgd_ensure_operations_suite_schema();
+    $t = $wpdb->prefix . 'sgd_checklist_templates';
+    $rows = (array) $wpdb->get_results( "SELECT * FROM `$t` ORDER BY id DESC" );
+    foreach ( $rows as $r ) {
+        $decoded = json_decode( (string) ( $r->items_json ?? '[]' ), true );
+        $r->items_list = is_array( $decoded ) ? array_values( array_filter( array_map( 'trim', $decoded ) ) ) : [];
+    }
+    return $rows;
+}
+
+function sgd_get_scope_changes( $status = '' ) {
+    global $wpdb;
+    sgd_ensure_operations_suite_schema();
+    $t_chg  = $wpdb->prefix . 'sgd_scope_changes';
+    $t_proj = $wpdb->prefix . 'sgd_projects';
+    $where  = '';
+    if ( in_array( $status, [ 'pending', 'approved', 'rejected' ], true ) ) {
+        $where = $wpdb->prepare( ' WHERE c.status = %s', $status );
+    }
+    return (array) $wpdb->get_results(
+        "SELECT c.*, p.name AS project_name
+         FROM `$t_chg` c
+         LEFT JOIN `$t_proj` p ON c.project_id = p.id
+         {$where}
+         ORDER BY (c.status = 'pending') DESC, c.id DESC"
+    );
+}
+
+function sgd_get_billing_packages( $status = '' ) {
+    global $wpdb;
+    sgd_ensure_operations_suite_schema();
+    $t_bill = $wpdb->prefix . 'sgd_billing_packages';
+    $t_proj = $wpdb->prefix . 'sgd_projects';
+    $where  = '';
+    if ( in_array( $status, [ 'draft', 'submitted', 'invoiced', 'paid', 'revision_needed' ], true ) ) {
+        $where = $wpdb->prepare( ' WHERE b.status = %s', $status );
+    }
+    return (array) $wpdb->get_results(
+        "SELECT b.*, p.name AS project_name
+         FROM `$t_bill` b
+         LEFT JOIN `$t_proj` p ON b.project_id = p.id
+         {$where}
+         ORDER BY FIELD(b.status, 'submitted', 'revision_needed', 'draft', 'invoiced', 'paid') ASC, b.id DESC"
+    );
+}
+
+function sgd_format_rupiah( $amount ) {
+    $val = (int) $amount;
+    $sign = $val < 0 ? '-' : '';
+    return $sign . 'Rp ' . number_format( abs( $val ), 0, ',', '.' );
+}
+
+add_action( 'init', 'sgd_handle_operations_suite_actions', 12 );
+function sgd_handle_operations_suite_actions() {
+    if ( ! isset( $_POST['sgd_action'] ) ) {
+        return;
+    }
+    $action = sanitize_text_field( $_POST['sgd_action'] );
+    $ops_actions = [
+        'sgd_ops_save_checklist_template',
+        'sgd_ops_delete_checklist_template',
+        'sgd_ops_apply_checklist_template',
+        'sgd_ops_update_project_v2',
+        'sgd_ops_create_scope_change',
+        'sgd_ops_review_scope_change',
+        'sgd_ops_create_billing_package',
+        'sgd_ops_submit_billing_package',
+        'sgd_ops_finance_issue_invoice',
+        'sgd_ops_finance_return_package',
+        'sgd_ops_finance_mark_paid',
+        'sgd_ops_import_todo_csv',
+    ];
+    if ( ! in_array( $action, $ops_actions, true ) ) {
+        return;
+    }
+
+    $return_page = sanitize_key( $_POST['return_page'] ?? 'pmo' );
+    $allowed_pages = [ 'pmo', 'finance', 'management', 'project-manager', 'todo-list', 'bantuan-kendala', 'tim' ];
+    if ( ! in_array( $return_page, $allowed_pages, true ) ) {
+        $return_page = 'pmo';
+    }
+    $redirect_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
+
+    if ( ! is_user_logged_in() ) {
+        sgd_set_flash( 'error', '⚠️ Silakan masuk terlebih dahulu.' );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    $nonce = sanitize_text_field( $_POST['sgd_ops_nonce'] ?? '' );
+    if ( ! wp_verify_nonce( $nonce, 'sgd_ops_action' ) ) {
+        sgd_set_flash( 'error', '⛔ Sesi formulir tidak valid. Muat ulang halaman dan coba lagi.' );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    $user_id    = get_current_user_id();
+    $can_manage = function_exists( 'sgd_user_can_manage_todo_list' ) ? sgd_user_can_manage_todo_list( $user_id ) : current_user_can( 'administrator' );
+    if ( ! $can_manage ) {
+        sgd_set_flash( 'error', '⛔ Akses khusus Supervisor, Manager, atau Direktur.' );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    global $wpdb;
+    sgd_ensure_operations_suite_schema();
+    $now = current_time( 'mysql' );
+
+    // 1. Save Checklist Template (Work Setup 04)
+    if ( $action === 'sgd_ops_save_checklist_template' ) {
+        $name   = sanitize_text_field( wp_unslash( $_POST['template_name'] ?? '' ) );
+        $desc   = sanitize_textarea_field( wp_unslash( $_POST['template_desc'] ?? '' ) );
+        $reward = max( 0, (int) ( $_POST['default_reward'] ?? 200 ) );
+        $raw    = sanitize_textarea_field( wp_unslash( $_POST['template_items'] ?? '' ) );
+        $lines  = array_values( array_filter( array_map( 'trim', preg_split( '/\r?\n/', $raw ) ) ) );
+
+        if ( $name === '' || empty( $lines ) ) {
+            sgd_set_flash( 'error', '⚠️ Nama templat dan minimal 1 langkah checklist wajib diisi.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        $wpdb->insert( $wpdb->prefix . 'sgd_checklist_templates', [
+            'name'           => $name,
+            'description'    => $desc,
+            'default_reward' => $reward,
+            'items_json'     => wp_json_encode( $lines ),
+            'created_by'     => $user_id,
+            'created_at'     => $now,
+        ] );
+        sgd_set_flash( 'celebration', "✅ Templat checklist \"{$name}\" (" . count( $lines ) . ' langkah) berhasil disimpan!' );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 2. Delete Checklist Template
+    if ( $action === 'sgd_ops_delete_checklist_template' ) {
+        $tid = (int) ( $_POST['template_id'] ?? 0 );
+        if ( $tid > 0 ) {
+            $wpdb->delete( $wpdb->prefix . 'sgd_checklist_templates', [ 'id' => $tid ] );
+            sgd_set_flash( 'success', '🗑️ Templat checklist dihapus.' );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 3. Apply Checklist Template -> Batch Generate To Do List Tasks (with optional sequential prerequisites!)
+    if ( $action === 'sgd_ops_apply_checklist_template' ) {
+        $tid         = (int) ( $_POST['template_id'] ?? 0 );
+        $project_id  = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
+        $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
+        $deadline    = function_exists( 'sgd_sanitize_todo_deadline' ) ? sgd_sanitize_todo_deadline( $_POST['deadline'] ?? '' ) : null;
+        $chain_prereq = ! empty( $_POST['chain_prerequisites'] );
+
+        $tpl = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$wpdb->prefix}sgd_checklist_templates` WHERE id = %d", $tid ) );
+        if ( ! $tpl ) {
+            sgd_set_flash( 'error', '⚠️ Templat checklist tidak ditemukan.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        $steps = json_decode( (string) $tpl->items_json, true );
+        if ( ! is_array( $steps ) || empty( $steps ) ) {
+            sgd_set_flash( 'error', '⚠️ Templat checklist kosong.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+            sgd_ensure_todo_list_schema();
+        }
+        $t_todo = $wpdb->prefix . 'sgd_todo_list';
+        $prev_id = 0;
+        $created = 0;
+        foreach ( $steps as $step_title ) {
+            $st = trim( (string) $step_title );
+            if ( $st === '' ) continue;
+            $wpdb->insert( $t_todo, [
+                'title'                => $st,
+                'project_id'           => $project_id,
+                'guild_id'             => 0,
+                'assigned_to'          => $assigned_to,
+                'reward'               => (int) $tpl->default_reward,
+                'deadline'             => $deadline,
+                'is_urgent'            => 0,
+                'min_level'            => 1,
+                'status'               => 'open',
+                'help_status'          => 'none',
+                'prerequisite_todo_id' => ( $chain_prereq && $prev_id > 0 ) ? $prev_id : 0,
+                'prerequisite_rule'    => ( $chain_prereq && $prev_id > 0 ) ? 'done_required' : null,
+                'created_by'           => $user_id,
+                'created_at'           => $now,
+                'updated_at'           => $now,
+            ] );
+            $prev_id = (int) $wpdb->insert_id;
+            $created++;
+        }
+        $chain_msg = $chain_prereq ? ' (berurutan dengan prasyarat otomatis)' : '';
+        sgd_set_flash( 'celebration', "✅ {$created} tugas dari templat \"{$tpl->name}\" berhasil dibuat{$chain_msg}!" );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 4. Update Project v2 Metadata (Mode, Approval, Contract Value, Scope, PIC)
+    if ( $action === 'sgd_ops_update_project_v2' ) {
+        $pid   = (int) ( $_POST['project_id'] ?? 0 );
+        $mode  = sanitize_key( $_POST['project_mode'] ?? 'simple' );
+        $modes = sgd_get_project_modes();
+        if ( ! isset( $modes[ $mode ] ) ) $mode = 'simple';
+        $appr  = sanitize_key( $_POST['approval_status'] ?? 'approved' );
+        if ( ! in_array( $appr, [ 'approved', 'pending_approval', 'changes_requested', 'closed' ], true ) ) $appr = 'approved';
+        $val   = max( 0, (int) preg_replace( '/[^0-9]/', '', (string) ( $_POST['contract_value'] ?? '0' ) ) );
+        $scope = sanitize_textarea_field( wp_unslash( $_POST['scope_summary'] ?? '' ) );
+        $pic   = max( 0, (int) ( $_POST['pic_user_id'] ?? 0 ) );
+
+        if ( $pid > 0 ) {
+            $wpdb->update( $wpdb->prefix . 'sgd_projects', [
+                'project_mode'    => $mode,
+                'approval_status' => $appr,
+                'contract_value'  => $val,
+                'scope_summary'   => $scope,
+                'pic_user_id'     => $pic,
+            ], [ 'id' => $pid ] );
+            sgd_set_flash( 'success', '✅ Pengaturan proyek (Projects v2) berhasil diperbarui.' );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 5. Submit Scope Change / Closure Request to Management
+    if ( $action === 'sgd_ops_create_scope_change' ) {
+        $pid   = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
+        $ctype = sanitize_key( $_POST['change_type'] ?? 'scope' );
+        if ( ! in_array( $ctype, [ 'scope', 'budget', 'schedule', 'closure' ], true ) ) $ctype = 'scope';
+        $title = sanitize_text_field( wp_unslash( $_POST['change_title'] ?? '' ) );
+        $reason = sanitize_textarea_field( wp_unslash( $_POST['change_reason'] ?? '' ) );
+        $delta = (int) preg_replace( '/[^0-9\-]/', '', (string) ( $_POST['cost_delta'] ?? '0' ) );
+
+        if ( $title === '' ) {
+            sgd_set_flash( 'error', '⚠️ Judul perubahan lingkup / pengajuan wajib diisi.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        $wpdb->insert( $wpdb->prefix . 'sgd_scope_changes', [
+            'project_id'   => $pid,
+            'change_type'  => $ctype,
+            'title'        => $title,
+            'reason'       => $reason,
+            'cost_delta'   => $delta,
+            'status'       => 'pending',
+            'requested_by' => $user_id,
+            'created_at'   => $now,
+        ] );
+        sgd_set_flash( 'celebration', "📨 Pengajuan \"{$title}\" terkirim ke antrean keputusan Management." );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 6. Management Review Scope Change (Approve / Reject)
+    if ( $action === 'sgd_ops_review_scope_change' ) {
+        $cid   = (int) ( $_POST['change_id'] ?? 0 );
+        $dec   = sanitize_key( $_POST['decision'] ?? 'approved' );
+        $notes = sanitize_textarea_field( wp_unslash( $_POST['review_notes'] ?? '' ) );
+        if ( ! in_array( $dec, [ 'approved', 'rejected' ], true ) ) $dec = 'approved';
+
+        $chg = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$wpdb->prefix}sgd_scope_changes` WHERE id = %d", $cid ) );
+        if ( $chg ) {
+            $wpdb->update( $wpdb->prefix . 'sgd_scope_changes', [
+                'status'       => $dec,
+                'reviewed_by'  => $user_id,
+                'review_notes' => $notes,
+                'reviewed_at'  => $now,
+            ], [ 'id' => $cid ] );
+            if ( $dec === 'approved' && $chg->change_type === 'closure' && (int) $chg->project_id > 0 ) {
+                $wpdb->update( $wpdb->prefix . 'sgd_projects', [ 'approval_status' => 'closed' ], [ 'id' => (int) $chg->project_id ] );
+            }
+            $lbl = $dec === 'approved' ? 'DISETUJUI' : 'DITOLAK';
+            sgd_set_flash( 'celebration', "✅ Pengajuan \"{$chg->title}\" {$lbl}." );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 7. PMO Create Billing Package
+    if ( $action === 'sgd_ops_create_billing_package' ) {
+        $pid    = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
+        $title  = sanitize_text_field( wp_unslash( $_POST['package_title'] ?? '' ) );
+        $amount = max( 0, (int) preg_replace( '/[^0-9]/', '', (string) ( $_POST['package_amount'] ?? '0' ) ) );
+        $notes  = sanitize_textarea_field( wp_unslash( $_POST['package_notes'] ?? '' ) );
+        $submit_now = ! empty( $_POST['submit_to_finance'] );
+
+        if ( $title === '' || $amount <= 0 ) {
+            sgd_set_flash( 'error', '⚠️ Judul paket penagihan dan nominal wajib diisi.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        $code = 'PKT-' . date( 'Ym' ) . '-' . strtoupper( wp_generate_password( 4, false, false ) );
+        $wpdb->insert( $wpdb->prefix . 'sgd_billing_packages', [
+            'project_id'   => $pid,
+            'package_code' => $code,
+            'title'        => $title,
+            'amount'       => $amount,
+            'status'       => $submit_now ? 'submitted' : 'draft',
+            'notes'        => $notes,
+            'created_by'   => $user_id,
+            'created_at'   => $now,
+        ] );
+        $st_msg = $submit_now ? 'dan langsung dikirim ke Finance' : 'sebagai draf';
+        sgd_set_flash( 'celebration', "✅ Paket penagihan {$code} (\"{$title}\") dibuat {$st_msg}." );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 8. PMO Submit Draft Billing Package to Finance
+    if ( $action === 'sgd_ops_submit_billing_package' ) {
+        $bid = (int) ( $_POST['package_id'] ?? 0 );
+        if ( $bid > 0 ) {
+            $wpdb->update( $wpdb->prefix . 'sgd_billing_packages', [ 'status' => 'submitted' ], [ 'id' => $bid ] );
+            sgd_set_flash( 'success', '📨 Paket penagihan dikirim ke antrean Finance.' );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 9. Finance Issue Draft Invoice
+    if ( $action === 'sgd_ops_finance_issue_invoice' ) {
+        $bid  = (int) ( $_POST['package_id'] ?? 0 );
+        $due  = function_exists( 'sgd_sanitize_todo_deadline' ) ? sgd_sanitize_todo_deadline( $_POST['due_date'] ?? '' ) : null;
+        if ( ! $due ) {
+            $due = date( 'Y-m-d', strtotime( '+14 days', current_time( 'timestamp' ) ) );
+        }
+        $inv_no = sanitize_text_field( wp_unslash( $_POST['invoice_number'] ?? '' ) );
+        if ( $inv_no === '' ) {
+            $inv_no = 'INV-SGD-' . date( 'Ym' ) . '-' . str_pad( (string) $bid, 3, '0', STR_PAD_LEFT );
+        }
+        if ( $bid > 0 ) {
+            $wpdb->update( $wpdb->prefix . 'sgd_billing_packages', [
+                'status'         => 'invoiced',
+                'invoice_number' => $inv_no,
+                'due_date'       => $due,
+                'reviewed_by'    => $user_id,
+                'invoiced_at'    => $now,
+            ], [ 'id' => $bid ] );
+            sgd_set_flash( 'celebration', "🧾 Invoice {$inv_no} diterbitkan dan masuk ke daftar Piutang (jatuh tempo {$due})." );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 10. Finance Return Package to PMO
+    if ( $action === 'sgd_ops_finance_return_package' ) {
+        $bid   = (int) ( $_POST['package_id'] ?? 0 );
+        $notes = sanitize_textarea_field( wp_unslash( $_POST['return_notes'] ?? '' ) );
+        if ( $bid > 0 ) {
+            $wpdb->update( $wpdb->prefix . 'sgd_billing_packages', [
+                'status'      => 'revision_needed',
+                'notes'       => $notes !== '' ? $notes : 'Perlu kelengkapan dokumen dari PMO.',
+                'reviewed_by' => $user_id,
+            ], [ 'id' => $bid ] );
+            sgd_set_flash( 'success', '↩️ Paket penagihan dikembalikan ke PMO untuk perbaikan.' );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 11. Finance Mark Invoice Paid (Piutang -> Lunas)
+    if ( $action === 'sgd_ops_finance_mark_paid' ) {
+        $bid = (int) ( $_POST['package_id'] ?? 0 );
+        if ( $bid > 0 ) {
+            $wpdb->update( $wpdb->prefix . 'sgd_billing_packages', [
+                'status'  => 'paid',
+                'paid_at' => $now,
+            ], [ 'id' => $bid ] );
+            sgd_set_flash( 'celebration', '✅ Pembayaran invoice dicatat LUNAS!' );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 12. Work Setup: Batch CSV / Spreadsheet Import into To Do List (Figma 61:4843-61:4975)
+    if ( $action === 'sgd_ops_import_todo_csv' ) {
+        $project_id  = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
+        $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
+        $rows_raw    = sanitize_textarea_field( wp_unslash( $_POST['csv_rows'] ?? '' ) );
+        $lines       = array_values( array_filter( array_map( 'trim', preg_split( '/\r?\n/', $rows_raw ) ) ) );
+
+        if ( empty( $lines ) ) {
+            sgd_set_flash( 'error', '⚠️ Tidak ada baris tugas untuk diimpor.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+            sgd_ensure_todo_list_schema();
+        }
+        $t_todo  = $wpdb->prefix . 'sgd_todo_list';
+        $created = 0;
+        foreach ( $lines as $idx => $line ) {
+            $cols = str_getcsv( $line );
+            if ( count( $cols ) === 1 && strpos( $line, "\t" ) !== false ) {
+                $cols = explode( "\t", $line );
+            } elseif ( count( $cols ) === 1 && strpos( $line, ';' ) !== false ) {
+                $cols = explode( ';', $line );
+            }
+            $title = sanitize_text_field( trim( (string) ( $cols[0] ?? '' ) ) );
+            if ( $title === '' || ( $idx === 0 && preg_match( '/^(judul|title|nama\s*tugas)/i', $title ) ) ) {
+                continue;
+            }
+            $rwd = isset( $cols[1] ) && is_numeric( trim( $cols[1] ) ) ? max( 0, (int) trim( $cols[1] ) ) : 200;
+            $dl  = isset( $cols[2] ) && function_exists( 'sgd_sanitize_todo_deadline' ) ? sgd_sanitize_todo_deadline( trim( $cols[2] ) ) : null;
+            $wpdb->insert( $t_todo, [
+                'title'       => $title,
+                'project_id'  => $project_id,
+                'guild_id'    => 0,
+                'assigned_to' => $assigned_to,
+                'reward'      => $rwd,
+                'deadline'    => $dl,
+                'is_urgent'   => 0,
+                'min_level'   => 1,
+                'status'      => 'open',
+                'help_status' => 'none',
+                'created_by'  => $user_id,
+                'created_at'  => $now,
+                'updated_at'  => $now,
+            ] );
+            $created++;
+        }
+        sgd_set_flash( 'celebration', "✅ {$created} tugas berhasil diimpor ke To Do List!" );
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+}

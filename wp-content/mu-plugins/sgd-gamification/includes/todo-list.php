@@ -33,10 +33,13 @@ function sgd_install_todo_list_table() {
         completed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
         completed_at DATETIME DEFAULT NULL,
         proof_photo_url TEXT DEFAULT NULL,
+        proof_before_url TEXT DEFAULT NULL,
         completion_comment TEXT DEFAULT NULL,
         verified_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
         verified_at DATETIME DEFAULT NULL,
         verification_notes TEXT DEFAULT NULL,
+        prerequisite_todo_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        prerequisite_rule VARCHAR(40) DEFAULT NULL,
         status VARCHAR(30) NOT NULL DEFAULT 'open',
         help_status VARCHAR(20) NOT NULL DEFAULT 'none',
         help_requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -130,6 +133,36 @@ function sgd_ensure_todo_list_schema() {
     if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'blocked_at'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN blocked_at DATETIME DEFAULT NULL AFTER blocker_pic" );
     }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'proof_before_url'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN proof_before_url TEXT DEFAULT NULL AFTER proof_photo_url" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'prerequisite_todo_id'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN prerequisite_todo_id BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER verification_notes" );
+    }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'prerequisite_rule'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN prerequisite_rule VARCHAR(40) DEFAULT NULL AFTER prerequisite_todo_id" );
+    }
+}
+
+/**
+ * Evaluate whether a To Do item is gated by an unfinished prerequisite task (Figma Prasyarat tugas).
+ */
+function sgd_get_todo_prerequisite_lock( $item ) {
+    $pid = is_object( $item ) ? (int) ( $item->prerequisite_todo_id ?? 0 ) : (int) ( $item['prerequisite_todo_id'] ?? 0 );
+    if ( $pid <= 0 ) {
+        return [ 'locked' => false, 'prereq_title' => '', 'reason' => '' ];
+    }
+    global $wpdb;
+    $table = $wpdb->prefix . 'sgd_todo_list';
+    $pre   = $wpdb->get_row( $wpdb->prepare( "SELECT id, title, status FROM `$table` WHERE id = %d", $pid ) );
+    if ( ! $pre || $pre->status === 'closed' ) {
+        return [ 'locked' => false, 'prereq_title' => $pre ? (string) $pre->title : '', 'reason' => '' ];
+    }
+    return [
+        'locked'       => true,
+        'prereq_title' => (string) $pre->title,
+        'reason'       => 'Menunggu prasyarat selesai: ' . (string) $pre->title,
+    ];
 }
 
 /**
@@ -556,6 +589,11 @@ function sgd_handle_todo_list_actions() {
         $deadline    = sgd_sanitize_todo_deadline( $_POST['deadline'] ?? '' );
         $status_raw  = strtolower( sanitize_text_field( $_POST['status'] ?? 'open' ) );
         $status      = ( $status_raw === 'closed' || $status_raw === 'close' ) ? 'closed' : 'open';
+        $prereq_id   = max( 0, (int) ( $_POST['prerequisite_todo_id'] ?? 0 ) );
+        if ( $item_id > 0 && $prereq_id === $item_id ) {
+            $prereq_id = 0;
+        }
+        $prereq_rule = $prereq_id > 0 ? sanitize_key( $_POST['prerequisite_rule'] ?? 'done_required' ) : null;
 
         if ( $title === '' ) {
             sgd_set_flash( 'error', '⚠️ Judul tugas (Title) wajib diisi!' );
@@ -600,8 +638,10 @@ function sgd_handle_todo_list_actions() {
                 'deadline'    => $deadline,
                 'is_urgent'   => $is_urgent,
                 'min_level'   => $min_level,
-                'status'      => $status,
-                'updated_at'  => $now,
+                'status'               => $status,
+                'prerequisite_todo_id' => $prereq_id,
+                'prerequisite_rule'    => $prereq_rule,
+                'updated_at'           => $now,
             ];
             if ( $status === 'closed' && $existing->help_status === 'requested' ) {
                 $update_data['help_status'] = 'resolved';
@@ -611,19 +651,21 @@ function sgd_handle_todo_list_actions() {
             sgd_set_flash( 'celebration', "✅ To Do \"{$title}\"{$tag_lbl} berhasil diperbarui!" );
         } else {
             $wpdb->insert( $table, [
-                'title'       => $title,
-                'project_id'  => $project_id,
-                'guild_id'    => $guild_id,
-                'assigned_to' => $assigned_to,
-                'reward'      => $reward,
-                'deadline'    => $deadline,
-                'is_urgent'   => $is_urgent,
-                'min_level'   => $min_level,
-                'status'      => $status,
-                'help_status' => 'none',
-                'created_by'  => $current_user_id,
-                'created_at'  => $now,
-                'updated_at'  => $now,
+                'title'                => $title,
+                'project_id'           => $project_id,
+                'guild_id'             => $guild_id,
+                'assigned_to'          => $assigned_to,
+                'reward'               => $reward,
+                'deadline'             => $deadline,
+                'is_urgent'            => $is_urgent,
+                'min_level'            => $min_level,
+                'status'               => $status,
+                'help_status'          => 'none',
+                'prerequisite_todo_id' => $prereq_id,
+                'prerequisite_rule'    => $prereq_rule,
+                'created_by'           => $current_user_id,
+                'created_at'           => $now,
+                'updated_at'           => $now,
             ] );
             $tag_lbl = $is_urgent ? " ⚡ Urgent Quest (Min. Lv.{$min_level})" : '';
             sgd_set_flash( 'celebration', "✅ To Do baru \"{$title}\"{$tag_lbl} berhasil ditambahkan!" );
@@ -909,6 +951,14 @@ function sgd_handle_todo_list_actions() {
             exit;
         }
 
+        // Enforce prerequisite task gate (Figma Prasyarat tugas)
+        $prereq_lock = sgd_get_todo_prerequisite_lock( $item );
+        if ( ! empty( $prereq_lock['locked'] ) && ! $can_manage ) {
+            sgd_set_flash( 'error', '🔒 ' . $prereq_lock['reason'] );
+            wp_safe_redirect( $todo_url );
+            exit;
+        }
+
         $is_urgent_item = ! empty( $item->is_urgent );
         if ( $is_urgent_item ) {
             $req_guild_id = max( 0, (int) ( $item->guild_id ?? 0 ) );
@@ -970,7 +1020,17 @@ function sgd_handle_todo_list_actions() {
             exit;
         }
 
-        $proof_photo_url = esc_url_raw( $uploaded['url'] );
+        $proof_photo_url  = esc_url_raw( $uploaded['url'] );
+        $proof_before_url = ! empty( $item->proof_before_url ) ? esc_url_raw( $item->proof_before_url ) : null;
+        if ( ! empty( $_FILES['proof_before'] ) && ! empty( $_FILES['proof_before']['name'] ) && (int) ( $_FILES['proof_before']['error'] ?? UPLOAD_ERR_NO_FILE ) === UPLOAD_ERR_OK ) {
+            $up_before = wp_handle_upload( $_FILES['proof_before'], [
+                'test_form' => false,
+                'mimes'     => $allowed_mimes,
+            ] );
+            if ( $up_before && empty( $up_before['error'] ) && ! empty( $up_before['url'] ) ) {
+                $proof_before_url = esc_url_raw( $up_before['url'] );
+            }
+        }
         $is_direct_verify = $can_manage;
 
         if ( ! $is_direct_verify ) {
@@ -981,6 +1041,7 @@ function sgd_handle_todo_list_actions() {
                      completed_by = %d,
                      completed_at = %s,
                      proof_photo_url = %s,
+                     proof_before_url = %s,
                      completion_comment = %s,
                      verification_notes = NULL,
                      help_status = CASE WHEN help_status = 'requested' THEN 'resolved' ELSE help_status END,
@@ -989,6 +1050,7 @@ function sgd_handle_todo_list_actions() {
                 $current_user_id,
                 $now,
                 $proof_photo_url,
+                $proof_before_url,
                 $completion_comment,
                 $now,
                 $item_id
@@ -1020,6 +1082,7 @@ function sgd_handle_todo_list_actions() {
                  completed_by = %d,
                  completed_at = %s,
                  proof_photo_url = %s,
+                 proof_before_url = %s,
                  completion_comment = %s,
                  verified_by = %d,
                  verified_at = %s,
@@ -1030,6 +1093,7 @@ function sgd_handle_todo_list_actions() {
             $current_user_id,
             $now,
             $proof_photo_url,
+            $proof_before_url,
             $completion_comment,
             $current_user_id,
             $now,

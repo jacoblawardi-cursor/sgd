@@ -125,6 +125,9 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <?php echo $ico_todo ? $ico_todo( 'tasks', 15 ) : '📌'; ?> Tugas Saya
             </a>
             <?php if ( $can_manage ): ?>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
+                    <?php echo $ico_todo ? $ico_todo( 'doc', 15 ) : '📋'; ?> Templat &amp; Impor
+                </a>
                 <button type="button"
                         class="sgd-btn sgd-btn-sm sgd-fig-btn-primary"
                         id="sgd-todo-toggle-form-btn"
@@ -277,6 +280,20 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                         <select id="sgd-todo-status" name="status" class="sgd-form-select">
                             <option value="open" <?php selected( $edit_item ? $edit_item->status : 'open', 'open' ); ?>>🟢 Open</option>
                             <option value="closed" <?php selected( $edit_item ? $edit_item->status : 'open', 'closed' ); ?>>⚪ Closed</option>
+                        </select>
+                    </div>
+
+                    <div class="sgd-form-group">
+                        <label class="sgd-form-label" for="sgd-todo-prereq">🔗 Prasyarat Tugas (Dependensi)</label>
+                        <select id="sgd-todo-prereq" name="prerequisite_todo_id" class="sgd-form-select">
+                            <option value="0" <?php selected( $edit_item ? (int) ( $edit_item->prerequisite_todo_id ?? 0 ) : 0, 0 ); ?>>Tanpa prasyarat</option>
+                            <?php foreach ( $todo_items as $pr_opt ):
+                                if ( $edit_item && (int) $pr_opt->id === (int) $edit_item->id ) continue;
+                            ?>
+                                <option value="<?php echo (int) $pr_opt->id; ?>" <?php selected( $edit_item ? (int) ( $edit_item->prerequisite_todo_id ?? 0 ) : 0, (int) $pr_opt->id ); ?>>
+                                    #<?php echo (int) $pr_opt->id . ' · ' . esc_html( mb_strimwidth( $pr_opt->title, 0, 48, '…' ) ); ?>
+                                </option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                 </div>
@@ -548,6 +565,20 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                             <td style="text-align:right; white-space:nowrap;">
                                 <div class="sgd-todo-actions">
                                     <?php if ( $can_manage ): ?>
+                                        <button type="button"
+                                                class="sgd-btn sgd-btn-sm sgd-fig-btn-primary sgd-todo-review-trigger"
+                                                data-kind="daily"
+                                                data-id="<?php echo (int) $pdt->id; ?>"
+                                                data-title="<?php echo esc_attr( $pdt->title ); ?>"
+                                                data-project="Tugas Harian"
+                                                data-by="<?php echo esc_attr( $pdt_comp_u ? $pdt_comp_u->display_name : 'Teknisi' ); ?>"
+                                                data-at="<?php echo esc_attr( $pdt_at_fmt ); ?>"
+                                                data-reward="+<?php echo (int) $pdt_xp; ?> XP"
+                                                data-proof-before=""
+                                                data-proof-after="<?php echo esc_url( $pdt_proof ); ?>"
+                                                data-comment="<?php echo esc_attr( $pdt_notes ); ?>">
+                                            🔍 Tinjau Bukti
+                                        </button>
                                         <form method="post"
                                               action="<?php echo esc_url( $todo_url ); ?>"
                                               style="display:inline;"
@@ -603,6 +634,8 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                         $can_finish   = function_exists( 'sgd_user_can_finish_todo' ) ? sgd_user_can_finish_todo( $item, $current_user_id ) : ( $is_open && ( $can_finish_u || ( ! $is_urgent && ( $can_manage || $is_mine_row ) ) ) );
                         $comp_at_fmt  = ( ! empty( $item->completed_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $item->completed_at ) : '';
                         $proof_photo  = trim( (string) ( $item->proof_photo_url ?? '' ) );
+                        $proof_before = trim( (string) ( $item->proof_before_url ?? '' ) );
+                        $prereq_lock  = function_exists( 'sgd_get_todo_prerequisite_lock' ) ? sgd_get_todo_prerequisite_lock( $item ) : [ 'locked' => false, 'reason' => '' ];
                         $comp_comment = trim( (string) ( $item->completion_comment ?? '' ) );
                         $ver_notes    = trim( (string) ( $item->verification_notes ?? '' ) );
                         $dl_meta      = function_exists( 'sgd_get_todo_deadline_meta' ) ? sgd_get_todo_deadline_meta( $item->deadline ?? '', $is_open ? 'open' : 'closed' ) : [ 'formatted' => '', 'tone' => 'none', 'tag' => '', 'is_overdue' => false ];
@@ -632,6 +665,9 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                                             <span class="sgd-todo-guild-pill" title="Dibatasi khusus untuk Guild <?php echo esc_attr( $guild_obj->title ); ?>">
                                                 <?php echo esc_html( ( $guild_obj->icon ?: '🛡️' ) . ' ' . $guild_obj->title ); ?>
                                             </span>
+                                        <?php endif; ?>
+                                        <?php if ( ! empty( $prereq_lock['locked'] ) ): ?>
+                                            <span class="sgd-fig-pill is-neutral" title="<?php echo esc_attr( $prereq_lock['reason'] ); ?>">🔗 Prasyarat</span>
                                         <?php endif; ?>
                                     </div>
                                     <div class="sgd-todo-title-text"><?php echo esc_html( $item->title ); ?></div>
@@ -819,6 +855,20 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
 
                                     <?php if ( $can_manage ): ?>
                                         <?php if ( $is_pending ): ?>
+                                            <button type="button"
+                                                    class="sgd-btn sgd-btn-sm sgd-fig-btn-primary sgd-todo-review-trigger"
+                                                    data-kind="todo"
+                                                    data-id="<?php echo (int) $item->id; ?>"
+                                                    data-title="<?php echo esc_attr( $item->title ); ?>"
+                                                    data-project="<?php echo esc_attr( $proj_lbl ); ?>"
+                                                    data-by="<?php echo esc_attr( $completed_u ? $completed_u->display_name : 'Teknisi' ); ?>"
+                                                    data-at="<?php echo esc_attr( $comp_at_fmt ); ?>"
+                                                    data-reward="+<?php echo (int) $item->reward; ?> Gems"
+                                                    data-proof-before="<?php echo esc_url( $proof_before ); ?>"
+                                                    data-proof-after="<?php echo esc_url( $proof_photo ); ?>"
+                                                    data-comment="<?php echo esc_attr( $comp_comment ); ?>">
+                                                🔍 Tinjau Bukti
+                                            </button>
                                             <form method="post"
                                                   action="<?php echo esc_url( $todo_url ); ?>"
                                                   style="display:inline;"
@@ -997,6 +1047,74 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <a id="sgd-todo-lightbox-open" href="#" target="_blank" rel="noopener noreferrer" class="sgd-btn sgd-btn-sm sgd-btn-blue">🔗 Buka Gambar Penuh</a>
                 <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-green" onclick="document.getElementById('sgd-todo-proof-lightbox').classList.remove('open');">Tutup</button>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- TINJAU BUKTI PEKERJAAN MODAL (FIGMA 61:2305 — SUPERVISOR REVIEW WITH CHECKLIST) -->
+<div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-todo-review-modal" onclick="if(event.target===this)this.classList.remove('open');">
+    <div class="sgd-modal-box" style="max-width:560px;">
+        <div class="sgd-modal-header">
+            <h3 class="sgd-modal-title">Tinjau Bukti Pekerjaan</h3>
+            <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-todo-review-modal').classList.remove('open');">&times;</button>
+        </div>
+        <div class="sgd-modal-body" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="sgd-fig-card" style="padding:12px 14px;">
+                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+                    <div>
+                        <strong id="sgd-rev-m-title" style="display:block; font-size:15px; color:var(--fig-ink);"></strong>
+                        <span id="sgd-rev-m-sub" style="font-size:12px; color:var(--fig-muted);"></span>
+                    </div>
+                    <span class="sgd-fig-pill is-gold" id="sgd-rev-m-reward"></span>
+                </div>
+            </div>
+
+            <div id="sgd-rev-m-photos" style="display:grid; grid-template-columns:1fr; gap:8px;">
+                <div id="sgd-rev-m-before-wrap" style="display:none;">
+                    <div style="font-size:11px; font-weight:700; color:var(--fig-muted); margin-bottom:4px;">SEBELUM</div>
+                    <a id="sgd-rev-m-before-link" href="#" target="_blank" rel="noopener noreferrer">
+                        <img id="sgd-rev-m-before-img" src="" alt="Foto sebelum" style="width:100%; max-height:200px; object-fit:cover; border-radius:10px; border:1px solid var(--fig-border);">
+                    </a>
+                </div>
+                <div id="sgd-rev-m-after-wrap">
+                    <div style="font-size:11px; font-weight:700; color:var(--fig-forest); margin-bottom:4px;" id="sgd-rev-m-after-lbl">SESUDAH</div>
+                    <a id="sgd-rev-m-after-link" href="#" target="_blank" rel="noopener noreferrer">
+                        <img id="sgd-rev-m-after-img" src="" alt="Foto sesudah" style="width:100%; max-height:240px; object-fit:cover; border-radius:10px; border:1px solid var(--fig-border);">
+                    </a>
+                </div>
+            </div>
+
+            <div id="sgd-rev-m-comment-box" class="sgd-fig-card" style="padding:10px 12px; display:none;">
+                <div style="font-size:11px; font-weight:700; color:var(--fig-muted); margin-bottom:2px;">CATATAN TEKNISI</div>
+                <div id="sgd-rev-m-comment" style="font-size:13px; color:var(--fig-ink);"></div>
+            </div>
+
+            <div class="sgd-fig-card" style="padding:12px 14px;">
+                <div style="font-size:12px; font-weight:700; color:var(--fig-ink); margin-bottom:8px;">Checklist verifikasi</div>
+                <div class="sgd-fig-dt-checklist">
+                    <label class="sgd-fig-dt-check-item"><input type="checkbox" class="sgd-rev-m-chk" checked> <span>Lingkup pekerjaan lengkap</span></label>
+                    <label class="sgd-fig-dt-check-item"><input type="checkbox" class="sgd-rev-m-chk" checked> <span>Bukti foto valid &amp; jelas</span></label>
+                    <label class="sgd-fig-dt-check-item"><input type="checkbox" class="sgd-rev-m-chk" checked> <span>Fungsi dan kualitas diperiksa</span></label>
+                </div>
+            </div>
+
+            <div class="sgd-form-group" style="margin:0;">
+                <label class="sgd-form-label" for="sgd-rev-m-note">Catatan peninjau (wajib jika minta revisi)</label>
+                <textarea id="sgd-rev-m-note" rows="2" class="sgd-form-textarea" placeholder="Tambahkan catatan persetujuan atau instruksi revisi untuk teknisi..."></textarea>
+            </div>
+
+            <form method="post" action="<?php echo esc_url( $todo_url ); ?>" id="sgd-rev-m-form" style="margin:0;">
+                <input type="hidden" name="sgd_action" id="sgd-rev-m-action" value="sgd_todo_verify">
+                <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
+                <input type="hidden" name="redirect_to" value="todo-list">
+                <input type="hidden" name="todo_id" id="sgd-rev-m-todo-id" value="">
+                <input type="hidden" name="task_id" id="sgd-rev-m-task-id" value="">
+                <input type="hidden" name="revision_notes" id="sgd-rev-m-notes-hidden" value="">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-amber" id="sgd-rev-m-btn-revise" style="min-height:42px;">↩️ Minta revisi</button>
+                    <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary" id="sgd-rev-m-btn-verify" style="min-height:42px;">✅ Verifikasi pekerjaan</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -1184,6 +1302,86 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
             helpNotesEl.focus();
         });
     });
+
+    // Supervisor Review Proof Modal (Figma 61:2305)
+    var revM = document.getElementById('sgd-todo-review-modal');
+    var revMTitle = document.getElementById('sgd-rev-m-title');
+    var revMSub = document.getElementById('sgd-rev-m-sub');
+    var revMReward = document.getElementById('sgd-rev-m-reward');
+    var revMPhotos = document.getElementById('sgd-rev-m-photos');
+    var revMBeforeWrap = document.getElementById('sgd-rev-m-before-wrap');
+    var revMBeforeImg = document.getElementById('sgd-rev-m-before-img');
+    var revMBeforeLink = document.getElementById('sgd-rev-m-before-link');
+    var revMAfterWrap = document.getElementById('sgd-rev-m-after-wrap');
+    var revMAfterLbl = document.getElementById('sgd-rev-m-after-lbl');
+    var revMAfterImg = document.getElementById('sgd-rev-m-after-img');
+    var revMAfterLink = document.getElementById('sgd-rev-m-after-link');
+    var revMCommentBox = document.getElementById('sgd-rev-m-comment-box');
+    var revMComment = document.getElementById('sgd-rev-m-comment');
+    var revMNote = document.getElementById('sgd-rev-m-note');
+    var revMForm = document.getElementById('sgd-rev-m-form');
+    var revMAction = document.getElementById('sgd-rev-m-action');
+    var revMTodoId = document.getElementById('sgd-rev-m-todo-id');
+    var revMTaskId = document.getElementById('sgd-rev-m-task-id');
+    var revMNotesHidden = document.getElementById('sgd-rev-m-notes-hidden');
+    var revMBtnVerify = document.getElementById('sgd-rev-m-btn-verify');
+    var revMBtnRevise = document.getElementById('sgd-rev-m-btn-revise');
+    var revMKind = 'todo';
+
+    document.querySelectorAll('.sgd-todo-review-trigger').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!revM) return;
+            revMKind = btn.getAttribute('data-kind') || 'todo';
+            var idVal = btn.getAttribute('data-id') || '';
+            var beforeSrc = btn.getAttribute('data-proof-before') || '';
+            var afterSrc = btn.getAttribute('data-proof-after') || '';
+            var cmt = btn.getAttribute('data-comment') || '';
+            var by = btn.getAttribute('data-by') || '';
+            var at = btn.getAttribute('data-at') || '';
+            var proj = btn.getAttribute('data-project') || '';
+            if (revMTitle) revMTitle.textContent = btn.getAttribute('data-title') || '';
+            if (revMSub) revMSub.textContent = [by, proj, at].filter(Boolean).join(' · ');
+            if (revMReward) revMReward.textContent = btn.getAttribute('data-reward') || '';
+            if (revMTodoId) revMTodoId.value = revMKind === 'todo' ? idVal : '';
+            if (revMTaskId) revMTaskId.value = revMKind === 'daily' ? idVal : '';
+            if (revMNote) revMNote.value = '';
+            var hasBoth = !!(beforeSrc && afterSrc);
+            if (revMPhotos) revMPhotos.style.gridTemplateColumns = hasBoth ? '1fr 1fr' : '1fr';
+            if (revMBeforeWrap) revMBeforeWrap.style.display = beforeSrc ? '' : 'none';
+            if (revMBeforeImg) revMBeforeImg.src = beforeSrc;
+            if (revMBeforeLink) revMBeforeLink.href = beforeSrc || '#';
+            if (revMAfterWrap) revMAfterWrap.style.display = afterSrc ? '' : 'none';
+            if (revMAfterLbl) revMAfterLbl.textContent = hasBoth ? 'SESUDAH' : 'FOTO BUKTI';
+            if (revMAfterImg) revMAfterImg.src = afterSrc;
+            if (revMAfterLink) revMAfterLink.href = afterSrc || '#';
+            if (revMCommentBox) revMCommentBox.style.display = cmt ? '' : 'none';
+            if (revMComment) revMComment.textContent = cmt;
+            revM.classList.add('open');
+        });
+    });
+
+    if (revMBtnVerify && revMForm) {
+        revMBtnVerify.addEventListener('click', function() {
+            if (revMAction) revMAction.value = (revMKind === 'daily') ? 'sgd_verify_daily_task' : 'sgd_todo_verify';
+            if (revMNotesHidden && revMNote) revMNotesHidden.value = revMNote.value.trim();
+            revMForm.submit();
+        });
+    }
+    if (revMBtnRevise && revMForm) {
+        revMBtnRevise.addEventListener('click', function() {
+            var noteVal = revMNote ? revMNote.value.trim() : '';
+            if (!noteVal) {
+                if (revMNote) {
+                    revMNote.focus();
+                    revMNote.placeholder = 'Harap isi alasan revisi terlebih dahulu...';
+                }
+                return;
+            }
+            if (revMAction) revMAction.value = (revMKind === 'daily') ? 'sgd_revise_daily_task' : 'sgd_todo_request_revision';
+            if (revMNotesHidden) revMNotesHidden.value = noteVal;
+            revMForm.submit();
+        });
+    }
 
     // Manager / Director Revision modal trigger (handles both To Do List & Daily Tasks)
     var revModal = document.getElementById('sgd-todo-revision-modal');

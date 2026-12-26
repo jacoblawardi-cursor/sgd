@@ -56,6 +56,16 @@ switch ( $page ) {
     case 'projects':
         require_once __DIR__ . '/project-manager.php';
         break;
+    case 'bantuan-kendala':
+    case 'tim':
+        require_once __DIR__ . '/supervisor-hub.php';
+        break;
+    case 'work-setup':
+    case 'pmo':
+    case 'finance':
+    case 'management':
+        require_once __DIR__ . '/operations-hub.php';
+        break;
     case 'login':
         require_once __DIR__ . '/login.php';
         break;

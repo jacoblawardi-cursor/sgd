@@ -313,7 +313,7 @@ $fig_followup_tot  = $todo_rev_cnt + count( $critical_overdue_jobs );
 $fig_blocked_total = count( $todo_sos_rows ) + count( $sos_requests ) + count( $all_blocked_jobs );
 $ico_home          = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
 $verif_queue_url   = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'pending' ], home_url( '/' ) );
-$sos_queue_url     = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'sos' ], home_url( '/' ) );
+$sos_queue_url     = sgd_get_portal_url( 'bantuan-kendala' );
 $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'overdue' ], home_url( '/' ) );
 ?>
 
@@ -463,6 +463,17 @@ $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'ov
             </span>
             <?php echo $ico_home ? $ico_home( 'chevron', 17 ) : '›'; ?>
         </a>
+
+        <?php if ( function_exists( 'sgd_user_can_manage_todo_list' ) && sgd_user_can_manage_todo_list( $user_id ) ): ?>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'bantuan-kendala' ) ); ?>" class="sgd-fig-filter-pill">⚑ Bantuan &amp; Kendala</a>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'tim' ) ); ?>" class="sgd-fig-filter-pill">👥 Tim</a>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-fig-filter-pill">📋 Work Setup</a>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-filter-pill">🏗️ PMO</a>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-fig-filter-pill">💰 Finance</a>
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'management' ) ); ?>" class="sgd-fig-filter-pill">🏛️ Management</a>
+            </div>
+        <?php endif; ?>
     </section>
 
     <!-- 3. PRIMARY UNIFIED WORKSPACE (ADAPTIVE CONTENT IN ONE LAYOUT) -->
