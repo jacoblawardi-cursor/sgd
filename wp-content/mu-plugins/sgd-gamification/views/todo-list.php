@@ -95,7 +95,13 @@ if ( $wpdb->get_var( "SHOW TABLES LIKE '$table_daily_tasks'" ) === $table_daily_
     }
     $pending_cnt += count( $pending_daily_verif );
 }
-$total_todo_rows = count( $todo_items ) + count( $pending_daily_verif );
+$pending_dq_cat_verif = ( $can_manage && function_exists( 'sgd_get_pending_daily_quest_entries' ) )
+    ? sgd_get_pending_daily_quest_entries( 20 )
+    : [];
+$dq_cat_labels_todo = function_exists( 'sgd_get_daily_quest_categories' ) ? sgd_get_daily_quest_categories() : [];
+$dq_nonce_todo      = wp_create_nonce( 'sgd_dq_action' );
+$pending_cnt       += count( $pending_dq_cat_verif );
+$total_todo_rows    = count( $todo_items ) + count( $pending_daily_verif ) + count( $pending_dq_cat_verif );
 
 $todo_nonce = wp_create_nonce( 'sgd_todo_list_action' );
 $todo_url   = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'todo-list' ) : home_url( '/?sgd_page=todo-list' );
@@ -481,7 +487,7 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 </tr>
             </thead>
             <tbody>
-                <?php if ( empty( $todo_items ) && empty( $pending_daily_verif ) ): ?>
+                <?php if ( empty( $todo_items ) && empty( $pending_daily_verif ) && empty( $pending_dq_cat_verif ) ): ?>
                     <tr class="sgd-todo-empty-row">
                         <td colspan="8">
                             <div class="sgd-todo-empty">
@@ -492,6 +498,74 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                         </td>
                     </tr>
                 <?php else: ?>
+                    <?php foreach ( $pending_dq_cat_verif as $dqe ):
+                        $dqe_u     = get_user_by( 'id', (int) $dqe->user_id );
+                        $dqe_uname = $dqe_u ? $dqe_u->display_name : 'Teknisi';
+                        $dqe_cat   = $dq_cat_labels_todo[ $dqe->category_key ]['label'] ?? ucfirst( $dqe->category_key );
+                        $dqe_proof = trim( (string) ( $dqe->proof_photo_url ?? '' ) );
+                        $dqe_at    = ( ! empty( $dqe->created_at ) && function_exists( 'sgd_format_todo_completed_at' ) ) ? sgd_format_todo_completed_at( $dqe->created_at ) : '';
+                        $dqe_search = strtolower( $dqe_cat . ' daily quest ' . $dqe_uname . ' ' . $dqe->description . ' ' . ( $dqe->related_task_label ?? '' ) );
+                    ?>
+                        <tr class="sgd-todo-row"
+                            data-status="pending"
+                            data-mine="0"
+                            data-urgent="0"
+                            data-project="0"
+                            data-guild="0"
+                            data-overdue="0"
+                            data-sos="0"
+                            data-search="<?php echo esc_attr( $dqe_search ); ?>">
+                            <td class="sgd-todo-cell-title">
+                                <div class="sgd-todo-title-wrap">
+                                    <div class="sgd-todo-badges-row">
+                                        <span class="sgd-fig-pill is-amber">⭐ Daily Quest · <?php echo esc_html( $dqe_cat ); ?></span>
+                                    </div>
+                                    <div class="sgd-todo-title-text"><?php echo esc_html( $dqe_cat . ' — ' . $dqe->description ); ?></div>
+                                    <div class="sgd-todo-proof-summary is-compact">
+                                        <?php if ( $dqe_proof !== '' ): ?>
+                                            <button type="button"
+                                                    class="sgd-todo-proof-thumb-btn sgd-todo-proof-lightbox-trigger"
+                                                    data-proof-src="<?php echo esc_url( $dqe_proof ); ?>"
+                                                    data-proof-title="<?php echo esc_attr( 'Daily Quest · ' . $dqe_cat ); ?>"
+                                                    data-proof-by="<?php echo esc_attr( $dqe_uname ); ?>"
+                                                    data-proof-at="<?php echo esc_attr( $dqe_at ); ?>"
+                                                    data-proof-comment="<?php echo esc_attr( $dqe->description ); ?>">
+                                                <img src="<?php echo esc_url( $dqe_proof ); ?>" alt="Bukti Daily Quest" class="sgd-todo-proof-thumb" loading="lazy">
+                                            </button>
+                                        <?php endif; ?>
+                                        <div class="sgd-todo-proof-details">
+                                            <div class="sgd-todo-finished-by" style="margin-top:0;">
+                                                📤 Dilaporkan oleh <strong><?php echo esc_html( $dqe_uname ); ?></strong><?php if ( $dqe_at !== '' ): ?> <span class="sgd-todo-finished-at">· <?php echo esc_html( $dqe_at ); ?></span><?php endif; ?>
+                                            </div>
+                                            <?php if ( ! empty( $dqe->related_task_label ) ): ?>
+                                                <div class="sgd-todo-proof-comment">🔗 Tugas terkait: <?php echo esc_html( $dqe->related_task_label ); ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td><span class="sgd-todo-project-pill">⭐ Daily Quest (4/7)</span></td>
+                            <td><span class="sgd-todo-assignee-pill">👤 <?php echo esc_html( $dqe_uname ); ?></span></td>
+                            <td><span class="sgd-todo-deadline-pill tone-done">📅 <?php echo esc_html( date_i18n( 'd M Y', strtotime( $dqe->activity_date ) ) ); ?></span></td>
+                            <td class="sgd-todo-cell-reward">+1/4 Daily</td>
+                            <td><span class="sgd-todo-status-badge is-pending">⏳ VERIFIKASI</span></td>
+                            <td class="sgd-todo-cell-beacon"><span class="sgd-todo-beacon is-none">None</span></td>
+                            <td style="text-align:right; white-space:nowrap;">
+                                <div class="sgd-todo-actions">
+                                    <form method="post" action="<?php echo esc_url( $todo_url ); ?>" style="display:inline;">
+                                        <input type="hidden" name="sgd_action" value="sgd_dq_verify_entry">
+                                        <input type="hidden" name="sgd_dq_nonce" value="<?php echo esc_attr( $dq_nonce_todo ); ?>">
+                                        <input type="hidden" name="return_page" value="todo-list">
+                                        <input type="hidden" name="entry_id" value="<?php echo (int) $dqe->id; ?>">
+                                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Verifikasi</button>
+                                    </form>
+                                    <a href="<?php echo esc_url( sgd_get_portal_url( 'daily' ) . '#sgd-dq-supervisor-queue' ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
+                                        🔍 Tinjau / Revisi
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
                     <?php foreach ( $pending_daily_verif as $pdt ):
                         $pdt_asgn_u  = ( (int) ( $pdt->assigned_to ?? 0 ) > 0 ) ? get_user_by( 'id', (int) $pdt->assigned_to ) : null;
                         $pdt_comp_u  = ( (int) ( $pdt->completed_by ?? 0 ) > 0 ) ? get_user_by( 'id', (int) $pdt->completed_by ) : $pdt_asgn_u;

@@ -125,6 +125,71 @@ $page_streak    = function_exists( 'sgd_get_user_streak' ) ? sgd_get_user_streak
         </div>
     </div>
 
+    <!-- 0. SUPERVISOR QUEUE AT TOP WHEN PENDING ITEMS EXIST (FIGMA 61:2717 & 61:2793) -->
+    <?php if ( $can_verify_daily ): ?>
+        <section id="sgd-dq-supervisor-queue" style="scroll-margin-top:124px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+                <h2 class="sgd-fig-section-title">Ulasan Daily Quest (<?php echo count( $pending_dq_entries ); ?>)</h2>
+                <span style="font-size:12px; color:var(--fig-muted);">Tertua didahulukan</span>
+            </div>
+
+            <?php if ( empty( $pending_dq_entries ) ): ?>
+                <div class="sgd-fig-card" style="font-size:13px; color:var(--fig-muted);">
+                    Tidak ada kiriman kategori Daily Quest (Kerja sama, Inisiatif, Efisiensi, Komunikasi, Kepedulian) yang menunggu tinjauan saat ini.
+                </div>
+            <?php else: ?>
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                    <?php foreach ( $pending_dq_entries as $pe ):
+                        $pe_u      = get_user_by( 'id', (int) $pe->user_id );
+                        $pe_uname  = $pe_u ? $pe_u->display_name : 'Teknisi';
+                        $pe_cat    = $dq_cat_defs[ $pe->category_key ]['label'] ?? ucfirst( $pe->category_key );
+                        $pe_sum    = function_exists( 'sgd_get_user_daily_quest_summary' ) ? sgd_get_user_daily_quest_summary( (int) $pe->user_id, (string) $pe->activity_date ) : [ 'verified_count' => 0, 'pending_count' => 1 ];
+                        $pe_date_f = date_i18n( 'j F Y', strtotime( $pe->activity_date ) );
+                        $pe_json   = [
+                            'id'          => (int) $pe->id,
+                            'userName'    => $pe_uname,
+                            'category'    => $pe_cat,
+                            'dateLabel'   => $pe_date_f,
+                            'related'     => (string) ( $pe->related_task_label ?? '' ),
+                            'description' => (string) ( $pe->description ?? '' ),
+                            'extraNotes'  => (string) ( $pe->extra_notes ?? '' ),
+                            'photo'       => (string) ( $pe->proof_photo_url ?? '' ),
+                            'verCount'    => (int) ( $pe_sum['verified_count'] ?? 0 ),
+                            'pendCount'   => (int) ( $pe_sum['pending_count'] ?? 0 ),
+                        ];
+                    ?>
+                        <div class="sgd-fig-card" style="display:flex; flex-direction:column; gap:8px; border-left:3px solid var(--fig-amber-ink);">
+                            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                                <div style="min-width:0; flex:1;">
+                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                                        <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> <?php echo esc_html( $pe_cat ); ?></span>
+                                        <span style="font-size:11.5px; color:var(--fig-muted);">Aktivitas: <?php echo esc_html( $pe_date_f ); ?></span>
+                                    </div>
+                                    <div style="font-size:15px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $pe_uname ); ?></div>
+                                    <div style="font-size:13px; color:var(--fig-ink); margin-top:2px;"><?php echo esc_html( $pe->description ); ?></div>
+                                    <?php if ( ! empty( $pe->related_task_label ) ): ?>
+                                        <div style="font-size:12px; color:var(--fig-muted); margin-top:2px;">Tugas terkait: <?php echo esc_html( $pe->related_task_label ); ?></div>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if ( ! empty( $pe->proof_photo_url ) ): ?>
+                                    <img src="<?php echo esc_url( $pe->proof_photo_url ); ?>" alt="Bukti Daily Quest" style="width:62px; height:62px; object-fit:cover; border-radius:9px; border:1px solid var(--fig-border);">
+                                <?php endif; ?>
+                            </div>
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                                <span style="font-size:12px; color:var(--fig-muted);">Progres tanggal tersebut: <strong><?php echo min( 4, (int) $pe_sum['verified_count'] ); ?>/4</strong> terverifikasi</span>
+                                <button type="button"
+                                        class="sgd-btn sgd-btn-sm sgd-fig-btn-primary sgd-dq-review-trigger"
+                                        data-dq-review="<?php echo esc_attr( wp_json_encode( $pe_json ) ); ?>">
+                                    Tinjau kategori ›
+                                </button>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+
     <!-- 1. FIGMA 61:1489 / 61:1720 — RINGKASAN PROGRES DAILY QUEST (4 DARI 7 KATEGORI) -->
     <section class="sgd-fig-card" style="display:flex; flex-direction:column; gap:10px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; color:var(--fig-muted);">
@@ -268,68 +333,6 @@ $page_streak    = function_exists( 'sgd_get_user_streak' ) ? sgd_get_user_streak
             </div>
         </div>
     </section>
-
-    <!-- 3. SUPERVISOR QUEUE: ULASAN DAILY QUEST (FIGMA 61:2717 & 61:2793) -->
-    <?php if ( $can_verify_daily ): ?>
-        <section id="sgd-dq-supervisor-queue">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
-                <h2 class="sgd-fig-section-title">Ulasan Daily Quest (<?php echo count( $pending_dq_entries ); ?>)</h2>
-                <span style="font-size:12px; color:var(--fig-muted);">Tertua didahulukan</span>
-            </div>
-
-            <?php if ( empty( $pending_dq_entries ) ): ?>
-                <div class="sgd-fig-card" style="font-size:13px; color:var(--fig-muted);">
-                    Tidak ada kiriman kategori Daily Quest yang menunggu tinjauan supervisor saat ini.
-                </div>
-            <?php else: ?>
-                <div style="display:flex; flex-direction:column; gap:10px;">
-                    <?php foreach ( $pending_dq_entries as $pe ):
-                        $pe_u      = get_user_by( 'id', (int) $pe->user_id );
-                        $pe_uname  = $pe_u ? $pe_u->display_name : 'Teknisi';
-                        $pe_cat    = $dq_cat_defs[ $pe->category_key ]['label'] ?? ucfirst( $pe->category_key );
-                        $pe_sum    = function_exists( 'sgd_get_user_daily_quest_summary' ) ? sgd_get_user_daily_quest_summary( (int) $pe->user_id, (string) $pe->activity_date ) : [ 'verified_count' => 0, 'pending_count' => 1 ];
-                        $pe_date_f = date_i18n( 'j F Y', strtotime( $pe->activity_date ) );
-                        $pe_json   = [
-                            'id'          => (int) $pe->id,
-                            'userName'    => $pe_uname,
-                            'category'    => $pe_cat,
-                            'dateLabel'   => $pe_date_f,
-                            'related'     => (string) ( $pe->related_task_label ?? '' ),
-                            'description' => (string) ( $pe->description ?? '' ),
-                            'extraNotes'  => (string) ( $pe->extra_notes ?? '' ),
-                            'photo'       => (string) ( $pe->proof_photo_url ?? '' ),
-                            'verCount'    => (int) ( $pe_sum['verified_count'] ?? 0 ),
-                            'pendCount'   => (int) ( $pe_sum['pending_count'] ?? 0 ),
-                        ];
-                    ?>
-                        <div class="sgd-fig-card" style="display:flex; flex-direction:column; gap:8px;">
-                            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                                <div>
-                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-                                        <span class="sgd-fig-pill is-amber"><span class="sgd-fig-dot"></span> <?php echo esc_html( $pe_cat ); ?></span>
-                                        <span style="font-size:11.5px; color:var(--fig-muted);">Aktivitas: <?php echo esc_html( $pe_date_f ); ?></span>
-                                    </div>
-                                    <div style="font-size:15px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $pe_uname ); ?></div>
-                                    <div style="font-size:13px; color:var(--fig-ink); margin-top:2px;"><?php echo esc_html( $pe->description ); ?></div>
-                                </div>
-                                <?php if ( ! empty( $pe->proof_photo_url ) ): ?>
-                                    <img src="<?php echo esc_url( $pe->proof_photo_url ); ?>" alt="Bukti Daily Quest" style="width:62px; height:62px; object-fit:cover; border-radius:9px; border:1px solid var(--fig-border);">
-                                <?php endif; ?>
-                            </div>
-                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                                <span style="font-size:12px; color:var(--fig-muted);">Progres tanggal tersebut: <strong><?php echo min( 4, (int) $pe_sum['verified_count'] ); ?>/4</strong> terverifikasi</span>
-                                <button type="button"
-                                        class="sgd-btn sgd-btn-sm sgd-fig-btn-primary sgd-dq-review-trigger"
-                                        data-dq-review="<?php echo esc_attr( wp_json_encode( $pe_json ) ); ?>">
-                                    Tinjau kategori ›
-                                </button>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-        </section>
-    <?php endif; ?>
 
     <!-- 4. TUGAS HARIAN BERULANG (OTOMATIS RESET 00.00 WIB -> MEMICU PRODUKTIVITAS & KUALITAS) -->
     <section>
