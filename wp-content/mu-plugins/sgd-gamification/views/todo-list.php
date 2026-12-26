@@ -10,8 +10,11 @@ $current_user_id = get_current_user_id();
 $current_user_lv = function_exists( 'sgd_get_todo_user_level' ) ? sgd_get_todo_user_level( $current_user_id ) : 1;
 $can_manage      = function_exists( 'sgd_user_can_manage_todo_list' ) ? sgd_user_can_manage_todo_list( $current_user_id ) : current_user_can( 'administrator' );
 $all_users       = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
-$all_projects    = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [];
-$projects_by_id  = [];
+$all_projects      = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [];
+$approved_projects = function_exists( 'sgd_get_approved_projects' ) ? sgd_get_approved_projects() : $all_projects;
+$pending_projects  = array_values( array_filter( $all_projects, fn( $p ) => in_array( (string) ( $p->approval_status ?? 'approved' ), [ 'pending_approval', 'changes_requested' ], true ) ) );
+$reg_project_url   = add_query_arg( [ 'sgd_page' => 'pmo', 'register_project' => '1' ], home_url( '/' ) ) . '#sgd-register-project';
+$projects_by_id    = [];
 foreach ( $all_projects as $pr ) {
     $projects_by_id[ (int) $pr->id ] = $pr;
 }
@@ -125,6 +128,9 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <?php echo $ico_todo ? $ico_todo( 'tasks', 15 ) : '📌'; ?> Tugas Saya
             </a>
             <?php if ( $can_manage ): ?>
+                <a href="<?php echo esc_url( $reg_project_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
+                    <?php echo $ico_todo ? $ico_todo( 'project', 15 ) : '🏗️'; ?> + Daftar Proyek
+                </a>
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
                     <?php echo $ico_todo ? $ico_todo( 'doc', 15 ) : '📋'; ?> Templat &amp; Impor
                 </a>
@@ -148,6 +154,32 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                 <?php endif; ?>
             </div>
 
+            <?php if ( empty( $approved_projects ) ): ?>
+                <div class="sgd-fig-card" style="padding:18px 16px; display:flex; flex-direction:column; gap:10px; border-left:3px solid var(--fig-amber-ink);">
+                    <span class="sgd-fig-pill is-amber" style="align-self:flex-start;">Prasyarat Pembuatan Tugas</span>
+                    <div>
+                        <strong style="display:block; font-size:15px; color:var(--fig-ink);">Daftarkan &amp; setujui proyek terlebih dahulu</strong>
+                        <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">
+                            Sesuai alur SGD, Manager dan Direktur wajib mendaftarkan proyek (dan disetujui Direktur) sebelum dapat membuat tugas baru.
+                            <?php if ( ! empty( $pending_projects ) ): ?>
+                                Saat ini ada <strong><?php echo count( $pending_projects ); ?> proyek</strong> menunggu persetujuan Direktur.
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <a href="<?php echo esc_url( $reg_project_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">+ Daftar Proyek / Operasi</a>
+                        <?php if ( ! empty( $pending_projects ) ): ?>
+                            <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">Lihat Persetujuan Proyek</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php else: ?>
+            <?php if ( ! empty( $pending_projects ) ): ?>
+                <div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:var(--fig-amber-soft); border:1px solid var(--fig-border); font-size:12px; color:var(--fig-amber-ink); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <span>⏳ Ada <strong><?php echo count( $pending_projects ); ?> proyek</strong> menunggu persetujuan Direktur sebelum dapat dipilih.</span>
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="color:var(--fig-forest); font-weight:700; text-decoration:none;">Buka Persetujuan ›</a>
+                </div>
+            <?php endif; ?>
             <form method="post" action="<?php echo esc_url( $todo_url ); ?>">
                 <input type="hidden" name="sgd_action" value="sgd_todo_save">
                 <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce ); ?>">
@@ -169,10 +201,12 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                     </div>
 
                     <div class="sgd-form-group sgd-todo-col-project">
-                        <label class="sgd-form-label" for="sgd-todo-project">Project (Proyek)</label>
-                        <select id="sgd-todo-project" name="project_id" class="sgd-form-select">
-                            <option value="0" <?php selected( $edit_item ? (int) ( $edit_item->project_id ?? 0 ) : 0, 0 ); ?>>🏢 Umum / Tanpa Proyek</option>
-                            <?php foreach ( $all_projects as $pr ): ?>
+                        <label class="sgd-form-label" for="sgd-todo-project">
+                            Project (Proyek Terdaftar) * <a href="<?php echo esc_url( $reg_project_url ); ?>" style="font-weight:700; color:var(--fig-forest); margin-left:4px;">+ Daftar baru</a>
+                        </label>
+                        <select id="sgd-todo-project" name="project_id" class="sgd-form-select" required>
+                            <option value="">— Pilih Proyek Terdaftar * —</option>
+                            <?php foreach ( $approved_projects as $pr ): ?>
                                 <option value="<?php echo (int) $pr->id; ?>" <?php selected( $edit_item ? (int) ( $edit_item->project_id ?? 0 ) : 0, (int) $pr->id ); ?>>
                                     🏗️ <?php echo esc_html( $pr->name ); ?>
                                 </option>
@@ -352,6 +386,7 @@ $ico_todo = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
                     </div>
                 </div>
             </form>
+            <?php endif; ?>
         </div>
     <?php endif; ?>
 

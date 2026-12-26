@@ -29,6 +29,11 @@ $ops_nonce  = wp_create_nonce( 'sgd_ops_action' );
 $ico        = function_exists( 'sgd_figma_icon' ) ? 'sgd_figma_icon' : null;
 $all_users  = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
 $all_projs  = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [];
+$approved_projs = function_exists( 'sgd_get_approved_projects' ) ? sgd_get_approved_projects() : $all_projs;
+$pending_projs  = array_values( array_filter( $all_projs, fn( $p ) => in_array( (string) ( $p->approval_status ?? 'approved' ), [ 'pending_approval', 'changes_requested' ], true ) ) );
+$is_dir_adm     = current_user_can( 'administrator' ) || ( function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $user_id ) === 'direktur' );
+$open_reg_form  = ! empty( $_GET['register_project'] ) || empty( $all_projs );
+$reg_proj_url   = add_query_arg( [ 'sgd_page' => 'pmo', 'register_project' => '1' ], home_url( '/' ) ) . '#sgd-register-project';
 $proj_modes = function_exists( 'sgd_get_project_modes' ) ? sgd_get_project_modes() : [];
 $t_todo     = $wpdb->prefix . 'sgd_todo_list';
 $t_proj     = $wpdb->prefix . 'sgd_projects';
@@ -95,9 +100,9 @@ if ( ! $can_manage ) {
                         <input type="hidden" name="return_page" value="todo-list">
                         <input type="hidden" name="template_id" value="<?php echo (int) $tpl->id; ?>">
                         <div class="sgd-fig-form-grid-2">
-                            <select name="project_id" class="sgd-form-select">
-                                <option value="0">Umum / Tanpa Proyek</option>
-                                <?php foreach ( $all_projs as $pr ): ?>
+                            <select name="project_id" class="sgd-form-select" required>
+                                <option value="">— Pilih Proyek Terdaftar * —</option>
+                                <?php foreach ( $approved_projs as $pr ): ?>
                                     <option value="<?php echo (int) $pr->id; ?>"><?php echo esc_html( $pr->name ); ?></option>
                                 <?php endforeach; ?>
                             </select>
@@ -113,7 +118,11 @@ if ( ! $can_manage ) {
                                 <input type="checkbox" name="chain_prerequisites" value="1" checked style="accent-color:var(--fig-forest);">
                                 <span>Aktifkan prasyarat berurutan (langkah 2 menunggu langkah 1 selesai)</span>
                             </label>
-                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Gunakan templat ini</button>
+                            <?php if ( empty( $approved_projs ) ): ?>
+                                <a href="<?php echo esc_url( $reg_proj_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">+ Daftarkan proyek dulu</a>
+                            <?php else: ?>
+                                <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Gunakan templat ini</button>
+                            <?php endif; ?>
                         </div>
                     </form>
                 </div>
@@ -164,10 +173,10 @@ if ( ! $can_manage ) {
             </p>
             <div class="sgd-fig-form-grid-2">
                 <div>
-                    <label class="sgd-form-label">Target Proyek</label>
-                    <select name="project_id" class="sgd-form-select">
-                        <option value="0">Umum / Tanpa Proyek</option>
-                        <?php foreach ( $all_projs as $pr ): ?>
+                    <label class="sgd-form-label">Target Proyek Terdaftar * (<a href="<?php echo esc_url( $reg_proj_url ); ?>" style="color:var(--fig-forest);">+ Daftar baru</a>)</label>
+                    <select name="project_id" class="sgd-form-select" required>
+                        <option value="">— Pilih Proyek Terdaftar * —</option>
+                        <?php foreach ( $approved_projs as $pr ): ?>
                             <option value="<?php echo (int) $pr->id; ?>"><?php echo esc_html( $pr->name ); ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -187,7 +196,11 @@ if ( ! $can_manage ) {
                 <textarea name="csv_rows" rows="4" class="sgd-form-textarea" placeholder="Judul Tugas, Imbalan, Tenggat&#10;Cuci AC Unit 201, 200, 2026-12-30&#10;Cek Drainase Unit 203, 150, 2026-12-31" required></textarea>
             </div>
             <div style="display:flex; justify-content:flex-end;">
-                <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Impor ke To Do List</button>
+                <?php if ( empty( $approved_projs ) ): ?>
+                    <a href="<?php echo esc_url( $reg_proj_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">+ Daftarkan proyek terlebih dahulu</a>
+                <?php else: ?>
+                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Impor ke To Do List</button>
+                <?php endif; ?>
             </div>
         </form>
     </section>
@@ -210,25 +223,172 @@ if ( ! $can_manage ) {
     <div class="sgd-fig-page-head" style="margin-bottom:0;">
         <div>
             <h1 class="sgd-fig-h1">PMO &amp; Portofolio</h1>
-            <p class="sgd-fig-sub">Kendali proyek (Projects v2), dependensi lapangan, dan paket penagihan ke Finance</p>
+            <p class="sgd-fig-sub">Pendaftaran proyek (Projects v2), persetujuan, dependensi lapangan, dan paket penagihan</p>
         </div>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">Kelola Proyek</a>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button"
+                    class="sgd-btn sgd-btn-sm sgd-fig-btn-primary"
+                    onclick="(function(){var el=document.getElementById('sgd-register-project');if(el)el.style.display=(el.style.display==='none'?'':'none');})();">
+                + Daftar Proyek / Operasi
+            </button>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">Peta Proyek</a>
+        </div>
     </div>
+
+    <!-- FIGMA PROJECTS v2: 3-STEP PROJECT REGISTRATION (61:3481 -> 61:3525 -> 61:3560) -->
+    <section id="sgd-register-project" class="sgd-fig-form-card" style="<?php echo $open_reg_form ? '' : 'display:none;'; ?>">
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div>
+                <span class="sgd-fig-pill is-green" style="margin-bottom:6px;">Wajib sebelum membuat tugas</span>
+                <h2 class="sgd-fig-section-title" style="font-size:17px;">Daftar Proyek / Operasi Baru</h2>
+                <p style="margin:2px 0 0; font-size:12.5px; color:var(--fig-muted);">Lengkapi 3 langkah: Pilih mode, Lingkup &amp; Penanggung Jawab, lalu Persetujuan Proyek.</p>
+            </div>
+            <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary" onclick="document.getElementById('sgd-register-project').style.display='none';">Tutup</button>
+        </div>
+
+        <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; flex-direction:column; gap:14px; margin:0;">
+            <input type="hidden" name="sgd_action" value="sgd_ops_register_project">
+            <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+            <input type="hidden" name="return_page" value="pmo">
+
+            <!-- LANGKAH 1: PILIH MODE PROYEK / OPERASI (FIGMA 61:3481) -->
+            <div>
+                <div style="font-size:11.5px; font-weight:700; letter-spacing:0.4px; color:var(--fig-forest); text-transform:uppercase; margin-bottom:6px;">1. Pilih Mode Proyek / Operasi</div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px;">
+                    <?php
+                    $mode_idx = 0;
+                    foreach ( $proj_modes as $mk => $mv ):
+                        $mode_idx++;
+                    ?>
+                        <label class="sgd-fig-card" style="padding:10px 12px; cursor:pointer; display:flex; align-items:flex-start; gap:8px; margin:0;">
+                            <input type="radio" name="project_mode" value="<?php echo esc_attr( $mk ); ?>" <?php checked( $mode_idx === 1 ); ?> style="margin-top:3px; accent-color:var(--fig-forest);">
+                            <span style="min-width:0;">
+                                <strong style="display:block; font-size:13px; color:var(--fig-ink);"><?php echo esc_html( $mv['label'] ); ?></strong>
+                                <span style="display:block; font-size:11.5px; color:var(--fig-muted); line-height:1.35;"><?php echo esc_html( $mv['desc'] ); ?></span>
+                            </span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <!-- LANGKAH 2: LINGKUP & PENANGGUNG JAWAB (FIGMA 61:3525) -->
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <div style="font-size:11.5px; font-weight:700; letter-spacing:0.4px; color:var(--fig-forest); text-transform:uppercase;">2. Lingkup &amp; Penanggung Jawab</div>
+                <div class="sgd-fig-form-grid-2">
+                    <div>
+                        <label class="sgd-form-label" for="sgd-reg-proj-name">Nama Proyek / Operasi *</label>
+                        <input type="text" id="sgd-reg-proj-name" name="project_name" class="sgd-form-input" placeholder="Contoh: Renovasi MEP Gedung Menara B" required>
+                    </div>
+                    <div>
+                        <label class="sgd-form-label" for="sgd-reg-proj-addr">Alamat / Lokasi *</label>
+                        <input type="text" id="sgd-reg-proj-addr" name="project_address" class="sgd-form-input" placeholder="Contoh: Jl. Sudirman Kav. 21, Jakarta Selatan" required>
+                    </div>
+                    <div>
+                        <label class="sgd-form-label" for="sgd-reg-proj-pic">Penanggung Jawab (PIC)</label>
+                        <select id="sgd-reg-proj-pic" name="pic_user_id" class="sgd-form-select">
+                            <?php foreach ( $all_users as $u ): ?>
+                                <option value="<?php echo (int) $u->ID; ?>" <?php selected( (int) $u->ID, $user_id ); ?>><?php echo esc_html( $u->display_name ); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="sgd-form-label" for="sgd-reg-proj-mgr">Manager / Koordinator Lapangan</label>
+                        <select id="sgd-reg-proj-mgr" name="manager_id" class="sgd-form-select">
+                            <?php foreach ( $all_users as $u ): ?>
+                                <option value="<?php echo (int) $u->ID; ?>" <?php selected( (int) $u->ID, $user_id ); ?>><?php echo esc_html( $u->display_name ); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="sgd-fig-form-grid-2">
+                    <div>
+                        <label class="sgd-form-label" for="sgd-reg-proj-val">Nilai Kontrak (Rp, opsional)</label>
+                        <input type="number" id="sgd-reg-proj-val" name="contract_value" class="sgd-form-input" value="0" min="0" step="100000">
+                    </div>
+                    <div>
+                        <label class="sgd-form-label" for="sgd-reg-proj-scope">Ringkasan Ruang Lingkup *</label>
+                        <input type="text" id="sgd-reg-proj-scope" name="scope_summary" class="sgd-form-input" placeholder="Contoh: Pemeliharaan HVAC, panel listrik, dan uji fungsi berkala" required>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LANGKAH 3: PERSETUJUAN PROYEK (FIGMA 61:3560) -->
+            <div style="padding:12px 14px; border-radius:12px; background:<?php echo $is_dir_adm ? 'var(--fig-green-soft)' : 'var(--fig-amber-soft)'; ?>; border:1px solid var(--fig-border); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <div style="font-size:12.5px; color:var(--fig-ink);">
+                    <strong style="display:block; color:<?php echo $is_dir_adm ? 'var(--fig-forest)' : 'var(--fig-amber-ink)'; ?>;">3. Persetujuan Proyek</strong>
+                    <?php if ( $is_dir_adm ): ?>
+                        Sebagai Direktur/Admin, proyek yang didaftarkan langsung berstatus <strong>Disetujui</strong> dan siap menerima tugas.
+                    <?php else: ?>
+                        Sebagai Manager, proyek akan dikirim ke antrean <strong>Persetujuan Direktur</strong> sebelum tugas dapat dibuat.
+                    <?php endif; ?>
+                </div>
+                <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">
+                    <?php echo $is_dir_adm ? '✅ Setujui & Daftarkan Proyek' : '📨 Ajukan Pendaftaran Proyek'; ?>
+                </button>
+            </div>
+        </form>
+    </section>
 
     <div class="sgd-fig-kpi-grid">
         <div class="sgd-fig-kpi-card">
-            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $all_projs ); ?></span></div>
-            <div class="sgd-fig-kpi-lbl">Proyek aktif</div>
+            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $approved_projs ); ?></span></div>
+            <div class="sgd-fig-kpi-lbl">Proyek disetujui</div>
+        </div>
+        <div class="sgd-fig-kpi-card">
+            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $pending_projs ); ?></span></div>
+            <div class="sgd-fig-kpi-lbl is-amber">Menunggu persetujuan</div>
         </div>
         <div class="sgd-fig-kpi-card">
             <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $blocked_deps ); ?></span></div>
-            <div class="sgd-fig-kpi-lbl is-amber">Dependensi &amp; blokir</div>
-        </div>
-        <div class="sgd-fig-kpi-card">
-            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $packages ); ?></span></div>
-            <div class="sgd-fig-kpi-lbl">Paket penagihan</div>
+            <div class="sgd-fig-kpi-lbl">Dependensi &amp; blokir</div>
         </div>
     </div>
+
+    <?php if ( ! empty( $pending_projs ) ): ?>
+        <!-- PERSETUJUAN PROYEK QUEUE (FIGMA 61:3560 / 61:3855 / 61:3990 / 61:4133 / 61:4237) -->
+        <section>
+            <h2 class="sgd-fig-section-title" style="margin-bottom:8px;">Persetujuan Proyek (<?php echo count( $pending_projs ); ?>)</h2>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <?php foreach ( $pending_projs as $pp ):
+                    $pp_mode = $proj_modes[ (string) ( $pp->project_mode ?? 'simple' ) ]['label'] ?? 'Proyek sederhana';
+                    $pp_creator = ! empty( $pp->created_by ) ? get_user_by( 'id', (int) $pp->created_by ) : null;
+                ?>
+                    <div class="sgd-fig-card" style="display:flex; flex-direction:column; gap:8px; border-left:3px solid var(--fig-amber-ink);">
+                        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                            <div>
+                                <span class="sgd-fig-pill is-amber" style="margin-bottom:4px;">
+                                    <?php echo ( $pp->approval_status === 'changes_requested' ) ? 'Perlu perbaikan' : 'Menunggu persetujuan Direktur'; ?>
+                                </span>
+                                <div style="font-size:15.5px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $pp->name ); ?></div>
+                                <div style="font-size:12.5px; color:var(--fig-muted);">
+                                    <?php echo esc_html( $pp_mode ); ?> &middot; <?php echo esc_html( $pp->address ?: 'Lokasi belum diisi' ); ?>
+                                    <?php if ( $pp_creator ): ?> &middot; Diajukan <?php echo esc_html( $pp_creator->display_name ); ?><?php endif; ?>
+                                </div>
+                            </div>
+                            <?php if ( ! empty( $pp->contract_value ) ): ?>
+                                <span class="sgd-fig-pill is-gold"><?php echo esc_html( $fmt_rp( $pp->contract_value ) ); ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ( ! empty( $pp->scope_summary ) ): ?>
+                            <div style="font-size:13px; color:var(--fig-ink);"><?php echo esc_html( $pp->scope_summary ); ?></div>
+                        <?php endif; ?>
+                        <?php if ( $is_dir_adm ): ?>
+                            <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; gap:8px; flex-wrap:wrap; margin:0;">
+                                <input type="hidden" name="sgd_action" value="sgd_ops_approve_project">
+                                <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                                <input type="hidden" name="return_page" value="pmo">
+                                <input type="hidden" name="project_id" value="<?php echo (int) $pp->id; ?>">
+                                <button type="submit" name="decision" value="approved" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">✅ Setujui Proyek</button>
+                                <button type="submit" name="decision" value="changes_requested" class="sgd-btn sgd-btn-sm sgd-btn-amber">↩️ Minta Perbaikan</button>
+                            </form>
+                        <?php else: ?>
+                            <div style="font-size:12px; color:var(--fig-amber-ink); font-weight:600;">Tugas untuk proyek ini baru dapat dibuat setelah Direktur menyetujui pendaftaran.</div>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <!-- PROJECTS v2 MODE & SCOPE CONFIGURATION -->
     <section>
@@ -545,7 +705,7 @@ if ( ! $can_manage ) {
 
     <div class="sgd-fig-kpi-grid">
         <div class="sgd-fig-kpi-card">
-            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $pending_changes ); ?></span></div>
+            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $pending_changes ) + count( $pending_projs ); ?></span></div>
             <div class="sgd-fig-kpi-lbl is-amber">Menunggu keputusan</div>
         </div>
         <div class="sgd-fig-kpi-card">
@@ -557,6 +717,43 @@ if ( ! $can_manage ) {
             <div class="sgd-fig-kpi-lbl">Sudah diputuskan</div>
         </div>
     </div>
+
+    <?php if ( ! empty( $pending_projs ) ): ?>
+        <section>
+            <h2 class="sgd-fig-section-title" style="margin-bottom:8px;">Persetujuan Pendaftaran Proyek (<?php echo count( $pending_projs ); ?>)</h2>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <?php foreach ( $pending_projs as $pp ):
+                    $pp_mode = $proj_modes[ (string) ( $pp->project_mode ?? 'simple' ) ]['label'] ?? 'Proyek sederhana';
+                ?>
+                    <div class="sgd-fig-card" style="display:flex; flex-direction:column; gap:8px; border-left:3px solid var(--fig-amber-ink);">
+                        <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                            <div>
+                                <span class="sgd-fig-pill is-amber" style="margin-bottom:4px;">Pendaftaran Proyek Baru</span>
+                                <div style="font-size:15.5px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $pp->name ); ?></div>
+                                <div style="font-size:12.5px; color:var(--fig-muted);"><?php echo esc_html( $pp_mode ); ?> &middot; <?php echo esc_html( $pp->address ?: '' ); ?></div>
+                            </div>
+                            <?php if ( ! empty( $pp->contract_value ) ): ?>
+                                <span class="sgd-fig-pill is-gold"><?php echo esc_html( $fmt_rp( $pp->contract_value ) ); ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ( ! empty( $pp->scope_summary ) ): ?>
+                            <div style="font-size:13px; color:var(--fig-ink);"><?php echo esc_html( $pp->scope_summary ); ?></div>
+                        <?php endif; ?>
+                        <?php if ( $is_dir_adm ): ?>
+                            <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'management' ) ); ?>" style="display:flex; gap:8px; margin:0;">
+                                <input type="hidden" name="sgd_action" value="sgd_ops_approve_project">
+                                <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                                <input type="hidden" name="return_page" value="management">
+                                <input type="hidden" name="project_id" value="<?php echo (int) $pp->id; ?>">
+                                <button type="submit" name="decision" value="approved" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">✅ Setujui Proyek</button>
+                                <button type="submit" name="decision" value="changes_requested" class="sgd-btn sgd-btn-sm sgd-btn-amber">↩️ Minta Perbaikan</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <!-- AJUKAN PERUBAHAN LINGKUP / PENUTUPAN PROYEK -->
     <section>

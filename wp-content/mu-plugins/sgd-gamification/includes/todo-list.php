@@ -601,8 +601,17 @@ function sgd_handle_todo_list_actions() {
             exit;
         }
 
-        if ( $project_id > 0 && function_exists( 'sgd_get_project' ) && ! sgd_get_project( $project_id, false ) ) {
-            $project_id = 0;
+        if ( function_exists( 'sgd_validate_registered_project' ) ) {
+            $proj_val = sgd_validate_registered_project( $project_id );
+            if ( empty( $proj_val['ok'] ) ) {
+                sgd_set_flash( 'error', $proj_val['error'] );
+                wp_safe_redirect( $todo_url );
+                exit;
+            }
+        } elseif ( $project_id <= 0 || ( function_exists( 'sgd_get_project' ) && ! sgd_get_project( $project_id, false ) ) ) {
+            sgd_set_flash( 'error', '⚠️ Wajib mendaftarkan & memilih proyek terlebih dahulu sebelum membuat tugas.' );
+            wp_safe_redirect( $todo_url );
+            exit;
         }
 
         if ( $guild_id > 0 && function_exists( 'sgd_get_guilds' ) ) {

@@ -292,9 +292,14 @@ $city_refs = [
                 <?php endif; ?>
             </div>
 
+            <?php if ( $can_create_task || $can_manage_proj ): ?>
+                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'pmo', 'register_project' => '1' ], home_url( '/' ) ) . '#sgd-register-project' ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">
+                    ➕ Daftar Proyek / Operasi
+                </a>
+            <?php endif; ?>
             <?php if ( $can_manage_proj ): ?>
                 <button type="button" class="sgd-btn sgd-btn-gold" id="sgd-pm-open-create-btn">
-                    ➕ Buat Proyek Baru
+                    🗺️ Buat Proyek di Peta
                 </button>
             <?php endif; ?>
         </div>

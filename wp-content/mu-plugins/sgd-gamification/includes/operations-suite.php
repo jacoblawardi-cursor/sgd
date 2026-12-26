@@ -190,6 +190,75 @@ function sgd_format_rupiah( $amount ) {
     return $sign . 'Rp ' . number_format( abs( $val ), 0, ',', '.' );
 }
 
+/**
+ * Return all registered projects that are approved and open for task creation.
+ */
+function sgd_get_approved_projects() {
+    sgd_ensure_operations_suite_schema();
+    $all = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [];
+    $out = [];
+    foreach ( $all as $p ) {
+        $st = (string) ( $p->approval_status ?? 'approved' );
+        if ( $st === '' || $st === 'approved' ) {
+            $out[] = $p;
+        }
+    }
+    return $out;
+}
+
+/**
+ * Validate that $project_id refers to a registered, approved, non-closed project.
+ * Returns [ 'ok' => bool, 'error' => string, 'project' => object|null ].
+ */
+function sgd_validate_registered_project( $project_id ) {
+    global $wpdb;
+    sgd_ensure_operations_suite_schema();
+    $pid = (int) $project_id;
+    if ( $pid <= 0 ) {
+        return [
+            'ok'      => false,
+            'error'   => '⚠️ Wajib mendaftarkan & memilih proyek terlebih dahulu sebelum membuat tugas.',
+            'project' => null,
+        ];
+    }
+    $t_proj = $wpdb->prefix . 'sgd_projects';
+    $proj   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$t_proj` WHERE id = %d", $pid ) );
+    if ( ! $proj ) {
+        return [
+            'ok'      => false,
+            'error'   => '⚠️ Proyek tidak ditemukan. Daftarkan proyek terlebih dahulu di menu PMO / Proyek.',
+            'project' => null,
+        ];
+    }
+    $st = (string) ( $proj->approval_status ?? 'approved' );
+    if ( $st === 'pending_approval' ) {
+        return [
+            'ok'      => false,
+            'error'   => '⏳ Proyek "' . $proj->name . '" masih menunggu persetujuan Direktur sebelum tugas dapat dibuat.',
+            'project' => $proj,
+        ];
+    }
+    if ( $st === 'changes_requested' ) {
+        return [
+            'ok'      => false,
+            'error'   => '↩️ Pendaftaran proyek "' . $proj->name . '" perlu diperbaiki dan disetujui terlebih dahulu.',
+            'project' => $proj,
+        ];
+    }
+    if ( $st === 'closed' ) {
+        return [
+            'ok'      => false,
+            'error'   => '🔒 Proyek "' . $proj->name . '" sudah ditutup dan tidak dapat menerima tugas baru.',
+            'project' => $proj,
+        ];
+    }
+    return [
+        'ok'      => true,
+        'error'   => '',
+        'project' => $proj,
+    ];
+}
+
 add_action( 'init', 'sgd_handle_operations_suite_actions', 12 );
 function sgd_handle_operations_suite_actions() {
     if ( ! isset( $_POST['sgd_action'] ) ) {
@@ -197,6 +266,8 @@ function sgd_handle_operations_suite_actions() {
     }
     $action = sanitize_text_field( $_POST['sgd_action'] );
     $ops_actions = [
+        'sgd_ops_register_project',
+        'sgd_ops_approve_project',
         'sgd_ops_save_checklist_template',
         'sgd_ops_delete_checklist_template',
         'sgd_ops_apply_checklist_template',
@@ -215,7 +286,7 @@ function sgd_handle_operations_suite_actions() {
     }
 
     $return_page = sanitize_key( $_POST['return_page'] ?? 'pmo' );
-    $allowed_pages = [ 'pmo', 'finance', 'management', 'project-manager', 'todo-list', 'bantuan-kendala', 'tim' ];
+    $allowed_pages = [ 'pmo', 'finance', 'management', 'work-setup', 'project-manager', 'todo-list', 'bantuan-kendala', 'tim', 'home' ];
     if ( ! in_array( $return_page, $allowed_pages, true ) ) {
         $return_page = 'pmo';
     }
@@ -245,6 +316,103 @@ function sgd_handle_operations_suite_actions() {
     global $wpdb;
     sgd_ensure_operations_suite_schema();
     $now = current_time( 'mysql' );
+
+    // 0A. Register New Project / Operation (Figma Projects v2: Daftar Proyek -> Lingkup & PIC -> Persetujuan)
+    if ( $action === 'sgd_ops_register_project' ) {
+        $proj_name = sanitize_text_field( wp_unslash( $_POST['project_name'] ?? '' ) );
+        $proj_addr = sanitize_textarea_field( wp_unslash( $_POST['project_address'] ?? '' ) );
+        $scope     = sanitize_textarea_field( wp_unslash( $_POST['scope_summary'] ?? '' ) );
+        $mode      = sanitize_key( $_POST['project_mode'] ?? 'simple' );
+        $modes     = sgd_get_project_modes();
+        if ( ! isset( $modes[ $mode ] ) ) {
+            $mode = 'simple';
+        }
+        $val        = max( 0, (int) preg_replace( '/[^0-9]/', '', (string) ( $_POST['contract_value'] ?? '0' ) ) );
+        $pic_uid    = max( 0, (int) ( $_POST['pic_user_id'] ?? $user_id ) );
+        $mgr_uid    = max( 0, (int) ( $_POST['manager_id'] ?? $user_id ) );
+        $is_dir_adm = current_user_can( 'administrator' ) || ( function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $user_id ) === 'direktur' );
+
+        if ( $proj_name === '' || $proj_addr === '' ) {
+            sgd_set_flash( 'error', '⚠️ Nama Proyek / Operasi dan Alamat / Lokasi wajib diisi.' );
+            wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'register_project' => '1' ], home_url( '/' ) ) );
+            exit;
+        }
+
+        $geo = function_exists( 'sgd_geocode_project_address' )
+            ? sgd_geocode_project_address( $proj_addr )
+            : [ 'lat' => -6.2088, 'lng' => 106.8456, 'region_label' => 'Indonesia' ];
+
+        $init_members = array_unique( array_filter( [ $user_id, $mgr_uid, $pic_uid ] ) );
+        $wpdb->insert( $wpdb->prefix . 'sgd_quest_teams', [
+            'name'        => $proj_name,
+            'type'        => 'proyek',
+            'description' => $scope !== '' ? $scope : "Lokasi: {$proj_addr}",
+            'manager_id'  => $mgr_uid,
+            'member_ids'  => implode( ',', $init_members ),
+            'created_by'  => $user_id,
+            'created_at'  => $now,
+            'updated_at'  => $now,
+        ] );
+        $new_team_id = (int) $wpdb->insert_id;
+
+        $approval_st = $is_dir_adm ? 'approved' : 'pending_approval';
+        $wpdb->insert( $wpdb->prefix . 'sgd_projects', [
+            'team_id'         => $new_team_id,
+            'manager_id'      => $mgr_uid,
+            'name'            => $proj_name,
+            'address'         => $proj_addr,
+            'description'     => $scope,
+            'lat'             => $geo['lat'],
+            'lng'             => $geo['lng'],
+            'region_label'    => $geo['region_label'],
+            'boss_style'      => 'iron_golem',
+            'project_mode'    => $mode,
+            'approval_status' => $approval_st,
+            'contract_value'  => $val,
+            'scope_summary'   => $scope,
+            'pic_user_id'     => $pic_uid,
+            'created_by'      => $user_id,
+            'created_at'      => $now,
+            'updated_at'      => $now,
+        ] );
+
+        if ( $approval_st === 'approved' ) {
+            sgd_set_flash( 'celebration', "✅ Proyek \"{$proj_name}\" ({$modes[$mode]['label']}) terdaftar & disetujui! Sekarang Anda dapat membuat tugas untuk proyek ini." );
+        } else {
+            sgd_set_flash( 'celebration', "📨 Pendaftaran proyek \"{$proj_name}\" ({$modes[$mode]['label']}) dikirim untuk persetujuan Direktur. Tugas dapat dibuat setelah proyek disetujui." );
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 0B. Approve / Request Changes on Pending Project Registration (Direktur / Admin)
+    if ( $action === 'sgd_ops_approve_project' ) {
+        $is_dir_adm = current_user_can( 'administrator' ) || ( function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $user_id ) === 'direktur' );
+        if ( ! $is_dir_adm ) {
+            sgd_set_flash( 'error', '⛔ Hanya Direktur atau Administrator yang dapat menyetujui pendaftaran proyek.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        $pid = (int) ( $_POST['project_id'] ?? 0 );
+        $dec = sanitize_key( $_POST['decision'] ?? 'approved' );
+        if ( ! in_array( $dec, [ 'approved', 'changes_requested' ], true ) ) {
+            $dec = 'approved';
+        }
+        $proj = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$wpdb->prefix}sgd_projects` WHERE id = %d", $pid ) );
+        if ( $proj ) {
+            $wpdb->update( $wpdb->prefix . 'sgd_projects', [
+                'approval_status' => $dec,
+                'updated_at'      => $now,
+            ], [ 'id' => $pid ] );
+            if ( $dec === 'approved' ) {
+                sgd_set_flash( 'celebration', "✅ Proyek \"{$proj->name}\" disetujui! Manager & Direktur kini dapat membuat tugas untuk proyek ini." );
+            } else {
+                sgd_set_flash( 'success', "↩️ Pendaftaran proyek \"{$proj->name}\" dikembalikan untuk perbaikan." );
+            }
+        }
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
 
     // 1. Save Checklist Template (Work Setup 04)
     if ( $action === 'sgd_ops_save_checklist_template' ) {
@@ -290,6 +458,13 @@ function sgd_handle_operations_suite_actions() {
         $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
         $deadline    = function_exists( 'sgd_sanitize_todo_deadline' ) ? sgd_sanitize_todo_deadline( $_POST['deadline'] ?? '' ) : null;
         $chain_prereq = ! empty( $_POST['chain_prerequisites'] );
+
+        $proj_chk = sgd_validate_registered_project( $project_id );
+        if ( empty( $proj_chk['ok'] ) ) {
+            sgd_set_flash( 'error', $proj_chk['error'] );
+            wp_safe_redirect( sgd_get_portal_url( 'work-setup' ) );
+            exit;
+        }
 
         $tpl = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$wpdb->prefix}sgd_checklist_templates` WHERE id = %d", $tid ) );
         if ( ! $tpl ) {
@@ -520,6 +695,13 @@ function sgd_handle_operations_suite_actions() {
         $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
         $rows_raw    = sanitize_textarea_field( wp_unslash( $_POST['csv_rows'] ?? '' ) );
         $lines       = array_values( array_filter( array_map( 'trim', preg_split( '/\r?\n/', $rows_raw ) ) ) );
+
+        $proj_chk = sgd_validate_registered_project( $project_id );
+        if ( empty( $proj_chk['ok'] ) ) {
+            sgd_set_flash( 'error', $proj_chk['error'] );
+            wp_safe_redirect( sgd_get_portal_url( 'work-setup' ) );
+            exit;
+        }
 
         if ( empty( $lines ) ) {
             sgd_set_flash( 'error', '⚠️ Tidak ada baris tugas untuk diimpor.' );

@@ -337,6 +337,9 @@ $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'ov
                     <input type="date" id="sgd-hari-ini-date-picker" value="<?php echo esc_attr( $view_date ); ?>" onchange="if(this.value) window.location.href='<?php echo esc_js( add_query_arg( 'sgd_page', 'home', home_url( '/' ) ) ); ?>&sgd_date=' + encodeURIComponent(this.value);" style="border:none; background:transparent; font-family:var(--fig-font); font-size:12px; font-weight:600; color:var(--fig-ink); cursor:pointer; padding:2px 4px;">
                     <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'home', 'sgd_date' => $next_date ], home_url( '/' ) ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary" style="padding:4px 8px; border:none;" title="Hari berikutnya">›</a>
                 </div>
+                <a href="<?php echo esc_url( add_query_arg( [ 'sgd_page' => 'pmo', 'register_project' => '1' ], home_url( '/' ) ) . '#sgd-register-project' ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
+                    <?php echo $ico_home ? $ico_home( 'project', 14 ) : '🏗️'; ?> + Daftar proyek
+                </a>
                 <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary" id="sgd-btn-open-quick-task" onclick="document.getElementById('sgd-modal-quick-create-task').classList.add('open');">
                     <?php echo $ico_home ? $ico_home( 'plus', 14 ) : '+'; ?> Buat tugas
                 </button>
@@ -1214,88 +1217,82 @@ $overdue_queue_url = add_query_arg( [ 'sgd_page' => 'todo-list', 'filter' => 'ov
 
     </section>
 
-    <!-- QUICK CREATE & SCHEDULE TASK MODAL (Directly from Hari Ini) -->
+    <!-- QUICK CREATE TASK MODAL (Directly from Hari Ini — Requires Registered & Approved Project) -->
+    <?php
+    $home_approved_projs = function_exists( 'sgd_get_approved_projects' ) ? sgd_get_approved_projects() : ( function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) : [] );
+    $home_reg_proj_url   = add_query_arg( [ 'sgd_page' => 'pmo', 'register_project' => '1' ], home_url( '/' ) ) . '#sgd-register-project';
+    $home_todo_nonce     = wp_create_nonce( 'sgd_todo_list_action' );
+    ?>
     <div class="sgd-modal-backdrop sgd-add-task-sgd-theme" id="sgd-modal-quick-create-task" onclick="if(event.target===this) this.classList.remove('open');">
-        <div class="sgd-modal-box" style="max-width:560px;">
+        <div class="sgd-modal-box" style="max-width:520px;">
             <div class="sgd-modal-header">
-                <h3 class="sgd-modal-title">➕ Buat & Jadwalkan Tugas Baru</h3>
+                <h3 class="sgd-modal-title">Buat Tugas Baru</h3>
                 <button type="button" class="sgd-modal-close" onclick="document.getElementById('sgd-modal-quick-create-task').classList.remove('open');">&times;</button>
             </div>
-            <form method="post" action="">
-                <input type="hidden" name="sgd_action" value="sgd_create_quest_task">
-                <input type="hidden" name="column_name" value="To do list">
-                <input type="hidden" name="redirect_to" value="home">
-                <div class="sgd-modal-body">
-                    <div class="sgd-form-group">
-                        <label class="sgd-form-label" for="quick-task-title">Judul Tugas *</label>
-                        <input type="text" name="task_title" id="quick-task-title" class="sgd-form-input" placeholder="Contoh: Cek panel genset lantai dasar" required maxlength="255">
+            <?php if ( empty( $home_approved_projs ) ): ?>
+                <div class="sgd-modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                    <span class="sgd-fig-pill is-amber" style="align-self:flex-start;">Prasyarat Pembuatan Tugas</span>
+                    <div>
+                        <strong style="display:block; font-size:15px; color:var(--fig-ink);">Daftarkan proyek terlebih dahulu</strong>
+                        <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">Manager dan Direktur wajib mendaftarkan proyek (dan disetujui Direktur) sebelum dapat membuat tugas baru.</p>
                     </div>
-
-                    <div class="sgd-form-group">
-                        <label class="sgd-form-label">👥 Ditugaskan ke (Bisa Pilih Lebih dari Satu Anggota) *</label>
-                        <div class="sgd-kanban-member-picker">
-                            <?php foreach ( $all_users_list as $au ):
-                                $au_cls = function_exists( 'sgd_get_user_job_class' ) ? sgd_get_user_job_class( $au->ID ) : 'Staff';
-                                $au_av  = function_exists( 'sgd_get_user_avatar' ) ? sgd_get_user_avatar( $au->ID ) : '⚔️';
-                                $au_def = ( $au->user_login === 'employee' );
-                            ?>
-                                <label class="sgd-kanban-member-chip <?php echo $au_def ? 'is-checked' : ''; ?>">
-                                    <input type="checkbox" name="assigned_user_ids[]" value="<?php echo (int) $au->ID; ?>" <?php checked( $au_def ); ?>>
-                                    <span class="sgd-pixel-portrait-wrap"><?php echo function_exists( 'sgd_render_pixel_portrait' ) ? sgd_render_pixel_portrait( $au_av, 18 ) : $au_av; ?></span>
-                                    <span><?php echo esc_html( $au->display_name ); ?> <small style="opacity:0.75;">(<?php echo esc_html( $au_cls ); ?>)</small></span>
-                                </label>
-                            <?php endforeach; ?>
-                        </div>
+                    <div style="display:flex; justify-content:flex-end; gap:8px;">
+                        <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary" onclick="document.getElementById('sgd-modal-quick-create-task').classList.remove('open');">Tutup</button>
+                        <a href="<?php echo esc_url( $home_reg_proj_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">+ Daftar Proyek / Operasi</a>
                     </div>
-
-                    <div class="sgd-form-group">
-                        <label class="sgd-form-label" for="quick-task-scheduled-date">📅 Tanggal Dikerjakan *</label>
-                        <input type="date" name="scheduled_date" id="quick-task-scheduled-date" class="sgd-form-input" value="<?php echo esc_attr( $view_date ); ?>" required>
-                        <div style="display:flex; gap:6px; margin-top:5px; flex-wrap:wrap;">
-                            <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(0, 'quick-task-scheduled-date');">Hari Ini</button>
-                            <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(1, 'quick-task-scheduled-date');">Besok</button>
-                            <button type="button" class="sgd-preset-pill" onclick="sgdSetScheduledDatePreset(3, 'quick-task-scheduled-date');">+3 Hari</button>
-                        </div>
-                    </div>
-
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-                        <div class="sgd-form-group">
-                            <label class="sgd-form-label" for="quick-task-team">🏢 Grup / Tim Kanban</label>
-                            <select name="team_id" id="quick-task-team" class="sgd-form-select">
-                                <?php foreach ( $all_teams_list as $tm_opt ): ?>
-                                    <option value="<?php echo (int) $tm_opt->id; ?>">
-                                        [<?php echo strtoupper( esc_html( $tm_opt->type ) ); ?>] <?php echo esc_html( $tm_opt->name ); ?>
-                                    </option>
+                </div>
+            <?php else: ?>
+                <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>">
+                    <input type="hidden" name="sgd_action" value="sgd_todo_save">
+                    <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $home_todo_nonce ); ?>">
+                    <input type="hidden" name="return_page" value="todo-list">
+                    <input type="hidden" name="status" value="open">
+                    <div class="sgd-modal-body" style="display:flex; flex-direction:column; gap:10px;">
+                        <div class="sgd-form-group" style="margin:0;">
+                            <label class="sgd-form-label" for="quick-task-project">
+                                Proyek Terdaftar * <a href="<?php echo esc_url( $home_reg_proj_url ); ?>" style="color:var(--fig-forest); font-weight:700; margin-left:4px;">+ Daftar baru</a>
+                            </label>
+                            <select name="project_id" id="quick-task-project" class="sgd-form-select" required>
+                                <option value="">— Pilih Proyek Terdaftar * —</option>
+                                <?php foreach ( $home_approved_projs as $hp ): ?>
+                                    <option value="<?php echo (int) $hp->id; ?>"><?php echo esc_html( $hp->name ); ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
 
-                        <div class="sgd-form-group">
-                            <label class="sgd-form-label" for="quick-task-deadline">⏰ Tenggat Waktu (Opsional)</label>
-                            <input type="datetime-local" name="deadline" id="quick-task-deadline" class="sgd-form-input">
+                        <div class="sgd-form-group" style="margin:0;">
+                            <label class="sgd-form-label" for="quick-task-title">Judul Tugas *</label>
+                            <input type="text" name="title" id="quick-task-title" class="sgd-form-input" placeholder="Contoh: Cek panel genset lantai dasar" required maxlength="255">
+                        </div>
+
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                            <div class="sgd-form-group" style="margin:0;">
+                                <label class="sgd-form-label" for="quick-task-assignee">Ditugaskan ke</label>
+                                <select name="assigned_to" id="quick-task-assignee" class="sgd-form-select">
+                                    <option value="0">Semua Tim</option>
+                                    <?php foreach ( $all_users_list as $au ): ?>
+                                        <option value="<?php echo (int) $au->ID; ?>"><?php echo esc_html( $au->display_name ); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="sgd-form-group" style="margin:0;">
+                                <label class="sgd-form-label" for="quick-task-reward">Imbalan (Gems)</label>
+                                <input type="number" name="reward" id="quick-task-reward" class="sgd-form-input" value="200" min="0" step="50">
+                            </div>
+                        </div>
+
+                        <div class="sgd-form-group" style="margin:0;">
+                            <label class="sgd-form-label" for="quick-task-deadline">Tenggat Waktu (Opsional)</label>
+                            <input type="date" name="deadline" id="quick-task-deadline" class="sgd-form-input" value="<?php echo esc_attr( $view_date ); ?>">
+                        </div>
+
+                        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+                            <button type="button" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary" onclick="document.getElementById('sgd-modal-quick-create-task').classList.remove('open');">Batal</button>
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Simpan Tugas</button>
                         </div>
                     </div>
-
-                    <div class="sgd-form-group">
-                        <label class="sgd-form-label" for="quick-task-desc">📝 Instruksi Pekerjaan (Opsional)</label>
-                        <textarea name="description" id="quick-task-desc" rows="2" class="sgd-form-textarea" placeholder="Detail pekerjaan atau foto bukti yang perlu diunggah teknisi..."></textarea>
-                    </div>
-
-                    <div class="sgd-form-group">
-                        <label class="sgd-form-label" for="quick-task-checklist">☑️ Checklist Verifikasi (Opsional — 1 item per baris)</label>
-                        <textarea name="checklist_lines" id="quick-task-checklist" rows="3" class="sgd-form-textarea" placeholder="Cek tekanan & kondisi komponen&#10;Unggah foto bukti sebelum & sesudah&#10;Pastikan area kerja aman & bersih"></textarea>
-                    </div>
-
-                    <div style="font-size:11.5px; color:var(--sgd-text-muted); background:var(--sgd-forest-tint); border:1px solid var(--sgd-forest-border); border-radius:8px; padding:8px 10px; margin-bottom:14px;">
-                        ℹ️ Tugas akan otomatis muncul di daftar <strong>Hari Ini</strong> orang yang ditugaskan tepat pada <strong>Tanggal Dikerjakan</strong> yang dipilih (tidak mengganggu daftar hari sebelumnya).
-                    </div>
-
-                    <div style="display:flex; justify-content:flex-end; gap:8px;">
-                        <button type="button" class="sgd-btn sgd-btn-sm sgd-btn-blue" onclick="document.getElementById('sgd-modal-quick-create-task').classList.remove('open');">Batal</button>
-                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-btn-green">✅ Buat & Jadwalkan Tugas</button>
-                    </div>
-                </div>
-            </form>
+                </form>
+            <?php endif; ?>
         </div>
     </div>
 
