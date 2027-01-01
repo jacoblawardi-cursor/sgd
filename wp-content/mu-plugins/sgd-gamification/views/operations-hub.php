@@ -35,7 +35,8 @@ $all_projs  = function_exists( 'sgd_get_projects' ) ? sgd_get_projects( false ) 
 $approved_projs = function_exists( 'sgd_get_approved_projects' ) ? sgd_get_approved_projects() : $all_projs;
 $pending_projs  = array_values( array_filter( $all_projs, fn( $p ) => in_array( (string) ( $p->approval_status ?? 'approved' ), [ 'pending_approval', 'changes_requested' ], true ) ) );
 $is_dir_adm     = current_user_can( 'administrator' ) || ( function_exists( 'sgd_get_user_role_tier' ) && sgd_get_user_role_tier( $user_id ) === 'direktur' );
-$open_reg_form  = ! empty( $_GET['register_project'] );
+$open_reg_contract = ! empty( $_GET['register_contract'] ) || ( isset( $_GET['pattern'] ) && sanitize_key( $_GET['pattern'] ) === 'recurring' );
+$open_reg_form     = ! empty( $_GET['register_project'] ) || $open_reg_contract;
 $view_proj_id   = max( 0, (int) ( $_GET['project_id'] ?? 0 ) );
 $view_proj      = null;
 if ( $view_proj_id > 0 ) {
@@ -1727,6 +1728,14 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
 
                             <strong style="font-size:14.5px; color:var(--fig-ink);">Detail operasional proyek</strong>
                             <div>
+                                <label class="sgd-form-label">Pola pelaksanaan</label>
+                                <select name="execution_pattern" class="sgd-form-select">
+                                    <option value="one_time" <?php selected( $vp_patt, 'one_time' ); ?>>Satu kali (Proyek)</option>
+                                    <option value="recurring" <?php selected( $vp_patt, 'recurring' ); ?>>Berulang (Kontrak tahunan)</option>
+                                    <option value="continuous" <?php selected( $vp_patt, 'continuous' ); ?>>Kontinu (Operasi berkelanjutan)</option>
+                                </select>
+                            </div>
+                            <div>
                                 <label class="sgd-form-label">Lokasi / unit properti</label>
                                 <input type="text" name="client_property" class="sgd-form-input" value="<?php echo esc_attr( $vp_loc_str ); ?>" placeholder="Contoh: Unit 203">
                             </div>
@@ -2215,7 +2224,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             <input type="hidden" name="return_page" value="pmo">
             <input type="hidden" name="business_purpose" id="sgd-reg-inp-purpose" value="klien">
             <input type="hidden" name="complexity_mode" id="sgd-reg-inp-complexity" value="simple">
-            <input type="hidden" name="execution_pattern" id="sgd-reg-inp-pattern" value="one_time">
+            <input type="hidden" name="execution_pattern" id="sgd-reg-inp-pattern" value="<?php echo $open_reg_contract ? 'recurring' : 'one_time'; ?>">
             <input type="hidden" name="seed_default_job01" value="1">
             <input type="hidden" name="manager_id" id="sgd-reg-proj-mgr" value="<?php echo (int) $user_id; ?>">
 
@@ -2686,6 +2695,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
         });
         if (pInp) pInp.addEventListener('input', filterPort);
 
+        var openAnnualDirect = <?php echo $open_reg_contract ? 'true' : 'false'; ?>;
         var regWrap = document.getElementById('sgd-register-project');
         var portWrap = document.getElementById('sgd-portfolio-main-view');
         var step1 = document.getElementById('sgd-reg-step-1');
@@ -2863,7 +2873,11 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                     b.classList.toggle('is-active', b === btn);
                 });
                 var ntTitle = document.getElementById('sgd-reg-pattern-note-title');
-                if (ntTitle) ntTitle.textContent = pattLabels[v] || 'Satu kali';
+                if (ntTitle) ntTitle.textContent = (v === 'recurring') ? 'Berulang · Kontrak tahunan' : (pattLabels[v] || 'Satu kali');
+                var step2BtnLbl = document.getElementById('sgd-reg-to-step-2');
+                if (step2BtnLbl) {
+                    step2BtnLbl.textContent = (v === 'recurring') ? 'Daftar kontrak tahunan' : 'Lanjut ke lingkup';
+                }
                 var billSel = document.getElementById('sgd-reg-bill-basis');
                 if (billSel) {
                     if (v === 'recurring') {
@@ -2874,8 +2888,23 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                         billSel.value = 'Sesudah layanan terverifikasi + bukti lengkap';
                     }
                 }
+                // Match Figma 61:3481 prototype interaction (Option · Berulang -> NAVIGATE_TO 61:3954 Daftar kontrak tahunan)
+                if (v === 'recurring') {
+                    showWizardStep(2);
+                }
             });
         });
+
+        if (openAnnualDirect) {
+            document.querySelectorAll('#sgd-reg-seg-pattern .sgd-fig-seg3-opt').forEach(function(b){
+                b.classList.toggle('is-active', b.getAttribute('data-val') === 'recurring');
+            });
+            var billSelInit = document.getElementById('sgd-reg-bill-basis');
+            if (billSelInit) billSelInit.value = 'Penagihan periodik bulanan';
+            var step2BtnInit = document.getElementById('sgd-reg-to-step-2');
+            if (step2BtnInit) step2BtnInit.textContent = 'Daftar kontrak tahunan';
+            showWizardStep(2);
+        }
 
         var regNameMirror = document.getElementById('sgd-reg-proj-name');
         if (regNameMirror) {

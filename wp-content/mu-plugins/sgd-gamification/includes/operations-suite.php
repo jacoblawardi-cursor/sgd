@@ -852,6 +852,19 @@ function sgd_handle_operations_suite_actions() {
                     $patch['project_mode'] = $comp;
                 }
             }
+            if ( isset( $_POST['execution_pattern'] ) ) {
+                $ep = sanitize_key( $_POST['execution_pattern'] );
+                if ( in_array( $ep, [ 'one_time', 'recurring', 'continuous' ], true ) ) {
+                    $patch['execution_pattern'] = $ep;
+                    if ( $ep === 'recurring' ) {
+                        $patch['project_mode'] = 'annual_contract';
+                    } elseif ( $ep === 'continuous' ) {
+                        $patch['project_mode'] = 'continuous_ops';
+                    } elseif ( $patch['project_mode'] === 'annual_contract' || $patch['project_mode'] === 'continuous_ops' ) {
+                        $patch['project_mode'] = in_array( $comp, [ 'simple', 'advanced' ], true ) ? $comp : 'simple';
+                    }
+                }
+            }
             if ( isset( $_POST['client_property'] ) ) {
                 $cp = sanitize_text_field( wp_unslash( $_POST['client_property'] ) );
                 if ( $cp !== '' ) {
