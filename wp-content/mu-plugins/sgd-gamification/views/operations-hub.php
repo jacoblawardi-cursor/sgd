@@ -472,11 +472,14 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             ];
         }
 
-        $vp_is_appr  = ( $vp_ap === '' || $vp_ap === 'approved' );
-        $vp_ws_url   = add_query_arg( [ 'sgd_page' => 'work-setup', 'project_id' => $vp_id ], home_url( '/' ) );
-        $vp_td_url   = add_query_arg( [ 'sgd_page' => 'todo-list', 'project_id' => $vp_id ], home_url( '/' ) );
-        $vp_code     = ! empty( $view_proj->project_code ) ? (string) $view_proj->project_code : sprintf( 'PRJ-%02d', $vp_id );
-        $vp_axes_str = ( $purpose_labels[ $vp_purp ] ?? 'Klien' ) . ' / ' . ( $vp_is_adv ? 'Advanced' : 'Simple' ) . ' / ' . ( $pattern_labels[ $vp_patt ] ?? 'Satu kali' );
+        $vp_is_appr   = ( $vp_ap === '' || $vp_ap === 'approved' );
+        $vp_is_annual = ( (string) ( $view_proj->project_mode ?? '' ) === 'annual_contract' || $vp_patt === 'recurring' );
+        $vp_ws_url    = add_query_arg( [ 'sgd_page' => 'work-setup', 'project_id' => $vp_id ], home_url( '/' ) );
+        $vp_td_url    = add_query_arg( [ 'sgd_page' => 'todo-list', 'project_id' => $vp_id ], home_url( '/' ) );
+        $vp_code      = ! empty( $view_proj->project_code )
+            ? (string) $view_proj->project_code
+            : sprintf( $vp_is_annual ? 'CTR-%02d' : 'PRJ-%02d', $vp_id );
+        $vp_axes_str  = ( $purpose_labels[ $vp_purp ] ?? 'Klien' ) . ' / ' . ( $vp_is_adv ? 'Advanced' : 'Simple' ) . ' / ' . ( $pattern_labels[ $vp_patt ] ?? 'Satu kali' );
 
         // Format location & compact Indonesian date range (e.g. "Unit 203 · 05–06 Jan 2027")
         $vp_loc_str = trim( (string) ( ! empty( $view_proj->client_property ) ? $view_proj->client_property : ( $view_proj->address ?? '' ) ) );
@@ -520,11 +523,110 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
         $vp_req_view      = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : '';
         $vp_auto_open_chk = ( $vp_req_view === 'checklist' );
         $vp_auto_open_asg = ( $vp_req_view === 'assign' );
+        $vp_auto_open_rec = ( $vp_req_view === 'recurring' );
         $vp_assign_tid    = isset( $_GET['assign_todo'] ) ? max( 0, (int) $_GET['assign_todo'] ) : $vp_def_assign_id;
         $vp_my_tasks_url  = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'my-tasks' ) : home_url( '/?sgd_page=my-tasks' );
         $vp_dots_axes     = ( $purpose_labels[ $vp_purp ] ?? 'Klien' ) . ' · ' . ( $vp_is_adv ? 'Advanced' : 'Simple' ) . ' · ' . ( $pattern_labels[ $vp_patt ] ?? 'Satu kali' );
+        $vp_period_str    = function_exists( 'sgd_format_contract_period_str' )
+            ? sgd_format_contract_period_str( $view_proj->start_date ?? '', $view_proj->target_date ?? '' )
+            : ( $vp_sched !== '' ? $vp_sched : '01 Jan–31 Des ' . date_i18n( 'Y' ) );
+        $vp_bill_raw      = trim( (string) ( $view_proj->billing_basis ?? '' ) );
+        if ( stripos( $vp_bill_raw, 'bulan' ) !== false || ( $vp_is_annual && $vp_bill_raw === '' ) ) {
+            $vp_bill_short = 'Bulanan';
+        } elseif ( stripos( $vp_bill_raw, 'kuartal' ) !== false || stripos( $vp_bill_raw, 'triwulan' ) !== false ) {
+            $vp_bill_short = 'Kuartalan';
+        } elseif ( stripos( $vp_bill_raw, 'termin' ) !== false ) {
+            $vp_bill_short = 'Termin';
+        } elseif ( stripos( $vp_bill_raw, 'tahun' ) !== false ) {
+            $vp_bill_short = 'Tahunan';
+        } else {
+            $vp_bill_short = $vp_bill_raw !== '' ? mb_strimwidth( $vp_bill_raw, 0, 22, '…' ) : 'Bulanan';
+        }
+        $vp_rec_schedules = ( $vp_is_annual && $vp_is_appr && function_exists( 'sgd_get_project_recurring_schedules' ) )
+            ? sgd_get_project_recurring_schedules( $vp_id, true, $view_proj )
+            : [];
+        $vp_rec_json      = [];
+        foreach ( $vp_rec_schedules as $rs_obj ) {
+            $vp_rec_json[] = [
+                'id'            => (int) $rs_obj->id,
+                'schedule_name' => (string) $rs_obj->schedule_name,
+                'template_id'   => (int) $rs_obj->template_id,
+                'asset_group'   => (string) ( $rs_obj->asset_group ?? '' ),
+                'frequency'     => (string) ( $rs_obj->frequency ?? 'Setiap bulan' ),
+                'active_period' => (string) ( $rs_obj->active_period ?? $vp_period_str ),
+                'lead_rule'     => (string) ( $rs_obj->lead_rule ?? '' ),
+            ];
+        }
 ?>
         <?php if ( ! $vp_is_appr && $vp_ap !== 'closed' ) : ?>
+            <?php if ( $vp_is_annual ) : ?>
+                <!-- ========================================================= -->
+                <!-- FIGMA 61:3990 — PERSETUJUAN KONTRAK (ANNUAL CONTRACT)     -->
+                <!-- ========================================================= -->
+                <div class="sgd-fig-proj-workspace">
+                    <header class="sgd-fig-proj-appbar">
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Portofolio">
+                            <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
+                        </a>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-proj-appbar-title">Persetujuan kontrak</span>
+                            <span class="sgd-fig-proj-appbar-sub">Management &middot; Otorisasi</span>
+                        </div>
+                    </header>
+
+                    <div class="sgd-fig-proj-hero">
+                        <h1 class="sgd-fig-proj-h1">Tinjau sebelum aktivasi</h1>
+                        <p class="sgd-fig-proj-code-line">Otorisasi &middot; <?php echo esc_html( $vp_axes_str ); ?></p>
+                    </div>
+
+                    <div class="sgd-fig-proj-status-card">
+                        <h2 class="sgd-fig-proj-status-title"><?php echo esc_html( $view_proj->name ); ?></h2>
+                        <p class="sgd-fig-proj-status-line"><?php echo esc_html( ( $vp_loc_str !== '' ? $vp_loc_str . ' · ' : '' ) . $vp_code ); ?></p>
+                        <p class="sgd-fig-proj-status-line">PIC <?php echo esc_html( $vp_pic ? $vp_pic->display_name : 'Belum ditetapkan' ); ?></p>
+                    </div>
+
+                    <div class="sgd-fig-field-card">
+                        <span class="sgd-fig-field-lbl">Periode kontrak</span>
+                        <p class="sgd-fig-field-val"><?php echo esc_html( $vp_period_str ); ?></p>
+                    </div>
+
+                    <div class="sgd-fig-field-card is-long">
+                        <span class="sgd-fig-field-lbl">Lingkup / hasil</span>
+                        <p class="sgd-fig-field-val"><?php echo esc_html( $vp_raw_scope !== '' ? $vp_raw_scope : 'Preventif dan korektif sesuai kontrak untuk aset terdaftar.' ); ?></p>
+                    </div>
+
+                    <div class="sgd-fig-field-card">
+                        <span class="sgd-fig-field-lbl">Dasar penagihan</span>
+                        <p class="sgd-fig-field-val"><?php echo esc_html( $vp_bill_raw !== '' ? $vp_bill_raw : 'Penagihan periodik bulanan' ); ?></p>
+                    </div>
+
+                    <div class="sgd-fig-proj-billing-note is-ready">
+                        <p class="sgd-fig-proj-billing-title">Aturan aktivasi</p>
+                        <p class="sgd-fig-proj-billing-desc">Simpan satu kontrak induk. Kelompok aset, kalender dan checklist berulang dikelola setelah aktivasi.</p>
+                    </div>
+
+                    <div class="sgd-fig-proj-billing-note">
+                        <p class="sgd-fig-proj-billing-title">Menunggu persetujuan</p>
+                        <p class="sgd-fig-proj-billing-desc">Draf tidak aktif sebelum pihak berwenang menyetujui. Persetujuan tercatat pada histori.</p>
+                    </div>
+
+                    <?php if ( $is_dir_adm ) : ?>
+                        <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-footer" style="display:flex; flex-direction:column; gap:8px; margin-bottom:0;">
+                            <input type="hidden" name="sgd_action" value="sgd_ops_approve_project">
+                            <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                            <input type="hidden" name="return_page" value="pmo">
+                            <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                            <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                            <button type="submit" name="decision" value="approved" class="sgd-fig-cta-lg">Setujui &amp; aktifkan</button>
+                            <button type="submit" name="decision" value="changes_requested" class="sgd-fig-proj-outline-btn">Kembalikan ke draf</button>
+                        </form>
+                    <?php else : ?>
+                        <div class="sgd-fig-proj-footer">
+                            <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-outline-btn">Kembali ke Portofolio</a>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php else : ?>
             <!-- ========================================================= -->
             <!-- FIGMA 61:3560 — PERSETUJUAN PROYEK (TINJAU SEBELUM AKTIVASI) -->
             <!-- ========================================================= -->
@@ -592,6 +694,124 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                     </div>
                 <?php endif; ?>
             </div>
+            <?php endif; ?>
+        <?php elseif ( $vp_is_annual ) : ?>
+        <!-- ================================================================= -->
+        <!-- FIGMA 61:4025 — KONTRAK TAHUNAN WORKSPACE                         -->
+        <!-- ================================================================= -->
+        <div class="sgd-fig-proj-workspace">
+            <header class="sgd-fig-proj-appbar">
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Portofolio">
+                    <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
+                </a>
+                <div class="sgd-fig-proj-appbar-titles">
+                    <span class="sgd-fig-proj-appbar-title">Kontrak tahunan</span>
+                    <span class="sgd-fig-proj-appbar-sub">Manager / PMO &middot; Workspace</span>
+                </div>
+            </header>
+
+            <div class="sgd-fig-proj-hero">
+                <h1 class="sgd-fig-proj-h1"><?php echo esc_html( $view_proj->name ); ?></h1>
+                <p class="sgd-fig-proj-code-line"><?php echo esc_html( $vp_code . ' · ' . $vp_axes_str ); ?></p>
+            </div>
+
+            <!-- PANEL · MASA KONTRAK (FIGMA 61:4034) -->
+            <div class="sgd-fig-proj-status-card">
+                <h2 class="sgd-fig-proj-status-title"><?php echo esc_html( $vp_is_appr ? 'Masa kontrak' : 'Kontrak ditutup' ); ?></h2>
+                <p class="sgd-fig-proj-status-line">
+                    <?php echo esc_html( $vp_period_str . ( $vp_loc_str !== '' ? ' · ' . $vp_loc_str : '' ) ); ?>
+                </p>
+                <p class="sgd-fig-proj-status-line">
+                    <?php echo esc_html( $vp_raw_scope !== '' ? mb_strimwidth( $vp_raw_scope, 0, 56, '…' ) : 'Pemeliharaan preventif & korektif' ); ?>
+                </p>
+            </div>
+
+            <?php if ( $vp_is_appr ) : ?>
+                <!-- SECTION 1: PEKERJAAN BERULANG (FIGMA 61:4037) -->
+                <section class="sgd-fig-proj-section">
+                    <h2 class="sgd-fig-proj-sec-head">Pekerjaan berulang</h2>
+
+                    <?php foreach ( $vp_rec_schedules as $rs_card ) :
+                        $rs_title_disp = str_replace( '—', '·', (string) $rs_card->schedule_name );
+                        $rs_cls_line   = ( ! empty( $rs_card->template_label ) ? $rs_card->template_label : 'Templat checklist per aset' ) . ' · ' . ( ! empty( $rs_card->frequency ) ? $rs_card->frequency : 'Setiap bulan' );
+                        $rs_st_line    = 'Jadwal aktif · ' . ( ! empty( $rs_card->asset_group ) ? $rs_card->asset_group : 'Aset terdaftar' );
+                    ?>
+                        <button type="button"
+                                class="sgd-fig-proj-checklist-card"
+                                data-open-recurring-sched="<?php echo (int) $rs_card->id; ?>"
+                                aria-label="Atur jadwal <?php echo esc_attr( $rs_card->schedule_name ); ?>">
+                            <span class="sgd-fig-proj-checklist-body">
+                                <span class="sgd-fig-proj-checklist-title"><?php echo esc_html( $rs_title_disp ); ?></span>
+                                <span class="sgd-fig-proj-checklist-meta"><?php echo esc_html( $rs_cls_line ); ?></span>
+                                <span class="sgd-fig-proj-checklist-ready"><?php echo esc_html( $rs_st_line ); ?></span>
+                            </span>
+                            <span class="sgd-fig-proj-checklist-chev" aria-hidden="true">›</span>
+                        </button>
+                    <?php endforeach; ?>
+
+                    <!-- PANEL · KOREKTIF (FIGMA 61:4040 — CLICKABLE TO ADD ON-DEMAND SERVICE TASK) -->
+                    <div class="sgd-fig-prereq-panel"
+                         role="button"
+                         tabindex="0"
+                         data-open-proj-sheet="sgd-proj-sheet-add-task"
+                         style="cursor:pointer;"
+                         title="Ketuk untuk membuat pekerjaan korektif dalam kontrak ini">
+                        <strong>Korektif</strong>
+                        <span>Pekerjaan berdasarkan permintaan servis. Tetap di dalam kontrak jika lingkup mengizinkan.</span>
+                    </div>
+
+                    <?php if ( $vp_total_c > 0 ) : ?>
+                        <button type="button"
+                                class="sgd-fig-proj-checklist-card"
+                                data-open-proj-sheet="sgd-proj-sheet-checklist"
+                                aria-label="Buka checklist kontrak">
+                            <span class="sgd-fig-proj-checklist-body">
+                                <span class="sgd-fig-proj-checklist-title">Checklist &middot; <?php echo esc_html( $vp_chk_name ); ?></span>
+                                <span class="sgd-fig-proj-checklist-meta">
+                                    <?php echo (int) $vp_total_c; ?> tugas &middot; <?php echo (int) $vp_prereq_c; ?> prasyarat
+                                </span>
+                                <span class="sgd-fig-proj-checklist-ready">
+                                    <?php echo ( $vp_done_c === $vp_total_c )
+                                        ? 'Semua tugas periode ini terverifikasi'
+                                        : ( (int) $vp_ready_c . ' siap · ' . (int) $vp_wait_c . ' menunggu' ); ?>
+                                </span>
+                            </span>
+                            <span class="sgd-fig-proj-checklist-chev" aria-hidden="true">›</span>
+                        </button>
+                    <?php endif; ?>
+                </section>
+
+                <!-- SECTION 2: KONTROL KONTRAK (FIGMA 61:4043) -->
+                <section class="sgd-fig-proj-section">
+                    <h2 class="sgd-fig-proj-sec-head">Kontrol kontrak</h2>
+
+                    <div class="sgd-fig-summary-row">
+                        <span class="sgd-fig-summary-lbl">Periode tagihan</span>
+                        <span class="sgd-fig-summary-val"><?php echo esc_html( $vp_bill_short ); ?></span>
+                    </div>
+
+                    <div class="sgd-fig-summary-row">
+                        <span class="sgd-fig-summary-lbl">SLA &amp; histori aset</span>
+                        <span class="sgd-fig-summary-val">Rencana modul</span>
+                    </div>
+
+                    <!-- NOTE · KONTRAK TETAP SATU INDUK (FIGMA 61:4050) -->
+                    <div class="sgd-fig-proj-billing-note is-ready">
+                        <p class="sgd-fig-proj-billing-title">Kontrak tetap satu induk</p>
+                        <p class="sgd-fig-proj-billing-desc">Pekerjaan dibuat per jadwal atau permintaan, bukan membuat proyek baru setiap kunjungan.</p>
+                    </div>
+                </section>
+
+                <!-- FIXED ACTIONS FOOTER: ATUR PEKERJAAN BERULANG (FIGMA 61:4053) -->
+                <div class="sgd-fig-proj-footer">
+                    <button type="button"
+                            class="sgd-fig-cta-lg"
+                            data-open-recurring-sched="<?php echo ! empty( $vp_rec_schedules ) ? (int) $vp_rec_schedules[0]->id : 0; ?>">
+                        Atur pekerjaan berulang
+                    </button>
+                </div>
+            <?php endif; ?>
+        </div>
         <?php else : ?>
         <div class="sgd-fig-proj-workspace">
             <!-- TOP FOREST GREEN WORKSPACE BAR (FIGMA 61:3596) -->
@@ -1060,7 +1280,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                         </div>
                     </div>
 
-                    <div class="sgd-fig-detail-footer" style="display:flex; flex-direction:column; gap:8px;">
+                        <div class="sgd-fig-detail-footer" style="display:flex; flex-direction:column; gap:8px;">
                         <button type="button" class="sgd-fig-cta-lg" data-switch-proj-sheet="sgd-proj-sheet-checklist">
                             Kembali ke checklist
                         </button>
@@ -1068,6 +1288,112 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                             Buka Tugas Saya
                         </a>
                     </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 1E: PEKERJAAN BERULANG — ANNUAL CONTRACT (FIGMA 61:4062) -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay<?php echo $vp_auto_open_rec ? ' open' : ''; ?>"
+                 id="sgd-proj-sheet-recurring"
+                 aria-hidden="<?php echo $vp_auto_open_rec ? 'false' : 'true'; ?>"
+                 role="dialog"
+                 aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali ke Kontrak tahunan">
+                            <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Pekerjaan berulang</span>
+                            <span class="sgd-fig-proj-appbar-sub">Manager / PMO &middot; Jadwal</span>
+                        </div>
+                    </header>
+
+                    <?php
+                    $def_rec = ! empty( $vp_rec_schedules ) ? $vp_rec_schedules[0] : null;
+                    $def_rec_lead = $def_rec && ! empty( $def_rec->lead_rule )
+                        ? (string) $def_rec->lead_rule
+                        : ( '7 hari sebelum jadwal · PIC ' . ( $vp_pic ? $vp_pic->display_name : 'Manager' ) );
+                    ?>
+                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; flex-direction:column; flex:1; min-height:0; margin:0;">
+                        <input type="hidden" name="sgd_action" value="sgd_ops_save_recurring_schedule">
+                        <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                        <input type="hidden" name="return_page" value="pmo">
+                        <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                        <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                        <input type="hidden" name="schedule_id" id="sgd-rec-schedule-id" value="<?php echo $def_rec ? (int) $def_rec->id : 0; ?>">
+
+                        <div class="sgd-fig-detail-scroll" style="gap:8px;">
+                            <div>
+                                <h2 class="sgd-fig-proj-h1">Jadwal pekerjaan berulang</h2>
+                                <p class="sgd-fig-proj-code-line">
+                                    <?php echo esc_html( ( $vp_loc_str !== '' ? $vp_loc_str : $view_proj->name ) . ' · ' . $vp_code ); ?>
+                                </p>
+                            </div>
+
+                            <div class="sgd-fig-field-card">
+                                <label class="sgd-fig-field-lbl" for="sgd-rec-name">Nama jadwal</label>
+                                <input type="text" id="sgd-rec-name" name="schedule_name" class="sgd-fig-field-ctrl" value="<?php echo esc_attr( $def_rec ? $def_rec->schedule_name : 'Preventif — grup bulanan' ); ?>" required>
+                            </div>
+
+                            <div class="sgd-fig-field-card">
+                                <label class="sgd-fig-field-lbl" for="sgd-rec-tpl">Templat pekerjaan</label>
+                                <select id="sgd-rec-tpl" name="template_id" class="sgd-fig-field-ctrl">
+                                    <?php foreach ( $templates as $tpl_opt ) :
+                                        $tpl_disp = stripos( (string) $tpl_opt->name, 'JOB-01' ) !== false
+                                            ? 'Maintenance AC · Checklist'
+                                            : (string) $tpl_opt->name;
+                                    ?>
+                                        <option value="<?php echo (int) $tpl_opt->id; ?>" <?php selected( $def_rec ? (int) $def_rec->template_id : 0, (int) $tpl_opt->id ); ?>>
+                                            <?php echo esc_html( $tpl_disp ); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <div class="sgd-fig-field-card">
+                                <label class="sgd-fig-field-lbl" for="sgd-rec-asset">Aset / kelompok</label>
+                                <input type="text" id="sgd-rec-asset" name="asset_group" class="sgd-fig-field-ctrl" value="<?php echo esc_attr( $def_rec ? $def_rec->asset_group : 'Grup A · aset terpilih' ); ?>">
+                            </div>
+
+                            <div class="sgd-fig-field-card">
+                                <label class="sgd-fig-field-lbl" for="sgd-rec-freq">Frekuensi</label>
+                                <select id="sgd-rec-freq" name="frequency" class="sgd-fig-field-ctrl">
+                                    <?php foreach ( [ 'Setiap bulan', 'Setiap minggu', 'Setiap 2 minggu', 'Setiap kuartal', 'Setiap semester', 'Setiap tahun' ] as $fq ) : ?>
+                                        <option value="<?php echo esc_attr( $fq ); ?>" <?php selected( $def_rec ? (string) $def_rec->frequency : 'Setiap bulan', $fq ); ?>>
+                                            <?php echo esc_html( $fq ); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <div class="sgd-fig-field-card">
+                                <label class="sgd-fig-field-lbl" for="sgd-rec-period">Periode aktif</label>
+                                <input type="text" id="sgd-rec-period" name="active_period" class="sgd-fig-field-ctrl" value="<?php echo esc_attr( $def_rec && ! empty( $def_rec->active_period ) ? $def_rec->active_period : $vp_period_str ); ?>">
+                            </div>
+
+                            <div class="sgd-fig-field-card">
+                                <label class="sgd-fig-field-lbl" for="sgd-rec-lead">Pembuatan pekerjaan</label>
+                                <input type="text" id="sgd-rec-lead" name="lead_rule" class="sgd-fig-field-ctrl" value="<?php echo esc_attr( $def_rec_lead ); ?>">
+                            </div>
+
+                            <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:#242923; cursor:pointer; padding:2px 2px 0;">
+                                <input type="checkbox" name="generate_occurrence_now" value="1" <?php checked( $vp_total_c === 0 ); ?> style="accent-color:#194E3C;">
+                                <span>Terapkan checklist untuk periode aktif sekarang</span>
+                            </label>
+
+                            <!-- NOTE · PRASYARAT & PENGULANGAN (FIGMA 61:4077) -->
+                            <div class="sgd-fig-proj-billing-note is-ready">
+                                <p class="sgd-fig-proj-billing-title">Prasyarat &amp; pengulangan</p>
+                                <p class="sgd-fig-proj-billing-desc">Terapkan checklist templat pada tiap kejadian. Cegah duplikasi berdasarkan jadwal/aset/periode; perubahan tidak mengubah pekerjaan historis.</p>
+                            </div>
+                        </div>
+
+                        <div class="sgd-fig-detail-footer">
+                            <button type="submit" class="sgd-fig-cta-lg">Simpan jadwal</button>
+                        </div>
+                    </form>
                 </div>
             </div>
 
@@ -1442,6 +1768,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             (function(){
                 var projCode = <?php echo wp_json_encode( $vp_code ); ?>;
                 var projTasks = <?php echo wp_json_encode( $vp_prereq_json ); ?>;
+                var recSchedules = <?php echo wp_json_encode( $vp_rec_json ?? [] ); ?>;
                 var typeLabels = <?php echo wp_json_encode( $vp_rule_type_labels ); ?>;
                 var initialAssignTid = <?php echo (int) $vp_assign_tid; ?>;
                 var activeConditions = [];
@@ -1755,6 +2082,33 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                         openProjSheet('sgd-proj-sheet-assign');
                     });
                 });
+                document.querySelectorAll('[data-open-recurring-sched]').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        var sid = parseInt(btn.getAttribute('data-open-recurring-sched'), 10) || 0;
+                        var found = null;
+                        for (var i = 0; i < recSchedules.length; i++) {
+                            if (recSchedules[i].id === sid) { found = recSchedules[i]; break; }
+                        }
+                        if (!found && recSchedules.length) found = recSchedules[0];
+                        if (found) {
+                            var elId = document.getElementById('sgd-rec-schedule-id');
+                            var elNm = document.getElementById('sgd-rec-name');
+                            var elTp = document.getElementById('sgd-rec-tpl');
+                            var elAs = document.getElementById('sgd-rec-asset');
+                            var elFq = document.getElementById('sgd-rec-freq');
+                            var elPr = document.getElementById('sgd-rec-period');
+                            var elLd = document.getElementById('sgd-rec-lead');
+                            if (elId) elId.value = String(found.id);
+                            if (elNm) elNm.value = found.schedule_name;
+                            if (elTp && found.template_id) elTp.value = String(found.template_id);
+                            if (elAs) elAs.value = found.asset_group;
+                            if (elFq) elFq.value = found.frequency;
+                            if (elPr) elPr.value = found.active_period;
+                            if (elLd) elLd.value = found.lead_rule;
+                        }
+                        openProjSheet('sgd-proj-sheet-recurring');
+                    });
+                });
 
                 var asgTodoSel = document.getElementById('sgd-assign-todo-select');
                 if (asgTodoSel) {
@@ -1871,9 +2225,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             <div id="sgd-reg-step-1" style="display:flex; flex-direction:column; gap:8px;">
                 <header class="sgd-fig-proj-appbar">
                     <button type="button" class="sgd-fig-proj-back" id="sgd-reg-close-to-port" aria-label="Kembali ke Portofolio">
-                        <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
+                        <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                     </button>
                     <div class="sgd-fig-proj-appbar-titles">
                         <span class="sgd-fig-proj-appbar-title">Daftar proyek / operasi</span>
@@ -1940,43 +2292,42 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             </div>
 
             <!-- ============================================================= -->
-            <!-- SCREEN 2 (FIGMA 61:3525): LINGKUP & PENANGGUNG JAWAB          -->
+            <!-- SCREEN 2 (FIGMA 61:3525 & 61:3954): LINGKUP / KONTRAK TAHUNAN -->
             <!-- ============================================================= -->
             <div id="sgd-reg-step-2" style="display:none; flex-direction:column; gap:8px;">
                 <header class="sgd-fig-proj-appbar">
                     <button type="button" class="sgd-fig-proj-back" id="sgd-reg-back-to-step-1" aria-label="Kembali ke Klasifikasi pekerjaan">
-                        <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
+                        <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                     </button>
                     <div class="sgd-fig-proj-appbar-titles">
-                        <span class="sgd-fig-proj-appbar-title">Lingkup &amp; penanggung jawab</span>
+                        <span class="sgd-fig-proj-appbar-title" id="sgd-reg-step2-appbar-title">Lingkup &amp; penanggung jawab</span>
                         <span class="sgd-fig-proj-appbar-sub">Management &middot; Registrasi</span>
                     </div>
                 </header>
 
                 <div class="sgd-fig-proj-hero">
-                    <h1 class="sgd-fig-proj-h1">Definisikan lingkup</h1>
+                    <h1 class="sgd-fig-proj-h1" id="sgd-reg-step2-h1">Definisikan lingkup</h1>
                     <p class="sgd-fig-proj-code-line" id="sgd-reg-step2-ctx">Langkah 2 dari 2 &middot; Klien / Simple / Satu kali</p>
+                    <p class="sgd-fig-proj-status-line" id="sgd-reg-step2-annual-sub" style="display:none; margin-top:4px;">Annual contract &middot; maintenance</p>
                 </div>
 
                 <div class="sgd-fig-field-card">
-                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-name">Nama proyek &middot; wajib</label>
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-name" id="sgd-reg-lbl-name">Nama proyek &middot; wajib</label>
                     <input type="text" id="sgd-reg-proj-name" name="project_name" class="sgd-fig-field-ctrl" placeholder="Servis AC Apartemen" required>
                 </div>
 
                 <div class="sgd-fig-field-card">
-                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-client">Klien / properti &middot; wajib</label>
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-client" id="sgd-reg-lbl-client">Klien / properti &middot; wajib</label>
                     <input type="text" id="sgd-reg-proj-client" name="project_address" class="sgd-fig-field-ctrl" placeholder="Apartemen Demo · Unit 203" required>
                 </div>
 
-                <div class="sgd-fig-field-card">
-                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-scope">Lingkup &amp; hasil yang disetujui</label>
+                <div class="sgd-fig-field-card is-long">
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-scope" id="sgd-reg-lbl-scope">Lingkup &amp; hasil yang disetujui</label>
                     <textarea id="sgd-reg-proj-scope" name="scope_summary" rows="2" class="sgd-fig-field-ctrl" placeholder="Inspeksi, cuci indoor/outdoor, uji fungsi dan laporan 1 unit AC." required></textarea>
                 </div>
 
                 <div class="sgd-fig-field-card">
-                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-pic">Pemilik proyek &middot; wajib</label>
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-pic" id="sgd-reg-lbl-pic">Pemilik proyek &middot; wajib</label>
                     <select id="sgd-reg-proj-pic" name="pic_user_id" class="sgd-fig-field-ctrl">
                         <?php foreach ( $all_users as $u ) : ?>
                             <option value="<?php echo (int) $u->ID; ?>" data-uname="<?php echo esc_attr( $u->display_name ); ?>" <?php selected( (int) $u->ID, $user_id ); ?>>
@@ -1987,7 +2338,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 </div>
 
                 <div class="sgd-fig-field-card">
-                    <label class="sgd-fig-field-lbl" for="sgd-reg-start">Mulai &ndash; target</label>
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-start" id="sgd-reg-lbl-dates">Mulai &ndash; target</label>
                     <div class="sgd-fig-field-dates">
                         <input type="date" id="sgd-reg-start" name="start_date" class="sgd-fig-field-ctrl" aria-label="Tanggal mulai">
                         <span style="color:var(--fig-muted); font-size:13px;">&ndash;</span>
@@ -1999,16 +2350,16 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                     <label class="sgd-fig-field-lbl" for="sgd-reg-bill-basis">Dasar penagihan</label>
                     <select id="sgd-reg-bill-basis" name="billing_basis" class="sgd-fig-field-ctrl">
                         <option value="Sesudah layanan terverifikasi + bukti lengkap">Sesudah layanan terverifikasi + bukti lengkap</option>
+                        <option value="Penagihan periodik bulanan">Penagihan periodik bulanan</option>
                         <option value="Termin / progres bertahap">Termin / progres bertahap</option>
-                        <option value="Bulanan / kontrak tahunan">Bulanan / kontrak tahunan</option>
                         <option value="Tanpa penagihan (Internal)">Tanpa penagihan (Internal)</option>
                     </select>
                 </div>
 
-                <!-- NOTE · CHECKLIST AWAL (FIGMA 61:3540) -->
+                <!-- NOTE · CHECKLIST AWAL (61:3540) OR TIPE DAN POLA INDEPENDEN (61:3970) -->
                 <div class="sgd-fig-green-note">
-                    <p class="sgd-fig-green-note-title">Checklist awal</p>
-                    <p class="sgd-fig-green-note-desc">Sistem membuat JOB-01 default dari templat maintenance. Tugas baru tetap berada dalam pekerjaan.</p>
+                    <p class="sgd-fig-green-note-title" id="sgd-reg-step2-note-title">Checklist awal</p>
+                    <p class="sgd-fig-green-note-desc" id="sgd-reg-step2-note-desc">Sistem membuat JOB-01 default dari templat maintenance. Tugas baru tetap berada dalam pekerjaan.</p>
                 </div>
 
                 <div class="sgd-fig-proj-footer">
@@ -2019,60 +2370,79 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             </div>
 
             <!-- ============================================================= -->
-            <!-- SCREEN 3 (FIGMA 61:3560): PERSETUJUAN PROYEK                  -->
+            <!-- SCREEN 3 (FIGMA 61:3560 & 61:3990): PERSETUJUAN PROYEK/KONTRAK -->
             <!-- ============================================================= -->
             <div id="sgd-reg-step-3" style="display:none; flex-direction:column; gap:8px;">
                 <header class="sgd-fig-proj-appbar">
-                    <button type="button" class="sgd-fig-proj-back" id="sgd-reg-back-to-step-2" aria-label="Kembali ke Lingkup dan penanggung jawab">
-                        <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
+                    <button type="button" class="sgd-fig-proj-back" id="sgd-reg-back-to-step-2" aria-label="Kembali">
+                        <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                     </button>
                     <div class="sgd-fig-proj-appbar-titles">
-                        <span class="sgd-fig-proj-appbar-title">Persetujuan proyek</span>
+                        <span class="sgd-fig-proj-appbar-title" id="sgd-reg-step3-appbar-title">Persetujuan proyek</span>
                         <span class="sgd-fig-proj-appbar-sub">Management &middot; Otorisasi</span>
                     </div>
                 </header>
 
                 <div class="sgd-fig-proj-hero">
                     <h1 class="sgd-fig-proj-h1">Tinjau sebelum aktivasi</h1>
-                    <p class="sgd-fig-proj-code-line">Otorisasi &middot; Reviewer berwenang</p>
+                    <p class="sgd-fig-proj-code-line" id="sgd-reg-step3-ctx">Otorisasi &middot; Reviewer berwenang</p>
                 </div>
 
-                <!-- PROJECT PREVIEW PANEL (FIGMA 61:3569) -->
+                <!-- PROJECT / CONTRACT PREVIEW PANEL (FIGMA 61:3569 & 61:3999) -->
                 <div class="sgd-fig-proj-status-card">
                     <h2 class="sgd-fig-proj-status-title" id="sgd-reg-rev-name">Servis AC Apartemen</h2>
                     <p class="sgd-fig-proj-status-line" id="sgd-reg-rev-meta">Klien &middot; Simple &middot; Satu kali</p>
                     <p class="sgd-fig-proj-status-line" id="sgd-reg-rev-sched">Jadwal fleksibel</p>
                 </div>
 
-                <!-- DASAR PERSETUJUAN SUMMARY ROWS (FIGMA 61:3572 - 61:3581) -->
-                <section class="sgd-fig-proj-section">
-                    <h2 class="sgd-fig-proj-sec-head">Dasar persetujuan</h2>
-                    <div class="sgd-fig-summary-row">
-                        <span class="sgd-fig-summary-lbl">Lingkup</span>
-                        <span class="sgd-fig-summary-val" id="sgd-reg-rev-scope">&mdash;</span>
-                    </div>
-                    <div class="sgd-fig-summary-row">
-                        <span class="sgd-fig-summary-lbl">PIC / Manajer</span>
-                        <span class="sgd-fig-summary-val" id="sgd-reg-rev-pic">&mdash;</span>
-                    </div>
-                    <div class="sgd-fig-summary-row">
-                        <span class="sgd-fig-summary-lbl">Pekerjaan awal</span>
-                        <span class="sgd-fig-summary-val" id="sgd-reg-rev-work">JOB-01 &middot; Maintenance</span>
-                    </div>
-                </section>
+                <!-- ONE-TIME PROJECT APPROVAL SUMMARY (FIGMA 61:3572 - 61:3582) -->
+                <div id="sgd-reg-rev-onetime-wrap" style="display:flex; flex-direction:column; gap:8px;">
+                    <section class="sgd-fig-proj-section">
+                        <h2 class="sgd-fig-proj-sec-head">Dasar persetujuan</h2>
+                        <div class="sgd-fig-summary-row">
+                            <span class="sgd-fig-summary-lbl">Lingkup</span>
+                            <span class="sgd-fig-summary-val" id="sgd-reg-rev-scope">&mdash;</span>
+                        </div>
+                        <div class="sgd-fig-summary-row">
+                            <span class="sgd-fig-summary-lbl">PIC / Manajer</span>
+                            <span class="sgd-fig-summary-val" id="sgd-reg-rev-pic">&mdash;</span>
+                        </div>
+                        <div class="sgd-fig-summary-row">
+                            <span class="sgd-fig-summary-lbl">Pekerjaan awal</span>
+                            <span class="sgd-fig-summary-val" id="sgd-reg-rev-work">JOB-01 &middot; Maintenance</span>
+                        </div>
+                    </section>
 
-                <!-- PANEL · BATAS PEKERJAAN (FIGMA 61:3582) -->
-                <div class="sgd-fig-prereq-panel">
-                    <strong>Batas pekerjaan</strong>
-                    <span id="sgd-reg-rev-boundary">Perbaikan tambahan memerlukan perubahan lingkup.</span>
+                    <div class="sgd-fig-prereq-panel">
+                        <strong>Batas pekerjaan</strong>
+                        <span id="sgd-reg-rev-boundary">Perbaikan tambahan memerlukan perubahan lingkup.</span>
+                    </div>
                 </div>
 
-                <!-- NOTE · MENUNGGU PERSETUJUAN (FIGMA 61:3585) -->
+                <!-- ANNUAL CONTRACT APPROVAL FIELDS & ATURAN AKTIVASI (FIGMA 61:4002 - 61:4007) -->
+                <div id="sgd-reg-rev-annual-wrap" style="display:none; flex-direction:column; gap:8px;">
+                    <div class="sgd-fig-field-card">
+                        <span class="sgd-fig-field-lbl">Periode kontrak</span>
+                        <p class="sgd-fig-field-val" id="sgd-reg-ann-period">01 Jan&ndash;31 Des <?php echo esc_html( date_i18n( 'Y' ) ); ?></p>
+                    </div>
+                    <div class="sgd-fig-field-card is-long">
+                        <span class="sgd-fig-field-lbl">Lingkup / hasil</span>
+                        <p class="sgd-fig-field-val" id="sgd-reg-ann-scope">&mdash;</p>
+                    </div>
+                    <div class="sgd-fig-field-card">
+                        <span class="sgd-fig-field-lbl">Dasar penagihan</span>
+                        <p class="sgd-fig-field-val" id="sgd-reg-ann-bill">Penagihan periodik bulanan</p>
+                    </div>
+                    <div class="sgd-fig-proj-billing-note is-ready">
+                        <p class="sgd-fig-proj-billing-title">Aturan aktivasi</p>
+                        <p class="sgd-fig-proj-billing-desc">Simpan satu kontrak induk. Kelompok aset, kalender dan checklist berulang dikelola setelah aktivasi.</p>
+                    </div>
+                </div>
+
+                <!-- NOTE · MENUNGGU PERSETUJUAN (FIGMA 61:3585 & 61:4008) -->
                 <div class="sgd-fig-proj-billing-note">
                     <p class="sgd-fig-proj-billing-title">Menunggu persetujuan</p>
-                    <p class="sgd-fig-proj-billing-desc">Draf tidak dapat ditugaskan. Sistem membuat catatan persetujuan dan mengaktifkan lingkup saat disetujui.</p>
+                    <p class="sgd-fig-proj-billing-desc" id="sgd-reg-rev-wait-desc">Draf tidak dapat ditugaskan. Sistem membuat catatan persetujuan dan mengaktifkan lingkup saat disetujui.</p>
                 </div>
 
                 <div class="sgd-fig-proj-footer" style="display:flex; flex-direction:column; gap:8px;">
@@ -2093,9 +2463,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
     <div id="sgd-portfolio-main-view" class="sgd-fig-proj-workspace" style="<?php echo $open_reg_form ? 'display:none;' : 'display:flex;'; ?>">
         <header class="sgd-fig-proj-appbar">
             <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Hari Ini">
-                <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
+                <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
             </a>
             <div class="sgd-fig-proj-appbar-titles">
                 <span class="sgd-fig-proj-appbar-title">Portofolio</span>
@@ -2170,12 +2538,15 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                     } elseif ( $ap_st === 'closed' ) {
                         $p_st_cls = ' is-muted';
                         $p_st_txt = 'Ditutup · Proyek selesai';
+                    } elseif ( $p_patt === 'recurring' ) {
+                        $p_st_cls = $st_row['blocked'] > 0 ? ' is-amber' : '';
+                        $p_st_txt = 'Aktif · Jadwal berulang' . ( $st_row['tot'] > 0 ? ( ' (' . (int) $st_row['done'] . '/' . (int) $st_row['tot'] . ' terverifikasi)' ) : '' );
                     } elseif ( $st_row['tot'] > 0 ) {
                         $p_st_cls = $st_row['blocked'] > 0 ? ' is-amber' : '';
                         $p_st_txt = 'Aktif · JOB-01, ' . (int) $st_row['done'] . '/' . (int) $st_row['tot'] . ' terverifikasi' . ( $st_row['blocked'] > 0 ? ' (' . (int) $st_row['blocked'] . ' kendala)' : '' );
                     } else {
                         $p_st_cls = '';
-                        $p_st_txt = 'Aktif · ' . ( $p_patt === 'continuous' ? 'Pekerjaan rutin' : ( $p_patt === 'recurring' ? 'Jadwal berulang' : 'Lingkup disetujui' ) );
+                        $p_st_txt = 'Aktif · ' . ( $p_patt === 'continuous' ? 'Pekerjaan rutin' : 'Lingkup disetujui' );
                     }
                 ?>
                     <a href="<?php echo esc_url( $open_p_url ); ?>"
@@ -2184,7 +2555,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                        data-search="<?php echo esc_attr( $p_search ); ?>">
                         <span class="sgd-fig-port-item-top">
                             <span class="sgd-fig-port-item-name"><?php echo esc_html( $pr->name ); ?></span>
-                            <span class="sgd-fig-port-item-chev" aria-hidden="true"><?php echo $ico ? $ico( 'chevron', 16 ) : '›'; ?></span>
+                            <span class="sgd-fig-proj-checklist-chev" aria-hidden="true">›</span>
                         </span>
                         <span class="sgd-fig-port-item-axes"><?php echo esc_html( $p_axes_txt ); ?></span>
                         <span class="sgd-fig-port-item-status<?php echo esc_attr( $p_st_cls ); ?>"><?php echo esc_html( $p_st_txt ); ?></span>
@@ -2193,10 +2564,10 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             <?php endif; ?>
         </div>
 
-        <!-- FIXED ACTIONS FOOTER: + BUAT PROYEK / OPERASI (FIGMA 61:3456) -->
+        <!-- FIXED ACTIONS FOOTER: ＋ BUAT PROYEK / OPERASI (FIGMA 61:3456) -->
         <div class="sgd-fig-proj-footer">
             <button type="button" class="sgd-fig-cta-lg" id="sgd-open-reg-wizard-btn">
-                + Buat proyek / operasi
+                ＋ Buat proyek / operasi
             </button>
         </div>
 
@@ -2361,15 +2732,78 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             return only && !isNaN(only) ? (pad(only.getDate()) + ' ' + monthsShort[only.getMonth()] + ' ' + only.getFullYear()) : '';
         }
 
+        function isAnnualMode() {
+            return (inpPatt && inpPatt.value === 'recurring');
+        }
+
+        function syncStep2Labels() {
+            var annual = isAnnualMode();
+            var appTitle = document.getElementById('sgd-reg-step2-appbar-title');
+            var h1El = document.getElementById('sgd-reg-step2-h1');
+            var ctx2 = document.getElementById('sgd-reg-step2-ctx');
+            var annSub = document.getElementById('sgd-reg-step2-annual-sub');
+            var catInp = document.getElementById('sgd-reg-biz-cat');
+            var nameInp = document.getElementById('sgd-reg-proj-name');
+            var cliInp = document.getElementById('sgd-reg-proj-client');
+            var scpInp = document.getElementById('sgd-reg-proj-scope');
+            var lblName = document.getElementById('sgd-reg-lbl-name');
+            var lblCli = document.getElementById('sgd-reg-lbl-client');
+            var lblScp = document.getElementById('sgd-reg-lbl-scope');
+            var lblPic = document.getElementById('sgd-reg-lbl-pic');
+            var lblDates = document.getElementById('sgd-reg-lbl-dates');
+            var ntTitle = document.getElementById('sgd-reg-step2-note-title');
+            var ntDesc = document.getElementById('sgd-reg-step2-note-desc');
+            var sd = document.getElementById('sgd-reg-start');
+            var td = document.getElementById('sgd-reg-target');
+
+            if (annual) {
+                if (appTitle) appTitle.textContent = 'Daftar kontrak tahunan';
+                if (h1El) h1El.textContent = (nameInp && nameInp.value.trim()) ? nameInp.value.trim() : 'Daftar kontrak tahunan';
+                if (ctx2) ctx2.textContent = getAxesSlash();
+                if (annSub) {
+                    var catLower = (catInp && catInp.value.trim()) ? catInp.value.trim().toLowerCase() : 'maintenance';
+                    annSub.textContent = 'Annual contract · ' + catLower;
+                    annSub.style.display = '';
+                }
+                if (lblName) lblName.textContent = 'Nama proyek / operasi';
+                if (lblCli) lblCli.textContent = 'Klien / kontrak';
+                if (lblScp) lblScp.textContent = 'Lingkup / hasil';
+                if (lblPic) lblPic.textContent = 'Pemilik';
+                if (lblDates) lblDates.textContent = 'Periode kontrak';
+                if (nameInp) nameInp.placeholder = 'RSU Bella — Kontrak AC';
+                if (cliInp) cliInp.placeholder = 'RSU Bella · CTR-01';
+                if (scpInp) scpInp.placeholder = 'Preventif dan korektif sesuai kontrak untuk aset AC terdaftar (contoh: 200).';
+                if (ntTitle) ntTitle.textContent = 'Tipe dan pola independen';
+                if (ntDesc) ntDesc.textContent = 'Pilih mode berdasarkan kompleksitas, bukan kategori bisnis. Tetap satu mesin tugas.';
+                if (sd && td && !sd.value && !td.value) {
+                    var yr = new Date().getFullYear();
+                    sd.value = yr + '-01-01';
+                    td.value = yr + '-12-31';
+                }
+            } else {
+                if (appTitle) appTitle.textContent = 'Lingkup & penanggung jawab';
+                if (h1El) h1El.textContent = 'Definisikan lingkup';
+                if (ctx2) ctx2.textContent = 'Langkah 2 dari 2 · ' + getAxesSlash();
+                if (annSub) annSub.style.display = 'none';
+                if (lblName) lblName.textContent = 'Nama proyek · wajib';
+                if (lblCli) lblCli.textContent = 'Klien / properti · wajib';
+                if (lblScp) lblScp.textContent = 'Lingkup & hasil yang disetujui';
+                if (lblPic) lblPic.textContent = 'Pemilik proyek · wajib';
+                if (lblDates) lblDates.textContent = 'Mulai – target';
+                if (nameInp) nameInp.placeholder = 'Servis AC Apartemen';
+                if (cliInp) cliInp.placeholder = 'Apartemen Demo · Unit 203';
+                if (scpInp) scpInp.placeholder = 'Inspeksi, cuci indoor/outdoor, uji fungsi dan laporan 1 unit AC.';
+                if (ntTitle) ntTitle.textContent = 'Checklist awal';
+                if (ntDesc) ntDesc.textContent = 'Sistem membuat JOB-01 default dari templat maintenance. Tugas baru tetap berada dalam pekerjaan.';
+            }
+        }
+
         function showWizardStep(n) {
             if (!step1 || !step2 || !step3) return;
             step1.style.display = (n === 1) ? 'flex' : 'none';
             step2.style.display = (n === 2) ? 'flex' : 'none';
             step3.style.display = (n === 3) ? 'flex' : 'none';
-            var ctx2 = document.getElementById('sgd-reg-step2-ctx');
-            if (ctx2) {
-                ctx2.textContent = 'Langkah 2 dari 2 · ' + getAxesSlash();
-            }
+            if (n === 2) syncStep2Labels();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
@@ -2430,8 +2864,28 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 });
                 var ntTitle = document.getElementById('sgd-reg-pattern-note-title');
                 if (ntTitle) ntTitle.textContent = pattLabels[v] || 'Satu kali';
+                var billSel = document.getElementById('sgd-reg-bill-basis');
+                if (billSel) {
+                    if (v === 'recurring') {
+                        billSel.value = 'Penagihan periodik bulanan';
+                    } else if (inpPurp && inpPurp.value === 'internal') {
+                        billSel.value = 'Tanpa penagihan (Internal)';
+                    } else {
+                        billSel.value = 'Sesudah layanan terverifikasi + bukti lengkap';
+                    }
+                }
             });
         });
+
+        var regNameMirror = document.getElementById('sgd-reg-proj-name');
+        if (regNameMirror) {
+            regNameMirror.addEventListener('input', function(){
+                if (isAnnualMode()) {
+                    var h1El = document.getElementById('sgd-reg-step2-h1');
+                    if (h1El) h1El.textContent = regNameMirror.value.trim() || 'Daftar kontrak tahunan';
+                }
+            });
+        }
 
         var toStep2Btn = document.getElementById('sgd-reg-to-step-2');
         if (toStep2Btn) toStep2Btn.addEventListener('click', function(){ showWizardStep(2); });
@@ -2449,6 +2903,13 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 if (cliInp && !cliInp.value.trim()) { cliInp.reportValidity(); cliInp.focus(); return; }
                 if (scpInp && !scpInp.value.trim()) { scpInp.reportValidity(); scpInp.focus(); return; }
 
+                var annual = isAnnualMode();
+                var appTitle3 = document.getElementById('sgd-reg-step3-appbar-title');
+                var ctx3 = document.getElementById('sgd-reg-step3-ctx');
+                var onetimeWrap = document.getElementById('sgd-reg-rev-onetime-wrap');
+                var annualWrap = document.getElementById('sgd-reg-rev-annual-wrap');
+                var waitDesc = document.getElementById('sgd-reg-rev-wait-desc');
+
                 var revName = document.getElementById('sgd-reg-rev-name');
                 var revMeta = document.getElementById('sgd-reg-rev-meta');
                 var revSched = document.getElementById('sgd-reg-rev-sched');
@@ -2457,36 +2918,57 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 var revWork = document.getElementById('sgd-reg-rev-work');
                 var revBound = document.getElementById('sgd-reg-rev-boundary');
                 var catInp = document.getElementById('sgd-reg-biz-cat');
-
-                if (revName && nameInp) revName.textContent = nameInp.value.trim();
-                if (revMeta) revMeta.textContent = getAxesDots();
+                var billSel = document.getElementById('sgd-reg-bill-basis');
+                var picSel = document.getElementById('sgd-reg-proj-pic');
+                var picTxt = (picSel && picSel.options[picSel.selectedIndex]) ? picSel.options[picSel.selectedIndex].text.trim() : 'Manager';
 
                 var sd = document.getElementById('sgd-reg-start');
                 var td = document.getElementById('sgd-reg-target');
                 var rangeTxt = formatCompactRange(sd ? sd.value : '', td ? td.value : '');
                 var cliTxt = cliInp ? cliInp.value.trim() : '';
-                var line2Arr = [];
-                if (cliTxt) line2Arr.push(cliTxt);
-                if (rangeTxt) line2Arr.push(rangeTxt);
-                if (revSched) revSched.textContent = line2Arr.length ? line2Arr.join(' · ') : 'Jadwal fleksibel';
-
                 var rawScope = scpInp ? scpInp.value.trim() : '';
-                if (revScope) {
-                    revScope.textContent = rawScope.length > 28 ? rawScope.slice(0, 28) + '…' : (rawScope || '—');
-                }
-                if (revBound) {
-                    var cleanScp = rawScope ? (rawScope.replace(/\.\s*$/, '') + '. ') : '';
-                    revBound.textContent = cleanScp + 'Perbaikan tambahan memerlukan perubahan lingkup.';
-                }
-                var picSel = document.getElementById('sgd-reg-proj-pic');
-                if (revPic && picSel && picSel.options[picSel.selectedIndex]) {
-                    revPic.textContent = picSel.options[picSel.selectedIndex].text.trim();
-                }
-                if (revWork) {
-                    var catVal = (catInp && catInp.value.trim()) ? catInp.value.trim() : 'Maintenance';
-                    revWork.textContent = (inpComp && inpComp.value === 'advanced')
-                        ? ('Rencana draf · ' + catVal)
-                        : ('JOB-01 · ' + catVal);
+
+                if (revName && nameInp) revName.textContent = nameInp.value.trim();
+
+                if (annual) {
+                    if (appTitle3) appTitle3.textContent = 'Persetujuan kontrak';
+                    if (ctx3) ctx3.textContent = 'Otorisasi · ' + getAxesSlash();
+                    if (revMeta) revMeta.textContent = cliTxt || getAxesDots();
+                    if (revSched) revSched.textContent = 'PIC ' + picTxt;
+                    if (onetimeWrap) onetimeWrap.style.display = 'none';
+                    if (annualWrap) annualWrap.style.display = 'flex';
+                    var annPer = document.getElementById('sgd-reg-ann-period');
+                    var annScp = document.getElementById('sgd-reg-ann-scope');
+                    var annBil = document.getElementById('sgd-reg-ann-bill');
+                    if (annPer) annPer.textContent = rangeTxt || ('01 Jan–31 Des ' + new Date().getFullYear());
+                    if (annScp) annScp.textContent = rawScope || '—';
+                    if (annBil) annBil.textContent = billSel ? billSel.value : 'Penagihan periodik bulanan';
+                    if (waitDesc) waitDesc.textContent = 'Draf tidak aktif sebelum pihak berwenang menyetujui. Persetujuan tercatat pada histori.';
+                } else {
+                    if (appTitle3) appTitle3.textContent = 'Persetujuan proyek';
+                    if (ctx3) ctx3.textContent = 'Otorisasi · Reviewer berwenang';
+                    if (revMeta) revMeta.textContent = getAxesDots();
+                    var line2Arr = [];
+                    if (cliTxt) line2Arr.push(cliTxt);
+                    if (rangeTxt) line2Arr.push(rangeTxt);
+                    if (revSched) revSched.textContent = line2Arr.length ? line2Arr.join(' · ') : 'Jadwal fleksibel';
+                    if (onetimeWrap) onetimeWrap.style.display = 'flex';
+                    if (annualWrap) annualWrap.style.display = 'none';
+                    if (revScope) {
+                        revScope.textContent = rawScope.length > 28 ? rawScope.slice(0, 28) + '…' : (rawScope || '—');
+                    }
+                    if (revBound) {
+                        var cleanScp = rawScope ? (rawScope.replace(/\.\s*$/, '') + '. ') : '';
+                        revBound.textContent = cleanScp + 'Perbaikan tambahan memerlukan perubahan lingkup.';
+                    }
+                    if (revPic) revPic.textContent = picTxt;
+                    if (revWork) {
+                        var catVal = (catInp && catInp.value.trim()) ? catInp.value.trim() : 'Maintenance';
+                        revWork.textContent = (inpComp && inpComp.value === 'advanced')
+                            ? ('Rencana draf · ' + catVal)
+                            : ('JOB-01 · ' + catVal);
+                    }
+                    if (waitDesc) waitDesc.textContent = 'Draf tidak dapat ditugaskan. Sistem membuat catatan persetujuan dan mengaktifkan lingkup saat disetujui.';
                 }
 
                 showWizardStep(3);

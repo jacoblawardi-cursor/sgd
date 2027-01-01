@@ -174,6 +174,103 @@ function sgd_ensure_operations_suite_schema() {
         KEY status_idx (status),
         KEY project_idx (project_id)
     ) $charset;" );
+
+    // 5. Annual Contract Recurring Work Schedules (Figma 61:4025 & 61:4062)
+    $t_rec = $wpdb->prefix . 'sgd_recurring_schedules';
+    $wpdb->query( "CREATE TABLE IF NOT EXISTS `$t_rec` (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        schedule_name VARCHAR(180) NOT NULL,
+        template_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        template_label VARCHAR(180) DEFAULT NULL,
+        asset_group VARCHAR(180) DEFAULT NULL,
+        frequency VARCHAR(60) NOT NULL DEFAULT 'Setiap bulan',
+        active_period VARCHAR(120) DEFAULT NULL,
+        lead_rule VARCHAR(180) DEFAULT NULL,
+        last_generated_period VARCHAR(80) DEFAULT NULL,
+        status VARCHAR(30) NOT NULL DEFAULT 'active',
+        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY project_idx (project_id)
+    ) $charset;" );
+}
+
+/**
+ * Format compact Indonesian contract period range (e.g. "01 Jan–31 Des 2027").
+ */
+function sgd_format_contract_period_str( $start_date, $target_date ) {
+    $sd = ( ! empty( $start_date ) && $start_date !== '0000-00-00' ) ? strtotime( (string) $start_date ) : false;
+    $td = ( ! empty( $target_date ) && $target_date !== '0000-00-00' ) ? strtotime( (string) $target_date ) : false;
+    if ( $sd && $td ) {
+        if ( date( 'Y-m-d', $sd ) === date( 'Y-m-d', $td ) ) {
+            return date_i18n( 'd M Y', $sd );
+        }
+        if ( date( 'Y-m', $sd ) === date( 'Y-m', $td ) ) {
+            return date_i18n( 'd', $sd ) . '–' . date_i18n( 'd M Y', $td );
+        }
+        if ( date( 'Y', $sd ) === date( 'Y', $td ) ) {
+            return date_i18n( 'd M', $sd ) . '–' . date_i18n( 'd M Y', $td );
+        }
+        return date_i18n( 'd M Y', $sd ) . '–' . date_i18n( 'd M Y', $td );
+    }
+    if ( $td ) {
+        return date_i18n( 'd M Y', $td );
+    }
+    if ( $sd ) {
+        return date_i18n( 'd M Y', $sd );
+    }
+    $yr = date_i18n( 'Y', current_time( 'timestamp' ) );
+    return "01 Jan–31 Des {$yr}";
+}
+
+/**
+ * Fetch recurring work schedules for an Annual Contract project (optionally seeding a default schedule upon activation).
+ */
+function sgd_get_project_recurring_schedules( $project_id, $ensure_default = false, $proj_obj = null ) {
+    global $wpdb;
+    sgd_ensure_operations_suite_schema();
+    $pid = (int) $project_id;
+    if ( $pid <= 0 ) {
+        return [];
+    }
+    $t_rec = $wpdb->prefix . 'sgd_recurring_schedules';
+    $rows  = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$t_rec` WHERE project_id = %d ORDER BY id ASC", $pid ) );
+    if ( empty( $rows ) && $ensure_default ) {
+        $t_chk   = $wpdb->prefix . 'sgd_checklist_templates';
+        $def_tpl = $wpdb->get_row( $wpdb->prepare( "SELECT id, name FROM `$t_chk` WHERE name LIKE %s ORDER BY id ASC LIMIT 1", '%JOB-01%' ) );
+        if ( ! $def_tpl ) {
+            $def_tpl = $wpdb->get_row( "SELECT id, name FROM `$t_chk` ORDER BY id ASC LIMIT 1" );
+        }
+        $pic_lbl = 'Manager';
+        if ( $proj_obj && ! empty( $proj_obj->pic_user_id ) ) {
+            $u = get_user_by( 'id', (int) $proj_obj->pic_user_id );
+            if ( $u ) {
+                $pic_lbl = $u->display_name;
+            }
+        }
+        $period_str = $proj_obj
+            ? sgd_format_contract_period_str( $proj_obj->start_date ?? '', $proj_obj->target_date ?? '' )
+            : sgd_format_contract_period_str( '', '' );
+        $now = current_time( 'mysql' );
+        $wpdb->insert( $t_rec, [
+            'project_id'     => $pid,
+            'schedule_name'  => 'Preventif — grup bulanan',
+            'template_id'    => $def_tpl ? (int) $def_tpl->id : 0,
+            'template_label' => 'Maintenance AC · Checklist',
+            'asset_group'    => 'Grup A · aset terpilih',
+            'frequency'      => 'Setiap bulan',
+            'active_period'  => $period_str,
+            'lead_rule'      => '7 hari sebelum jadwal · PIC ' . $pic_lbl,
+            'status'         => 'active',
+            'created_by'     => get_current_user_id(),
+            'created_at'     => $now,
+            'updated_at'     => $now,
+        ] );
+        $rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$t_rec` WHERE project_id = %d ORDER BY id ASC", $pid ) );
+    }
+    return $rows;
 }
 
 function sgd_get_checklist_templates() {
@@ -386,6 +483,7 @@ function sgd_handle_operations_suite_actions() {
         'sgd_ops_import_todo_csv',
         'sgd_ops_save_prerequisite_rule',
         'sgd_ops_assign_checklist_task',
+        'sgd_ops_save_recurring_schedule',
     ];
     if ( ! in_array( $action, $ops_actions, true ) ) {
         return;
@@ -523,9 +621,14 @@ function sgd_handle_operations_suite_actions() {
         ] );
         $new_pid = (int) $wpdb->insert_id;
 
-        // Auto-seed JOB-01 default maintenance checklist when Simple project is activated (Figma 61:3540 & 61:3639)
-        if ( $approval_st === 'approved' && $complexity === 'simple' && ! empty( $_POST['seed_default_job01'] ) ) {
-            sgd_seed_default_job01_checklist( $new_pid, $target_dt, $user_id, $now );
+        // Auto-seed JOB-01 default maintenance checklist for one-time Simple projects, or recurring schedule for Annual Contract
+        if ( $approval_st === 'approved' ) {
+            if ( $mode === 'annual_contract' || $pattern === 'recurring' ) {
+                $new_proj_obj = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$wpdb->prefix}sgd_projects` WHERE id = %d", $new_pid ) );
+                sgd_get_project_recurring_schedules( $new_pid, true, $new_proj_obj );
+            } elseif ( $complexity === 'simple' && ! empty( $_POST['seed_default_job01'] ) ) {
+                sgd_seed_default_job01_checklist( $new_pid, $target_dt, $user_id, $now );
+            }
         }
 
         $comp_lbl = ( $complexity === 'advanced' ) ? 'Advanced' : 'Simple';
@@ -584,8 +687,12 @@ function sgd_handle_operations_suite_actions() {
                 'updated_at'      => $now,
             ], [ 'id' => $pid ] );
             if ( $dec === 'approved' ) {
-                $p_comp_chk = (string) ( $proj->complexity_mode ?? ( (string) ( $proj->project_mode ?? 'simple' ) === 'advanced' ? 'advanced' : 'simple' ) );
-                if ( $p_comp_chk === 'simple' ) {
+                $p_mode_chk = (string) ( $proj->project_mode ?? 'simple' );
+                $p_patt_chk = (string) ( $proj->execution_pattern ?? ( $p_mode_chk === 'annual_contract' ? 'recurring' : 'one_time' ) );
+                $p_comp_chk = (string) ( $proj->complexity_mode ?? ( $p_mode_chk === 'advanced' ? 'advanced' : 'simple' ) );
+                if ( $p_mode_chk === 'annual_contract' || $p_patt_chk === 'recurring' ) {
+                    sgd_get_project_recurring_schedules( $pid, true, $proj );
+                } elseif ( $p_comp_chk === 'simple' ) {
                     if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
                         sgd_ensure_todo_list_schema();
                     }
@@ -1176,6 +1283,145 @@ function sgd_handle_operations_suite_actions() {
             'assign_todo' => (int) $target->id,
         ], home_url( '/' ) );
         wp_safe_redirect( $ret );
+        exit;
+    }
+
+    // 15. Save Annual Contract Recurring Work Schedule & Optional Period-Deduplicated Task Generation (Figma 61:4062)
+    if ( $action === 'sgd_ops_save_recurring_schedule' ) {
+        $project_id    = max( 0, (int) ( $_POST['project_id'] ?? 0 ) );
+        $schedule_id   = max( 0, (int) ( $_POST['schedule_id'] ?? 0 ) );
+        $schedule_name = sanitize_text_field( wp_unslash( $_POST['schedule_name'] ?? '' ) );
+        $template_id   = max( 0, (int) ( $_POST['template_id'] ?? 0 ) );
+        $asset_group   = sanitize_text_field( wp_unslash( $_POST['asset_group'] ?? '' ) );
+        $frequency     = sanitize_text_field( wp_unslash( $_POST['frequency'] ?? 'Setiap bulan' ) );
+        $active_period = sanitize_text_field( wp_unslash( $_POST['active_period'] ?? '' ) );
+        $lead_rule     = sanitize_text_field( wp_unslash( $_POST['lead_rule'] ?? '' ) );
+        $gen_now       = ! empty( $_POST['generate_occurrence_now'] );
+
+        $proj_chk = sgd_validate_registered_project( $project_id );
+        if ( empty( $proj_chk['ok'] ) ) {
+            sgd_set_flash( 'error', $proj_chk['error'] );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+        if ( $schedule_name === '' ) {
+            $schedule_name = 'Preventif — grup bulanan';
+        }
+        if ( $asset_group === '' ) {
+            $asset_group = 'Grup A · aset terpilih';
+        }
+
+        $allowed_freqs = [ 'Setiap minggu', 'Setiap 2 minggu', 'Setiap bulan', 'Setiap kuartal', 'Setiap semester', 'Setiap tahun' ];
+        if ( ! in_array( $frequency, $allowed_freqs, true ) ) {
+            $frequency = 'Setiap bulan';
+        }
+
+        $t_chk     = $wpdb->prefix . 'sgd_checklist_templates';
+        $tpl_row   = $template_id > 0 ? $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$t_chk` WHERE id = %d", $template_id ) ) : null;
+        $tpl_label = $tpl_row ? ( stripos( (string) $tpl_row->name, 'JOB-01' ) !== false ? 'Maintenance AC · Checklist' : (string) $tpl_row->name ) : 'Maintenance AC · Checklist';
+
+        $t_rec = $wpdb->prefix . 'sgd_recurring_schedules';
+        $existing_sched = $schedule_id > 0
+            ? $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$t_rec` WHERE id = %d AND project_id = %d", $schedule_id, $project_id ) )
+            : null;
+
+        $data_row = [
+            'project_id'     => $project_id,
+            'schedule_name'  => $schedule_name,
+            'template_id'    => $tpl_row ? (int) $tpl_row->id : 0,
+            'template_label' => $tpl_label,
+            'asset_group'    => $asset_group,
+            'frequency'      => $frequency,
+            'active_period'  => $active_period !== '' ? $active_period : sgd_format_contract_period_str( $proj_chk['project']->start_date ?? '', $proj_chk['project']->target_date ?? '' ),
+            'lead_rule'      => $lead_rule !== '' ? $lead_rule : '7 hari sebelum jadwal',
+            'status'         => 'active',
+            'updated_at'     => $now,
+        ];
+
+        if ( $existing_sched ) {
+            $wpdb->update( $t_rec, $data_row, [ 'id' => (int) $existing_sched->id ] );
+            $saved_sid = (int) $existing_sched->id;
+            $prev_gen  = (string) ( $existing_sched->last_generated_period ?? '' );
+        } else {
+            $data_row['created_by'] = $user_id;
+            $data_row['created_at'] = $now;
+            $wpdb->insert( $t_rec, $data_row );
+            $saved_sid = (int) $wpdb->insert_id;
+            $prev_gen  = '';
+        }
+
+        // Optional occurrence generation with deduplication by schedule + asset_group + period bucket (Figma 61:4079)
+        $gen_msg = '';
+        if ( $gen_now && $tpl_row ) {
+            $ts_now = current_time( 'timestamp' );
+            if ( $frequency === 'Setiap minggu' || $frequency === 'Setiap 2 minggu' ) {
+                $bucket = date( 'Y-\WW', $ts_now );
+            } elseif ( $frequency === 'Setiap kuartal' ) {
+                $bucket = date( 'Y', $ts_now ) . '-Q' . ceil( (int) date( 'n', $ts_now ) / 3 );
+            } elseif ( $frequency === 'Setiap semester' ) {
+                $bucket = date( 'Y', $ts_now ) . '-H' . ( (int) date( 'n', $ts_now ) <= 6 ? 1 : 2 );
+            } elseif ( $frequency === 'Setiap tahun' ) {
+                $bucket = date( 'Y', $ts_now );
+            } else {
+                $bucket = date( 'Y-m', $ts_now );
+            }
+            $dedup_key = substr( sanitize_title( $asset_group ) . ':' . $bucket, 0, 78 );
+
+            if ( $prev_gen !== '' && $prev_gen === $dedup_key ) {
+                $gen_msg = ' Pekerjaan untuk aset & periode ini sudah pernah dibuat (duplikasi dicegah).';
+            } else {
+                $steps = json_decode( (string) $tpl_row->items_json, true );
+                if ( is_array( $steps ) && ! empty( $steps ) ) {
+                    if ( stripos( (string) $tpl_row->name, 'JOB-01' ) !== false && count( $steps ) === 5 ) {
+                        $seeded  = sgd_seed_default_job01_checklist( $project_id, null, $user_id, $now, 0 );
+                        $created = count( $seeded );
+                    } else {
+                        if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+                            sgd_ensure_todo_list_schema();
+                        }
+                        $t_todo  = $wpdb->prefix . 'sgd_todo_list';
+                        $prev_id = 0;
+                        $created = 0;
+                        foreach ( $steps as $step_title ) {
+                            $st = trim( (string) $step_title );
+                            if ( $st === '' ) continue;
+                            $conds = $prev_id > 0 ? [ [
+                                'type'        => 'verified_required',
+                                'ref_todo_id' => $prev_id,
+                                'pic'         => '',
+                                'note'        => '',
+                                'met'         => false,
+                            ] ] : [];
+                            $wpdb->insert( $t_todo, [
+                                'title'                        => $st,
+                                'project_id'                   => $project_id,
+                                'guild_id'                     => 0,
+                                'assigned_to'                  => 0,
+                                'reward'                       => (int) $tpl_row->default_reward,
+                                'deadline'                     => null,
+                                'is_urgent'                    => 0,
+                                'min_level'                    => 1,
+                                'status'                       => 'open',
+                                'help_status'                  => 'none',
+                                'prerequisite_todo_id'         => $prev_id > 0 ? $prev_id : 0,
+                                'prerequisite_rule'            => $prev_id > 0 ? 'and:verified_required' : null,
+                                'prerequisite_conditions_json' => ! empty( $conds ) ? wp_json_encode( $conds ) : null,
+                                'created_by'                   => $user_id,
+                                'created_at'                   => $now,
+                                'updated_at'                   => $now,
+                            ] );
+                            $prev_id = (int) $wpdb->insert_id;
+                            $created++;
+                        }
+                    }
+                    $wpdb->update( $t_rec, [ 'last_generated_period' => $dedup_key ], [ 'id' => $saved_sid ] );
+                    $gen_msg = " {$created} tugas checklist periode {$bucket} berhasil diterapkan.";
+                }
+            }
+        }
+
+        sgd_set_flash( 'celebration', "✅ Jadwal pekerjaan berulang \"{$schedule_name}\" disimpan.{$gen_msg}" );
+        wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => $project_id ], home_url( '/' ) ) );
         exit;
     }
 }
