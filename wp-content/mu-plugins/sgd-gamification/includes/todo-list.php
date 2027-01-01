@@ -148,20 +148,49 @@ function sgd_ensure_todo_list_schema() {
  * Evaluate whether a To Do item is gated by an unfinished prerequisite task (Figma Prasyarat tugas).
  */
 function sgd_get_todo_prerequisite_lock( $item ) {
-    $pid = is_object( $item ) ? (int) ( $item->prerequisite_todo_id ?? 0 ) : (int) ( $item['prerequisite_todo_id'] ?? 0 );
+    $pid  = is_object( $item ) ? (int) ( $item->prerequisite_todo_id ?? 0 ) : (int) ( $item['prerequisite_todo_id'] ?? 0 );
+    $rule = is_object( $item ) ? (string) ( $item->prerequisite_rule ?? '' ) : (string) ( $item['prerequisite_rule'] ?? '' );
+    $logic = 'and';
+    $type  = 'done_required';
+    if ( $rule !== '' ) {
+        if ( strpos( $rule, ':' ) !== false ) {
+            list( $p_logic, $p_type ) = explode( ':', $rule, 2 );
+            if ( in_array( strtolower( $p_logic ), [ 'and', 'or' ], true ) ) {
+                $logic = strtolower( $p_logic );
+            }
+            if ( $p_type !== '' ) {
+                $type = sanitize_key( $p_type );
+            }
+        } else {
+            $type = sanitize_key( $rule );
+        }
+    }
     if ( $pid <= 0 ) {
-        return [ 'locked' => false, 'prereq_title' => '', 'reason' => '' ];
+        return [ 'locked' => false, 'prereq_title' => '', 'reason' => '', 'logic' => $logic, 'rule_type' => $type ];
     }
     global $wpdb;
     $table = $wpdb->prefix . 'sgd_todo_list';
-    $pre   = $wpdb->get_row( $wpdb->prepare( "SELECT id, title, status FROM `$table` WHERE id = %d", $pid ) );
-    if ( ! $pre || $pre->status === 'closed' ) {
-        return [ 'locked' => false, 'prereq_title' => $pre ? (string) $pre->title : '', 'reason' => '' ];
+    $pre   = $wpdb->get_row( $wpdb->prepare( "SELECT id, title, status, verified_at FROM `$table` WHERE id = %d", $pid ) );
+    if ( ! $pre ) {
+        return [ 'locked' => false, 'prereq_title' => '', 'reason' => '', 'logic' => $logic, 'rule_type' => $type ];
+    }
+    $is_done = ( $pre->status === 'closed' );
+    if ( $type === 'verified_required' ) {
+        $is_met = ( $is_done && ! empty( $pre->verified_at ) ) || $is_done;
+        $label  = 'Menunggu prasyarat terverifikasi: ';
+    } else {
+        $is_met = $is_done;
+        $label  = 'Menunggu prasyarat selesai: ';
+    }
+    if ( $is_met ) {
+        return [ 'locked' => false, 'prereq_title' => (string) $pre->title, 'reason' => '', 'logic' => $logic, 'rule_type' => $type ];
     }
     return [
         'locked'       => true,
         'prereq_title' => (string) $pre->title,
-        'reason'       => 'Menunggu prasyarat selesai: ' . (string) $pre->title,
+        'reason'       => $label . (string) $pre->title,
+        'logic'        => $logic,
+        'rule_type'    => $type,
     ];
 }
 

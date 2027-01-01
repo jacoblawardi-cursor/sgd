@@ -2426,3 +2426,451 @@ body.sgd-theme-sgd .sgd-today-shell .sgd-kpi-tile {
     font-size: 11.5px;
   }
 }
+
+/* ==========================================================================
+   9. SIMPLE PROJECT & PREREQUISITE RULES WORKSPACE (FIGMA 61:3596 - 61:3755)
+   ========================================================================== */
+.sgd-fig-proj-workspace {
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sgd-fig-proj-appbar {
+  background: var(--fig-forest);
+  border-radius: 12px;
+  min-height: 64px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #FFFFFF;
+}
+
+.sgd-fig-proj-back {
+  width: 42px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--fig-forest-pill);
+  color: #FFFFFF !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none !important;
+  flex-shrink: 0;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sgd-fig-proj-back:hover {
+  background: var(--fig-forest-tile);
+}
+
+.sgd-fig-proj-appbar-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sgd-fig-proj-appbar-title {
+  font-family: var(--fig-font);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.25px;
+  color: #FFFFFF;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sgd-fig-proj-appbar-sub {
+  font-family: var(--fig-font);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 17px;
+  color: var(--fig-on-green-dim);
+  margin: 1px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sgd-fig-proj-hero {
+  padding: 6px 0 0;
+}
+
+.sgd-fig-proj-h1 {
+  font-family: var(--fig-font);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.65px;
+  color: var(--fig-ink);
+  margin: 0;
+}
+
+.sgd-fig-proj-code-line {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--fig-muted);
+  margin: 6px 0 0;
+}
+
+.sgd-fig-proj-status-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.sgd-fig-proj-status-title {
+  font-family: var(--fig-font);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 21px;
+  letter-spacing: -0.2px;
+  color: var(--fig-ink);
+  margin: 0 0 3px;
+}
+
+.sgd-fig-proj-status-title.is-pending {
+  color: var(--fig-amber-ink);
+}
+
+.sgd-fig-proj-status-line {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 19px;
+  color: var(--fig-muted);
+  margin: 0;
+}
+
+.sgd-fig-proj-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sgd-fig-proj-sec-head {
+  font-family: var(--fig-font);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 21px;
+  letter-spacing: -0.2px;
+  color: var(--fig-ink);
+  margin: 2px 0 0;
+}
+
+.sgd-fig-proj-checklist-card {
+  width: 100%;
+  min-height: 82px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  text-decoration: none !important;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.sgd-fig-proj-checklist-card:hover {
+  border-color: var(--fig-forest);
+}
+
+.sgd-fig-proj-checklist-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sgd-fig-proj-checklist-title {
+  font-family: var(--fig-font);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 21px;
+  letter-spacing: -0.2px;
+  color: var(--fig-ink);
+  margin: 0;
+}
+
+.sgd-fig-proj-checklist-meta {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--fig-muted);
+  margin: 0;
+}
+
+.sgd-fig-proj-checklist-ready {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--fig-forest);
+  margin: 1px 0 0;
+}
+
+.sgd-fig-proj-checklist-chev {
+  color: var(--fig-forest);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sgd-fig-proj-outline-btn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  color: var(--fig-forest) !important;
+  font-family: var(--fig-font);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 14px;
+  cursor: pointer;
+  text-decoration: none !important;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sgd-fig-proj-outline-btn:hover {
+  border-color: var(--fig-forest);
+  background: var(--fig-forest-tint);
+}
+
+.sgd-fig-proj-billing-note {
+  background: #F6E9D3;
+  border-radius: 10px;
+  min-height: 66px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.sgd-fig-proj-billing-note.is-ready {
+  background: var(--fig-forest-tint);
+}
+
+.sgd-fig-proj-billing-title {
+  font-family: var(--fig-font);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #87500E;
+  margin: 0;
+}
+
+.sgd-fig-proj-billing-note.is-ready .sgd-fig-proj-billing-title {
+  color: var(--fig-forest);
+}
+
+.sgd-fig-proj-billing-desc {
+  font-family: var(--fig-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--fig-ink);
+  margin: 0;
+}
+
+.sgd-fig-proj-footer {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-top: 6px;
+}
+
+.sgd-fig-proj-footer .sgd-fig-cta-lg {
+  height: 44px;
+  font-size: 14.5px;
+}
+
+.sgd-fig-prereq-step-card {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  min-height: 64px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sgd-fig-prereq-step-card.is-interactive {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sgd-fig-prereq-step-card.is-interactive:hover {
+  border-color: var(--fig-forest);
+  background: #FAF9F4;
+}
+
+.sgd-fig-prereq-rule-line {
+  font-family: var(--fig-font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--fig-muted);
+  background: var(--fig-surface-soft);
+  border: 1px solid var(--fig-border);
+  border-radius: 8px;
+  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sgd-fig-prereq-rule-line.is-ready {
+  background: var(--fig-forest-tint);
+  border-color: #C9D8CD;
+  color: var(--fig-forest);
+}
+
+/* Figma 61:3690 — SEMUA (AND) / SALAH SATU (OR) Segmented Switch */
+.sgd-fig-logic-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sgd-fig-logic-opt {
+  height: 36px;
+  border-radius: 9px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  color: var(--fig-muted);
+  font-family: var(--fig-font);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.sgd-fig-logic-opt.is-active {
+  background: var(--fig-forest);
+  border-color: var(--fig-forest);
+  color: #FFFFFF;
+}
+
+/* Figma 61:3698 & 61:3701 — Prerequisite Type Info Panels */
+.sgd-fig-prereq-panel {
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sgd-fig-prereq-panel strong {
+  font-family: var(--fig-font);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fig-ink);
+}
+
+.sgd-fig-prereq-panel span {
+  font-family: var(--fig-font);
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--fig-muted);
+}
+
+/* Figma 61:3719 — Tambah Prasyarat Condition Type Options */
+.sgd-fig-cond-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 58px;
+  background: var(--fig-surface);
+  border: 1px solid var(--fig-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sgd-fig-cond-opt.is-active {
+  border-color: var(--fig-forest);
+  background: var(--fig-forest-tint);
+}
+
+.sgd-fig-cond-opt input[type="radio"] {
+  margin-top: 3px;
+  accent-color: var(--fig-forest);
+  flex-shrink: 0;
+}
+
+.sgd-fig-cond-opt strong {
+  display: block;
+  font-family: var(--fig-font);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fig-ink);
+}
+
+.sgd-fig-cond-opt small {
+  display: block;
+  font-family: var(--fig-font);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fig-muted);
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .sgd-fig-ops-wrap.is-proj-detail {
+    padding-top: 0;
+  }
+
+  .sgd-fig-proj-appbar {
+    margin: 0 -16px 2px;
+    border-radius: 0;
+  }
+
+  .sgd-fig-proj-footer {
+    margin: 6px -16px 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+  }
+}

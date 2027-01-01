@@ -305,6 +305,7 @@ function sgd_handle_operations_suite_actions() {
         'sgd_ops_finance_return_package',
         'sgd_ops_finance_mark_paid',
         'sgd_ops_import_todo_csv',
+        'sgd_ops_save_prerequisite_rule',
     ];
     if ( ! in_array( $action, $ops_actions, true ) ) {
         return;
@@ -315,7 +316,12 @@ function sgd_handle_operations_suite_actions() {
     if ( ! in_array( $return_page, $allowed_pages, true ) ) {
         $return_page = 'pmo';
     }
-    $redirect_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
+    $return_pid = max( 0, (int) ( $_POST['return_project_id'] ?? 0 ) );
+    if ( $return_page === 'pmo' && $return_pid > 0 ) {
+        $redirect_url = add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => $return_pid ], home_url( '/' ) );
+    } else {
+        $redirect_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( $return_page ) : home_url( '/?sgd_page=' . $return_page );
+    }
 
     if ( ! is_user_logged_in() ) {
         sgd_set_flash( 'error', '⚠️ Silakan masuk terlebih dahulu.' );
@@ -601,12 +607,13 @@ function sgd_handle_operations_suite_actions() {
         exit;
     }
 
-    // 4. Update Project v2 Metadata (Mode, Approval, Contract Value, Scope, PIC)
+    // 4. Update Project v2 Metadata (Mode, Approval, Contract Value, Scope, PIC, Location, Dates)
     if ( $action === 'sgd_ops_update_project_v2' ) {
         $pid   = (int) ( $_POST['project_id'] ?? 0 );
         $mode  = sanitize_key( $_POST['project_mode'] ?? 'simple' );
         $modes = sgd_get_project_modes();
         if ( ! isset( $modes[ $mode ] ) ) $mode = 'simple';
+        $comp  = sanitize_key( $_POST['complexity_mode'] ?? '' );
         $appr  = sanitize_key( $_POST['approval_status'] ?? 'approved' );
         if ( ! in_array( $appr, [ 'approved', 'pending_approval', 'changes_requested', 'closed' ], true ) ) $appr = 'approved';
         $val   = max( 0, (int) preg_replace( '/[^0-9]/', '', (string) ( $_POST['contract_value'] ?? '0' ) ) );
@@ -614,14 +621,35 @@ function sgd_handle_operations_suite_actions() {
         $pic   = max( 0, (int) ( $_POST['pic_user_id'] ?? 0 ) );
 
         if ( $pid > 0 ) {
-            $wpdb->update( $wpdb->prefix . 'sgd_projects', [
+            $patch = [
                 'project_mode'    => $mode,
                 'approval_status' => $appr,
                 'contract_value'  => $val,
                 'scope_summary'   => $scope,
                 'pic_user_id'     => $pic,
-            ], [ 'id' => $pid ] );
-            sgd_set_flash( 'success', '✅ Pengaturan proyek (Projects v2) berhasil diperbarui.' );
+                'updated_at'      => $now,
+            ];
+            if ( in_array( $comp, [ 'simple', 'advanced' ], true ) ) {
+                $patch['complexity_mode'] = $comp;
+                if ( in_array( $mode, [ 'simple', 'advanced' ], true ) ) {
+                    $patch['project_mode'] = $comp;
+                }
+            }
+            if ( isset( $_POST['client_property'] ) ) {
+                $cp = sanitize_text_field( wp_unslash( $_POST['client_property'] ) );
+                if ( $cp !== '' ) {
+                    $patch['client_property'] = $cp;
+                    $patch['address']         = $cp;
+                }
+            }
+            if ( isset( $_POST['start_date'] ) && function_exists( 'sgd_sanitize_todo_deadline' ) ) {
+                $patch['start_date'] = sgd_sanitize_todo_deadline( $_POST['start_date'] );
+            }
+            if ( isset( $_POST['target_date'] ) && function_exists( 'sgd_sanitize_todo_deadline' ) ) {
+                $patch['target_date'] = sgd_sanitize_todo_deadline( $_POST['target_date'] );
+            }
+            $wpdb->update( $wpdb->prefix . 'sgd_projects', $patch, [ 'id' => $pid ] );
+            sgd_set_flash( 'success', '✅ Pengaturan proyek berhasil diperbarui.' );
         }
         wp_safe_redirect( $redirect_url );
         exit;
@@ -833,6 +861,80 @@ function sgd_handle_operations_suite_actions() {
         }
         sgd_set_flash( 'celebration', "✅ {$created} tugas berhasil diimpor ke To Do List!" );
         wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    // 13. Save Task Prerequisite Rule (Figma 61:3680 Prasyarat tugas & 61:3719 Tambah prasyarat)
+    if ( $action === 'sgd_ops_save_prerequisite_rule' ) {
+        $todo_id    = max( 0, (int) ( $_POST['todo_id'] ?? 0 ) );
+        $prereq_id  = max( 0, (int) ( $_POST['prerequisite_todo_id'] ?? 0 ) );
+        $logic      = sanitize_key( $_POST['prereq_logic'] ?? 'and' );
+        $cond_type  = sanitize_key( $_POST['prereq_type'] ?? 'done_required' );
+        $valid_types = [ 'done_required', 'verified_required', 'material_ready', 'authorization', 'schedule_ready' ];
+
+        if ( ! in_array( $logic, [ 'and', 'or' ], true ) ) {
+            $logic = 'and';
+        }
+        if ( ! in_array( $cond_type, $valid_types, true ) ) {
+            $cond_type = 'done_required';
+        }
+
+        if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+            sgd_ensure_todo_list_schema();
+        }
+        $t_todo = $wpdb->prefix . 'sgd_todo_list';
+        $target = $wpdb->get_row( $wpdb->prepare( "SELECT id, title, project_id FROM `$t_todo` WHERE id = %d", $todo_id ) );
+
+        if ( ! $target ) {
+            sgd_set_flash( 'error', '⚠️ Tugas target tidak ditemukan.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+
+        if ( $prereq_id > 0 && $prereq_id === $todo_id ) {
+            sgd_set_flash( 'error', '⚠️ Validasi dependensi: tugas tidak boleh menjadi prasyarat untuk dirinya sendiri.' );
+            wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => (int) $target->project_id, 'view' => 'checklist' ], home_url( '/' ) ) );
+            exit;
+        }
+
+        // Cycle prevention: walk upstream prerequisites from $prereq_id
+        if ( $prereq_id > 0 ) {
+            $seen = [ $todo_id => true ];
+            $cursor = $prereq_id;
+            $has_cycle = false;
+            for ( $hop = 0; $hop < 20 && $cursor > 0; $hop++ ) {
+                if ( isset( $seen[ $cursor ] ) ) {
+                    $has_cycle = true;
+                    break;
+                }
+                $seen[ $cursor ] = true;
+                $cursor = (int) $wpdb->get_var( $wpdb->prepare( "SELECT prerequisite_todo_id FROM `$t_todo` WHERE id = %d", $cursor ) );
+            }
+            if ( $has_cycle ) {
+                sgd_set_flash( 'error', '⚠️ Validasi dependensi: aturan ini membentuk ketergantungan melingkar (circular dependency).' );
+                wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => (int) $target->project_id, 'view' => 'checklist' ], home_url( '/' ) ) );
+                exit;
+            }
+        }
+
+        $rule_val = ( $prereq_id > 0 ) ? ( $logic . ':' . $cond_type ) : null;
+        $wpdb->update( $t_todo, [
+            'prerequisite_todo_id' => $prereq_id,
+            'prerequisite_rule'    => $rule_val,
+            'updated_at'           => $now,
+        ], [ 'id' => $todo_id ] );
+
+        if ( $prereq_id > 0 ) {
+            $mode_lbl = ( $logic === 'or' ) ? 'SALAH SATU (OR)' : 'SEMUA (AND)';
+            sgd_set_flash( 'celebration', "✅ Aturan prasyarat ({$mode_lbl}) untuk \"{$target->title}\" berhasil disimpan." );
+        } else {
+            sgd_set_flash( 'success', "✅ Prasyarat dihapus — \"{$target->title}\" sekarang langsung siap dikerjakan." );
+        }
+
+        $ret = ( $return_page === 'pmo' && (int) $target->project_id > 0 )
+            ? add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => (int) $target->project_id, 'view' => 'checklist' ], home_url( '/' ) )
+            : $redirect_url;
+        wp_safe_redirect( $ret );
         exit;
     }
 }

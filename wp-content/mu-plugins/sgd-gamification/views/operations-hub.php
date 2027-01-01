@@ -62,15 +62,18 @@ if ( ! $can_manage ) {
     return;
 }
 
-// Shared sub-navigation across the 4 operational suites
+// Shared sub-navigation across the 4 operational suites (hidden inside dedicated Project Workspace)
+$is_proj_workspace = ( $page_mode === 'pmo' && ! empty( $view_proj ) );
 ?>
-<div class="sgd-fig-ops-wrap">
-    <div class="sgd-fig-ops-tabs">
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'pmo' ? 'is-active' : ''; ?>">Portofolio Proyek</a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'work-setup' ? 'is-active' : ''; ?>">Work Setup &amp; Templat</a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'finance' ? 'is-active' : ''; ?>">Finance &amp; Piutang</a>
-        <a href="<?php echo esc_url( sgd_get_portal_url( 'management' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'management' ? 'is-active' : ''; ?>">Management</a>
-    </div>
+<div class="sgd-fig-ops-wrap<?php echo $is_proj_workspace ? ' is-proj-detail' : ''; ?>">
+    <?php if ( ! $is_proj_workspace ) : ?>
+        <div class="sgd-fig-ops-tabs">
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'pmo' ? 'is-active' : ''; ?>">Portofolio Proyek</a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'work-setup' ? 'is-active' : ''; ?>">Work Setup &amp; Templat</a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'finance' ? 'is-active' : ''; ?>">Finance &amp; Piutang</a>
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'management' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'management' ? 'is-active' : ''; ?>">Management</a>
+        </div>
+    <?php endif; ?>
 
 <?php if ( $page_mode === 'work-setup' ) : ?>
     <!-- ===================================================================== -->
@@ -239,8 +242,9 @@ if ( ! $can_manage ) {
 
     if ( $view_proj ) :
         // =====================================================================
-        // DETAIL PROYEK: PERSETUJUAN / PROYEK SEDERHANA (SIMPLE) / PROYEK LANJUTAN (ADVANCED)
+        // FIGMA 62:1483 — SIMPLE PROJECT & PREREQUISITE RULES WORKSPACE
         // =====================================================================
+        $vp_id      = (int) $view_proj->id;
         $vp_ap      = (string) ( $view_proj->approval_status ?? 'approved' );
         $vp_comp    = (string) ( $view_proj->complexity_mode ?? ( ( (string) ( $view_proj->project_mode ?? 'simple' ) ) === 'advanced' ? 'advanced' : 'simple' ) );
         $vp_is_adv  = ( $vp_comp === 'advanced' );
@@ -248,200 +252,1137 @@ if ( ! $can_manage ) {
         $vp_patt    = (string) ( $view_proj->execution_pattern ?? ( ( (string) ( $view_proj->project_mode ?? '' ) ) === 'annual_contract' ? 'recurring' : ( ( (string) ( $view_proj->project_mode ?? '' ) ) === 'continuous_ops' ? 'continuous' : 'one_time' ) ) );
         $vp_pic     = ! empty( $view_proj->pic_user_id ) ? get_user_by( 'id', (int) $view_proj->pic_user_id ) : ( ! empty( $view_proj->manager_id ) ? get_user_by( 'id', (int) $view_proj->manager_id ) : null );
         $vp_todos   = (array) $wpdb->get_results( $wpdb->prepare(
-            "SELECT * FROM `$t_todo` WHERE project_id = %d ORDER BY FIELD(status, 'blocked', 'needs_revision', 'open', 'pending_verification', 'closed') ASC, id DESC",
-            (int) $view_proj->id
+            "SELECT * FROM `$t_todo` WHERE project_id = %d ORDER BY id ASC",
+            $vp_id
         ) );
-        $vp_done_c  = count( array_filter( $vp_todos, fn( $t ) => $t->status === 'closed' ) );
-        $vp_blk_c   = count( array_filter( $vp_todos, fn( $t ) => $t->status === 'blocked' ) );
-        $vp_is_appr = ( $vp_ap === '' || $vp_ap === 'approved' );
-        $vp_ws_url  = add_query_arg( [ 'sgd_page' => 'work-setup', 'project_id' => (int) $view_proj->id ], home_url( '/' ) );
-        $vp_td_url  = add_query_arg( [ 'sgd_page' => 'todo-list', 'project_id' => (int) $view_proj->id ], home_url( '/' ) );
+
+        // Evaluate prerequisite rules & task readiness across project checklist
+        $vp_todo_by_id = [];
+        foreach ( $vp_todos as $vt_row ) {
+            $vp_todo_by_id[ (int) $vt_row->id ] = $vt_row;
+        }
+
+        $vp_total_c  = count( $vp_todos );
+        $vp_done_c   = 0;
+        $vp_blk_c    = 0;
+        $vp_prereq_c = 0;
+        $vp_ready_c  = 0;
+        $vp_wait_c   = 0;
+        $vp_steps    = [];
+
+        foreach ( $vp_todos as $vt_row ) {
+            $vt_st     = (string) ( $vt_row->status ?? 'open' );
+            $pre_id    = (int) ( $vt_row->prerequisite_todo_id ?? 0 );
+            $pre_title = '';
+            $is_locked = false;
+
+            if ( $pre_id > 0 ) {
+                $vp_prereq_c++;
+                if ( isset( $vp_todo_by_id[ $pre_id ] ) ) {
+                    $pre_obj   = $vp_todo_by_id[ $pre_id ];
+                    $pre_title = (string) $pre_obj->title;
+                    $is_locked = ( (string) $pre_obj->status !== 'closed' );
+                } elseif ( function_exists( 'sgd_get_todo_prerequisite_lock' ) ) {
+                    $lk        = sgd_get_todo_prerequisite_lock( $vt_row );
+                    $pre_title = (string) ( $lk['prereq_title'] ?? '' );
+                    $is_locked = ! empty( $lk['locked'] );
+                }
+            }
+
+            if ( $vt_st === 'closed' ) {
+                $vp_done_c++;
+            } elseif ( $vt_st === 'blocked' ) {
+                $vp_blk_c++;
+            } elseif ( $is_locked ) {
+                $vp_wait_c++;
+            } else {
+                $vp_ready_c++;
+            }
+
+            $raw_rule  = (string) ( $vt_row->prerequisite_rule ?? '' );
+            $r_logic   = 'and';
+            $r_type    = 'done_required';
+            if ( $raw_rule !== '' ) {
+                if ( strpos( $raw_rule, ':' ) !== false ) {
+                    list( $p_lg, $p_tp ) = explode( ':', $raw_rule, 2 );
+                    $r_logic = ( strtolower( $p_lg ) === 'or' ) ? 'or' : 'and';
+                    if ( $p_tp !== '' ) {
+                        $r_type = sanitize_key( $p_tp );
+                    }
+                } else {
+                    $r_type = sanitize_key( $raw_rule );
+                }
+            }
+
+            $vp_steps[] = [
+                'item'       => $vt_row,
+                'status'     => $vt_st,
+                'prereq_id'  => $pre_id,
+                'prereq_lbl' => $pre_title !== '' ? $pre_title : ( $pre_id > 0 ? '#' . $pre_id : '' ),
+                'is_locked'  => $is_locked,
+                'rule_logic' => $r_logic,
+                'rule_type'  => $r_type,
+            ];
+        }
+
+        $vp_rule_type_labels = [
+            'done_required'     => 'Tugas selesai',
+            'verified_required' => 'Tugas terverifikasi',
+            'material_ready'    => 'Material / peralatan',
+            'authorization'     => 'Otorisasi',
+            'schedule_ready'    => 'Waktu / jadwal',
+        ];
+        $vp_prereq_json = [];
+        foreach ( $vp_steps as $s_idx => $sm ) {
+            $vt_j = $sm['item'];
+            $vp_prereq_json[] = [
+                'id'         => (int) $vt_j->id,
+                'num'        => (int) ( $s_idx + 1 ),
+                'title'      => (string) $vt_j->title,
+                'status'     => (string) $sm['status'],
+                'prereqId'   => (int) $sm['prereq_id'],
+                'prereqLbl'  => (string) $sm['prereq_lbl'],
+                'logic'      => (string) $sm['rule_logic'],
+                'ruleType'   => (string) $sm['rule_type'],
+            ];
+        }
+
+        $vp_is_appr  = ( $vp_ap === '' || $vp_ap === 'approved' );
+        $vp_ws_url   = add_query_arg( [ 'sgd_page' => 'work-setup', 'project_id' => $vp_id ], home_url( '/' ) );
+        $vp_td_url   = add_query_arg( [ 'sgd_page' => 'todo-list', 'project_id' => $vp_id ], home_url( '/' ) );
+        $vp_code     = ! empty( $view_proj->project_code ) ? (string) $view_proj->project_code : sprintf( 'PRJ-%02d', $vp_id );
+        $vp_axes_str = ( $purpose_labels[ $vp_purp ] ?? 'Klien' ) . ' / ' . ( $vp_is_adv ? 'Advanced' : 'Simple' ) . ' / ' . ( $pattern_labels[ $vp_patt ] ?? 'Satu kali' );
+
+        // Format location & compact Indonesian date range (e.g. "Unit 203 · 05–06 Jan 2027")
+        $vp_loc_str = trim( (string) ( ! empty( $view_proj->client_property ) ? $view_proj->client_property : ( $view_proj->address ?? '' ) ) );
+        $vp_sd_raw  = ( ! empty( $view_proj->start_date ) && $view_proj->start_date !== '0000-00-00' ) ? strtotime( $view_proj->start_date ) : false;
+        $vp_td_raw  = ( ! empty( $view_proj->target_date ) && $view_proj->target_date !== '0000-00-00' ) ? strtotime( $view_proj->target_date ) : false;
+        $vp_sched   = '';
+        if ( $vp_sd_raw && $vp_td_raw ) {
+            if ( date( 'Y-m-d', $vp_sd_raw ) === date( 'Y-m-d', $vp_td_raw ) ) {
+                $vp_sched = date_i18n( 'd M Y', $vp_sd_raw );
+            } elseif ( date( 'Y-m', $vp_sd_raw ) === date( 'Y-m', $vp_td_raw ) ) {
+                $vp_sched = date_i18n( 'd', $vp_sd_raw ) . '–' . date_i18n( 'd M Y', $vp_td_raw );
+            } elseif ( date( 'Y', $vp_sd_raw ) === date( 'Y', $vp_td_raw ) ) {
+                $vp_sched = date_i18n( 'd M', $vp_sd_raw ) . ' – ' . date_i18n( 'd M Y', $vp_td_raw );
+            } else {
+                $vp_sched = date_i18n( 'd M Y', $vp_sd_raw ) . ' – ' . date_i18n( 'd M Y', $vp_td_raw );
+            }
+        } elseif ( $vp_td_raw ) {
+            $vp_sched = date_i18n( 'd M Y', $vp_td_raw );
+        } elseif ( $vp_sd_raw ) {
+            $vp_sched = date_i18n( 'd M Y', $vp_sd_raw );
+        } elseif ( ! empty( $view_proj->business_category ) ) {
+            $vp_sched = trim( (string) $view_proj->business_category );
+        }
+        $vp_line2_parts = array_values( array_filter( [ $vp_loc_str, $vp_sched ] ) );
+        $vp_line2_str   = ! empty( $vp_line2_parts ) ? implode( ' · ', $vp_line2_parts ) : 'Lokasi belum diisi';
+
+        // Checklist subtitle after "Checklist · "
+        $vp_raw_scope = trim( (string) ( $view_proj->scope_summary ?? '' ) );
+        if ( $vp_raw_scope !== '' ) {
+            $vp_first_line = trim( (string) preg_split( '/[\r\n\.]+/', $vp_raw_scope )[0] );
+            $vp_chk_name   = mb_strimwidth( $vp_first_line !== '' ? $vp_first_line : $vp_raw_scope, 0, 38, '…' );
+        } elseif ( ! empty( $view_proj->business_category ) ) {
+            $vp_chk_name = mb_strimwidth( trim( (string) $view_proj->business_category ), 0, 38, '…' );
+        } else {
+            $vp_chk_name = $vp_total_c > 0 ? 'Daftar tugas proyek' : 'Belum ada tugas';
+        }
+
+        $vp_proj_changes  = array_values( array_filter( $changes, fn( $c ) => (int) ( $c->project_id ?? 0 ) === $vp_id ) );
+        $vp_pend_chg_cnt  = count( array_filter( $vp_proj_changes, fn( $c ) => (string) $c->status === 'pending' ) );
+        $vp_billing_ready = ( $vp_total_c > 0 && $vp_done_c === $vp_total_c && $vp_blk_c === 0 );
+        $vp_auto_open_chk = ( isset( $_GET['view'] ) && sanitize_key( $_GET['view'] ) === 'checklist' );
 ?>
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">← Kembali ke Portofolio</a>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <span class="sgd-fig-pill <?php echo $vp_is_adv ? 'is-gold' : 'is-green'; ?>">
-                    <?php echo $vp_is_adv ? 'Advanced · Proyek Lanjutan' : 'Simple · Proyek Sederhana'; ?>
-                </span>
-                <span class="sgd-fig-pill is-neutral"><?php echo esc_html( $purpose_labels[ $vp_purp ] ?? 'Klien' ); ?> · <?php echo esc_html( $pattern_labels[ $vp_patt ] ?? 'Satu kali' ); ?></span>
-            </div>
-        </div>
-
-        <div class="sgd-fig-card" style="display:flex; flex-direction:column; gap:10px;">
-            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                <div>
-                    <h1 class="sgd-fig-h1" style="font-size:22px;"><?php echo esc_html( $view_proj->name ); ?></h1>
-                    <div style="font-size:13px; color:var(--fig-muted); margin-top:2px;">
-                        <?php echo esc_html( ! empty( $view_proj->client_property ) ? $view_proj->client_property : $view_proj->address ); ?>
-                        <?php if ( ! empty( $view_proj->business_category ) ): ?> &middot; <?php echo esc_html( $view_proj->business_category ); ?><?php endif; ?>
-                    </div>
+        <div class="sgd-fig-proj-workspace">
+            <!-- TOP FOREST GREEN WORKSPACE BAR (FIGMA 62:1483) -->
+            <header class="sgd-fig-proj-appbar">
+                <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Portofolio">
+                    <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </a>
+                <div class="sgd-fig-proj-appbar-titles">
+                    <span class="sgd-fig-proj-appbar-title"><?php echo $vp_is_adv ? 'Proyek lanjutan' : 'Proyek sederhana'; ?></span>
+                    <span class="sgd-fig-proj-appbar-sub">Manager / PMO &middot; Workspace</span>
                 </div>
-                <span class="sgd-fig-pill <?php echo $vp_is_appr ? 'is-green' : ( $vp_ap === 'closed' ? 'is-neutral' : 'is-amber' ); ?>">
-                    <?php echo esc_html( $vp_is_appr ? 'Aktif · Lingkup disetujui' : ( $vp_ap === 'closed' ? 'Ditutup' : 'Menunggu persetujuan' ) ); ?>
-                </span>
+            </header>
+
+            <!-- PROJECT TITLE & CODE / AXES SUBTITLE -->
+            <div class="sgd-fig-proj-hero">
+                <h1 class="sgd-fig-proj-h1"><?php echo esc_html( $view_proj->name ); ?></h1>
+                <p class="sgd-fig-proj-code-line"><?php echo esc_html( $vp_code . ' · ' . $vp_axes_str ); ?></p>
             </div>
 
-            <?php if ( ! empty( $view_proj->scope_summary ) ): ?>
-                <div style="font-size:13px; color:var(--fig-ink); padding:10px 12px; border-radius:10px; background:var(--fig-bg); border:1px solid var(--fig-border);">
-                    <strong style="display:block; font-size:11px; color:var(--fig-muted); text-transform:uppercase; margin-bottom:2px;">Lingkup &amp; hasil yang disetujui</strong>
-                    <?php echo esc_html( $view_proj->scope_summary ); ?>
-                </div>
-            <?php endif; ?>
-
-            <div class="sgd-fig-form-grid-2" style="font-size:12.5px;">
-                <div><span style="color:var(--fig-muted);">PIC / Pemilik proyek:</span> <strong><?php echo esc_html( $vp_pic ? $vp_pic->display_name : 'Belum ditetapkan' ); ?></strong></div>
-                <div><span style="color:var(--fig-muted);">Progres tugas:</span> <strong><?php echo (int) $vp_done_c; ?>/<?php echo count( $vp_todos ); ?> selesai</strong><?php echo $vp_blk_c > 0 ? ' · <span style="color:var(--fig-amber-ink);">' . (int) $vp_blk_c . ' terblokir</span>' : ''; ?></div>
-                <?php if ( ! empty( $view_proj->start_date ) || ! empty( $view_proj->target_date ) ): ?>
-                    <div><span style="color:var(--fig-muted);">Jadwal:</span> <strong><?php echo esc_html( ( $view_proj->start_date ?: '—' ) . ' s/d ' . ( $view_proj->target_date ?: '—' ) ); ?></strong></div>
-                <?php endif; ?>
-                <?php if ( ! empty( $view_proj->billing_basis ) || ! empty( $view_proj->contract_value ) ): ?>
-                    <div><span style="color:var(--fig-muted);">Penagihan:</span> <strong><?php echo esc_html( ( $view_proj->billing_basis ?: 'Standar' ) . ( ! empty( $view_proj->contract_value ) ? ' · ' . $fmt_rp( $view_proj->contract_value ) : '' ) ); ?></strong></div>
-                <?php endif; ?>
+            <!-- STATUS & SCOPE APPROVAL CARD ("Aktif · Lingkup disetujui") -->
+            <div class="sgd-fig-proj-status-card">
+                <h2 class="sgd-fig-proj-status-title<?php echo ! $vp_is_appr && $vp_ap !== 'closed' ? ' is-pending' : ''; ?>">
+                    <?php echo esc_html( $vp_is_appr ? 'Aktif · Lingkup disetujui' : ( $vp_ap === 'closed' ? 'Ditutup · Proyek selesai' : 'Menunggu persetujuan · Lingkup ditinjau' ) ); ?>
+                </h2>
+                <p class="sgd-fig-proj-status-line"><?php echo esc_html( $vp_line2_str ); ?></p>
+                <p class="sgd-fig-proj-status-line">
+                    PIC <?php echo esc_html( $vp_pic ? $vp_pic->display_name : 'Belum ditetapkan' ); ?> &middot; <?php echo (int) $vp_done_c; ?>/<?php echo (int) $vp_total_c; ?> tugas terverifikasi
+                </p>
             </div>
-        </div>
 
-        <?php if ( ! $vp_is_appr ): ?>
-            <!-- PERSETUJUAN PROYEK GATE (FIGMA 37:240) -->
-            <section class="sgd-fig-card" style="border-left:3px solid var(--fig-amber-ink); display:flex; flex-direction:column; gap:10px;">
-                <div>
-                    <strong style="font-size:15px; color:var(--fig-amber-ink); display:block;">Menunggu Persetujuan Proyek</strong>
-                    <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">
-                        Penambahan To Do List dan penugasan pekerjaan terkunci hingga Direktur menyetujui pendaftaran proyek ini.
-                    </p>
-                </div>
-                <?php if ( $is_dir_adm && $vp_ap !== 'closed' ): ?>
-                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; gap:8px; flex-wrap:wrap; margin:0;">
-                        <input type="hidden" name="sgd_action" value="sgd_ops_approve_project">
-                        <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
-                        <input type="hidden" name="return_page" value="pmo">
-                        <input type="hidden" name="project_id" value="<?php echo (int) $view_proj->id; ?>">
-                        <button type="submit" name="decision" value="approved" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">✅ Setujui &amp; aktifkan proyek</button>
-                        <button type="submit" name="decision" value="changes_requested" class="sgd-btn sgd-btn-sm sgd-btn-amber">↩️ Kembalikan ke draf</button>
-                    </form>
-                <?php endif; ?>
-            </section>
-        <?php else: ?>
-            <!-- PEKERJAAN & TO DO LIST DI DALAM PROYEK (SIMPLE vs ADVANCED) -->
-            <section class="sgd-fig-form-card">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <?php if ( ! $vp_is_appr ) : ?>
+                <!-- PERSETUJUAN PROYEK GATE (FIGMA 37:240) -->
+                <section class="sgd-fig-card" style="border-left:3px solid var(--fig-amber-ink); display:flex; flex-direction:column; gap:10px;">
                     <div>
-                        <h2 class="sgd-fig-section-title"><?php echo $vp_is_adv ? 'Paket Pekerjaan &amp; To Do List (Mode Advanced)' : 'Daftar Tugas / To Do List (Mode Simple)'; ?></h2>
-                        <p style="margin:2px 0 0; font-size:12px; color:var(--fig-muted);">
-                            <?php echo $vp_is_adv ? 'Gunakan impor Excel/CSV batch, templat berurutan, atau tambah tugas dengan prasyarat langsung di proyek ini.' : 'Tambahkan tugas langsung atau gunakan templat checklist untuk proyek sederhana ini.'; ?>
+                        <strong style="font-size:15px; color:var(--fig-amber-ink); display:block;">Menunggu Persetujuan Proyek</strong>
+                        <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">
+                            Penambahan tugas &amp; checklist terkunci hingga Direktur menyetujui lingkup proyek ini.
                         </p>
                     </div>
-                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <a href="<?php echo esc_url( $vp_ws_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
-                            <?php echo $vp_is_adv ? '+ Impor / Templat (Batch)' : '+ Checklist / Templat'; ?>
+                    <?php if ( $is_dir_adm && $vp_ap !== 'closed' ) : ?>
+                        <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; gap:8px; flex-wrap:wrap; margin:0;">
+                            <input type="hidden" name="sgd_action" value="sgd_ops_approve_project">
+                            <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                            <input type="hidden" name="return_page" value="pmo">
+                            <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                            <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                            <button type="submit" name="decision" value="approved" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Setujui &amp; aktifkan proyek</button>
+                            <button type="submit" name="decision" value="changes_requested" class="sgd-btn sgd-btn-sm sgd-btn-amber">Kembalikan ke draf</button>
+                        </form>
+                    <?php endif; ?>
+                </section>
+            <?php else : ?>
+                <!-- SECTION 1: TUGAS & CHECKLIST (WITH PREREQUISITE READINESS) -->
+                <section class="sgd-fig-proj-section">
+                    <h2 class="sgd-fig-proj-sec-head">Tugas &amp; checklist</h2>
+
+                    <button type="button"
+                            class="sgd-fig-proj-checklist-card"
+                            data-open-proj-sheet="sgd-proj-sheet-checklist"
+                            aria-label="Buka checklist proyek">
+                        <span class="sgd-fig-proj-checklist-body">
+                            <span class="sgd-fig-proj-checklist-title">Checklist &middot; <?php echo esc_html( $vp_chk_name ); ?></span>
+                            <span class="sgd-fig-proj-checklist-meta">
+                                <?php echo (int) $vp_total_c; ?> tugas &middot; <?php echo (int) $vp_prereq_c; ?> prasyarat
+                            </span>
+                            <span class="sgd-fig-proj-checklist-ready">
+                                <?php if ( $vp_total_c > 0 && $vp_done_c === $vp_total_c ) : ?>
+                                    Semua tugas terverifikasi
+                                <?php else : ?>
+                                    <?php echo (int) $vp_ready_c; ?> siap &middot; <?php echo (int) $vp_wait_c; ?> menunggu<?php echo $vp_blk_c > 0 ? ' · ' . (int) $vp_blk_c . ' terblokir' : ''; ?>
+                                <?php endif; ?>
+                            </span>
+                        </span>
+                        <span class="sgd-fig-proj-checklist-chev" aria-hidden="true">
+                            <?php echo $ico ? $ico( 'chevron', 18 ) : '›'; ?>
+                        </span>
+                    </button>
+
+                    <button type="button" class="sgd-fig-proj-outline-btn" data-open-proj-sheet="sgd-proj-sheet-add-task">
+                        + Buat tugas
+                    </button>
+
+                    <button type="button" class="sgd-fig-proj-outline-btn" data-open-proj-sheet="sgd-proj-sheet-template">
+                        + Checklist / templat
+                    </button>
+
+                    <?php if ( $vp_is_adv ) : ?>
+                        <a href="<?php echo esc_url( $vp_ws_url ); ?>" class="sgd-fig-proj-outline-btn">
+                            + Impor Excel / CSV (Batch)
                         </a>
-                        <a href="<?php echo esc_url( $vp_td_url ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">Buka di To Do List ›</a>
-                    </div>
-                </div>
+                    <?php endif; ?>
+                </section>
 
-                <!-- INLINE + TAMBAH TO DO LIST FOR THIS REGISTERED PROJECT -->
-                <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" style="display:flex; flex-direction:column; gap:10px; padding-top:8px; border-top:1px solid var(--fig-border); margin:0;">
-                    <input type="hidden" name="sgd_action" value="sgd_todo_save">
-                    <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce_ops ); ?>">
-                    <input type="hidden" name="return_page" value="pmo">
-                    <input type="hidden" name="return_project_id" value="<?php echo (int) $view_proj->id; ?>">
-                    <input type="hidden" name="project_id" value="<?php echo (int) $view_proj->id; ?>">
-                    <input type="hidden" name="status" value="open">
+                <!-- SECTION 2: KENDALI PROYEK -->
+                <section class="sgd-fig-proj-section">
+                    <h2 class="sgd-fig-proj-sec-head">Kendali proyek</h2>
 
-                    <div class="sgd-fig-form-grid-2">
-                        <div>
-                            <label class="sgd-form-label" for="sgd-vp-todo-title">+ Tambah Tugas Baru *</label>
-                            <input type="text" id="sgd-vp-todo-title" name="title" class="sgd-form-input" placeholder="Contoh: Inspeksi awal &amp; bersihkan unit indoor" required>
-                        </div>
-                        <div>
-                            <label class="sgd-form-label" for="sgd-vp-todo-asgn">Ditugaskan ke</label>
-                            <select id="sgd-vp-todo-asgn" name="assigned_to" class="sgd-form-select">
-                                <option value="0">Semua Tim</option>
-                                <?php foreach ( $all_users as $u ): ?>
-                                    <option value="<?php echo (int) $u->ID; ?>"><?php echo esc_html( $u->display_name ); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="sgd-form-label" for="sgd-vp-todo-dl">Tenggat (Opsional)</label>
-                            <input type="date" id="sgd-vp-todo-dl" name="deadline" class="sgd-form-input">
-                        </div>
-                        <div>
-                            <label class="sgd-form-label" for="sgd-vp-todo-rwd">Imbalan (Gems)</label>
-                            <input type="number" id="sgd-vp-todo-rwd" name="reward" class="sgd-form-input" value="200" min="0" step="50">
-                        </div>
-                    </div>
+                    <button type="button" class="sgd-fig-proj-outline-btn" data-open-proj-sheet="sgd-proj-sheet-scope">
+                        Tinjau perubahan lingkup<?php echo $vp_pend_chg_cnt > 0 ? ' (' . (int) $vp_pend_chg_cnt . ')' : ''; ?>
+                    </button>
 
-                    <?php if ( ! empty( $vp_todos ) ): ?>
-                        <div>
-                            <label class="sgd-form-label" for="sgd-vp-todo-prereq">Prasyarat tugas (Opsional — harus selesai lebih dulu)</label>
-                            <select id="sgd-vp-todo-prereq" name="prerequisite_todo_id" class="sgd-form-select">
-                                <option value="0">Tanpa prasyarat</option>
-                                <?php foreach ( $vp_todos as $pt ): ?>
-                                    <option value="<?php echo (int) $pt->id; ?>">#<?php echo (int) $pt->id . ' · ' . esc_html( $pt->title ); ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                    <button type="button" class="sgd-fig-proj-outline-btn" data-open-proj-sheet="sgd-proj-sheet-closure">
+                        Tinjau kesiapan penutupan
+                    </button>
+
+                    <button type="button" class="sgd-fig-proj-outline-btn" data-open-proj-sheet="sgd-proj-sheet-settings">
+                        Pengaturan &amp; ubah mode
+                    </button>
+
+                    <?php if ( $vp_billing_ready ) : ?>
+                        <div class="sgd-fig-proj-billing-note is-ready">
+                            <p class="sgd-fig-proj-billing-title">Penagihan siap ditinjau</p>
+                            <p class="sgd-fig-proj-billing-desc">Seluruh layanan telah terverifikasi dan paket bukti lengkap. Tidak membuat invoice otomatis.</p>
+                        </div>
+                    <?php else : ?>
+                        <div class="sgd-fig-proj-billing-note">
+                            <p class="sgd-fig-proj-billing-title">Penagihan belum siap</p>
+                            <p class="sgd-fig-proj-billing-desc">Layanan harus terverifikasi dan paket bukti lengkap. Tidak membuat invoice otomatis.</p>
                         </div>
                     <?php endif; ?>
+                </section>
 
-                    <div style="display:flex; justify-content:flex-end;">
-                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">+ Tambah ke To Do List Proyek</button>
-                    </div>
-                </form>
+                <!-- BOTTOM PRIMARY CTA FOOTER ("Buka checklist") -->
+                <div class="sgd-fig-proj-footer">
+                    <button type="button" class="sgd-fig-cta-lg" data-open-proj-sheet="sgd-proj-sheet-checklist">
+                        Buka checklist
+                    </button>
+                </div>
+            <?php endif; ?>
+        </div>
 
-                <!-- PROJECT TASKS LIST -->
-                <div class="sgd-fig-list-card" style="margin-top:4px;">
-                    <?php if ( empty( $vp_todos ) ): ?>
-                        <div class="sgd-fig-list-row">
-                            <div class="sgd-fig-row-sub">Belum ada tugas di proyek ini. Gunakan form di atas atau klik "+ Checklist / Templat".</div>
+        <?php if ( $vp_is_appr ) : ?>
+            <!-- ============================================================= -->
+            <!-- SHEET 1: CHECKLIST PEKERJAAN & PRASYARAT (FIGMA 61:3639)      -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay<?php echo $vp_auto_open_chk ? ' open' : ''; ?>"
+                 id="sgd-proj-sheet-checklist"
+                 aria-hidden="<?php echo $vp_auto_open_chk ? 'false' : 'true'; ?>"
+                 role="dialog"
+                 aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Checklist pekerjaan</span>
+                            <span class="sgd-fig-proj-appbar-sub">Manager / PMO &middot; <?php echo esc_html( $view_proj->name ); ?></span>
                         </div>
-                    <?php else: ?>
-                        <?php foreach ( $vp_todos as $vt ):
-                            $vt_u  = ! empty( $vt->assigned_to ) ? get_user_by( 'id', (int) $vt->assigned_to ) : null;
-                            $vt_st = (string) ( $vt->status ?? 'open' );
-                            $vt_badge_cls = $vt_st === 'closed' ? 'is-green' : ( in_array( $vt_st, [ 'blocked', 'pending_verification', 'needs_revision' ], true ) ? 'is-amber' : 'is-neutral' );
-                            $vt_badge_lbl = $vt_st === 'closed' ? 'Terverifikasi' : ( $vt_st === 'blocked' ? 'Terblokir' : ( $vt_st === 'pending_verification' ? 'Verifikasi' : ( $vt_st === 'needs_revision' ? 'Perlu revisi' : 'Aktif' ) ) );
-                        ?>
-                            <div class="sgd-fig-list-row" style="flex-wrap:wrap;">
-                                <div style="min-width:0; flex:1;">
-                                    <div class="sgd-fig-row-title"><?php echo esc_html( $vt->title ); ?></div>
-                                    <div class="sgd-fig-row-sub">
-                                        <?php echo esc_html( $vt_u ? $vt_u->display_name : 'Semua Tim' ); ?>
-                                        <?php if ( ! empty( $vt->deadline ) && $vt->deadline !== '0000-00-00' ): ?> &middot; Tenggat <?php echo esc_html( date_i18n( 'd M Y', strtotime( $vt->deadline ) ) ); ?><?php endif; ?>
-                                        <?php if ( ! empty( $vt->prerequisite_todo_id ) ): ?> &middot; 🔗 Prasyarat #<?php echo (int) $vt->prerequisite_todo_id; ?><?php endif; ?>
-                                    </div>
-                                </div>
-                                <span class="sgd-fig-pill <?php echo esc_attr( $vt_badge_cls ); ?>"><?php echo esc_html( $vt_badge_lbl ); ?></span>
+                    </header>
+
+                    <div class="sgd-fig-detail-scroll" style="gap:8px;">
+                        <div>
+                            <h2 class="sgd-fig-proj-h1" style="font-size:22px; line-height:28px;">Checklist &middot; <?php echo esc_html( $vp_chk_name ); ?></h2>
+                            <p class="sgd-fig-proj-code-line" style="margin-top:4px;">
+                                <?php echo (int) $vp_total_c; ?> tugas &middot; <?php echo (int) $vp_prereq_c; ?> prasyarat &middot; <?php echo (int) $vp_ready_c; ?> siap &middot; <?php echo (int) $vp_wait_c; ?> menunggu
+                            </p>
+                        </div>
+
+                        <!-- NOTE · ATURAN PEKERJAAN (FIGMA 61:3648) -->
+                        <div class="sgd-fig-proj-billing-note" style="background:var(--fig-forest-tint);">
+                            <p class="sgd-fig-proj-billing-title" style="color:var(--fig-forest);">Aturan pekerjaan</p>
+                            <p class="sgd-fig-proj-billing-desc">Tugas dengan prasyarat berstatus <strong>Menunggu</strong> hingga syarat selesai atau terverifikasi. Ketuk tugas untuk mengatur prasyaratnya.</p>
+                        </div>
+
+                        <?php if ( empty( $vp_steps ) ) : ?>
+                            <div class="sgd-fig-card" style="text-align:center; padding:22px 14px;">
+                                <strong style="display:block; font-size:14.5px; color:var(--fig-ink);">Checklist masih kosong</strong>
+                                <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">Tambahkan tugas pertama atau gunakan templat checklist berurutan.</p>
                             </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-            </section>
+                        <?php else : ?>
+                            <?php foreach ( $vp_steps as $s_idx => $step_meta ) :
+                                $vt       = $step_meta['item'];
+                                $vt_u     = ! empty( $vt->assigned_to ) ? get_user_by( 'id', (int) $vt->assigned_to ) : null;
+                                $vt_st    = $step_meta['status'];
+                                $vt_lk    = $step_meta['is_locked'];
+                                $pre_id   = $step_meta['prereq_id'];
+                                $pre_lbl  = $step_meta['prereq_lbl'];
+                                $r_lg_lbl = ( $step_meta['rule_logic'] === 'or' ) ? 'OR' : 'AND';
+                                $r_tp_lbl = $vp_rule_type_labels[ $step_meta['rule_type'] ] ?? 'Tugas selesai';
 
-            <!-- KENDALI PROYEK & UBAH MODE (SIMPLE <-> ADVANCED — FIGMA 37:247 & 37:331) -->
-            <section class="sgd-fig-card" style="display:flex; flex-direction:column; gap:10px;">
-                <h2 class="sgd-fig-section-title">Kendali proyek &amp; mode pengelolaan</h2>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="margin:0;">
-                        <input type="hidden" name="sgd_action" value="sgd_ops_upgrade_project_mode">
+                                if ( $vt_st === 'closed' ) {
+                                    $st_cls = 'is-green';
+                                    $st_txt = 'Terverifikasi';
+                                } elseif ( $vt_st === 'blocked' ) {
+                                    $st_cls = 'is-red';
+                                    $st_txt = 'Terblokir';
+                                } elseif ( $vt_st === 'pending_verification' ) {
+                                    $st_cls = 'is-amber';
+                                    $st_txt = 'Verifikasi';
+                                } elseif ( $vt_st === 'needs_revision' ) {
+                                    $st_cls = 'is-amber';
+                                    $st_txt = 'Perlu revisi';
+                                } elseif ( $vt_lk ) {
+                                    $st_cls = 'is-neutral';
+                                    $st_txt = 'Menunggu';
+                                } else {
+                                    $st_cls = 'is-green';
+                                    $st_txt = 'Siap';
+                                }
+                            ?>
+                                <div class="sgd-fig-prereq-step-card is-interactive"
+                                     role="button"
+                                     tabindex="0"
+                                     data-open-prereq-task="<?php echo (int) $vt->id; ?>"
+                                     aria-label="Atur prasyarat <?php echo esc_attr( $vt->title ); ?>">
+                                    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+                                        <div style="min-width:0; flex:1;">
+                                            <div class="sgd-fig-row-title"><?php echo (int) ( $s_idx + 1 ) . '. ' . esc_html( $vt->title ); ?></div>
+                                            <div class="sgd-fig-row-sub">
+                                                <?php echo esc_html( $vt_u ? $vt_u->display_name : 'Semua Tim' ); ?>
+                                                <?php if ( ! empty( $vt->deadline ) && $vt->deadline !== '0000-00-00' ) : ?>
+                                                    &middot; <?php echo esc_html( date_i18n( 'd M Y', strtotime( $vt->deadline ) ) ); ?>
+                                                <?php endif; ?>
+                                                <?php if ( (int) $vt->reward > 0 ) : ?>
+                                                    &middot; +<?php echo (int) $vt->reward; ?> Gems
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                        <span class="sgd-fig-pill <?php echo esc_attr( $st_cls ); ?>"><?php echo esc_html( $st_txt ); ?></span>
+                                    </div>
+
+                                    <?php if ( $pre_id > 0 ) : ?>
+                                        <div class="sgd-fig-prereq-rule-line<?php echo ! $vt_lk ? ' is-ready' : ''; ?>">
+                                            <?php echo $ico ? $ico( $vt_lk ? 'lock' : 'check', 14 ) : ''; ?>
+                                            <span style="min-width:0; flex:1;">
+                                                <?php if ( $vt_lk ) : ?>
+                                                    Menunggu (<?php echo esc_html( $r_lg_lbl . ' · ' . $r_tp_lbl ); ?>): <?php echo esc_html( $pre_lbl ); ?>
+                                                <?php else : ?>
+                                                    Prasyarat terpenuhi: <?php echo esc_html( $pre_lbl ); ?>
+                                                <?php endif; ?>
+                                            </span>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+
+                        <p style="font-size:12px; color:var(--fig-muted); margin:2px 0;">
+                            Ketuk salah satu langkah di atas untuk membuka editor aturan prasyarat (SEMUA / SALAH SATU).
+                        </p>
+
+                        <button type="button" class="sgd-fig-proj-outline-btn" data-switch-proj-sheet="sgd-proj-sheet-add-task">
+                            + Tambah tugas
+                        </button>
+                    </div>
+
+                    <div class="sgd-fig-detail-footer" style="display:flex; flex-direction:column; gap:8px;">
+                        <button type="button" class="sgd-fig-cta-lg" data-open-prereq-default>
+                            Atur prasyarat tugas
+                        </button>
+                        <a href="<?php echo esc_url( $vp_td_url ); ?>" class="sgd-fig-proj-outline-btn" style="font-size:13.5px;">
+                            Penugasan &amp; To Do List
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 1B: PRASYARAT TUGAS — AND / OR (FIGMA 61:3680)          -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-prereq" aria-hidden="true" role="dialog" aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-switch-proj-sheet="sgd-proj-sheet-checklist" aria-label="Kembali ke Checklist">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Prasyarat tugas</span>
+                            <span class="sgd-fig-proj-appbar-sub" id="sgd-prereq-appbar-sub"><?php echo esc_html( $view_proj->name ); ?></span>
+                        </div>
+                    </header>
+
+                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; flex-direction:column; flex:1; min-height:0; margin:0;">
+                        <input type="hidden" name="sgd_action" value="sgd_ops_save_prerequisite_rule">
                         <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
                         <input type="hidden" name="return_page" value="pmo">
-                        <input type="hidden" name="project_id" value="<?php echo (int) $view_proj->id; ?>">
-                        <input type="hidden" name="complexity_mode" value="<?php echo $vp_is_adv ? 'simple' : 'advanced'; ?>">
-                        <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">
-                            <?php echo $vp_is_adv ? '↩️ Kembali ke Mode Simple' : '⚡ Tingkatkan ke Mode Lanjutan (Advanced)'; ?>
-                        </button>
+                        <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                        <input type="hidden" name="prereq_logic" id="sgd-prereq-logic-input" value="and">
+                        <input type="hidden" name="prereq_type" id="sgd-prereq-type-input" value="done_required">
+
+                        <div class="sgd-fig-detail-scroll" style="gap:8px;">
+                            <div>
+                                <h2 class="sgd-fig-proj-h1" style="font-size:21px; line-height:26px;" id="sgd-prereq-heading">Aturan mulai tugas</h2>
+                                <p class="sgd-fig-proj-code-line" style="margin-top:4px;">Pilih tugas target lalu tentukan syarat yang harus terpenuhi sebelum dikerjakan.</p>
+                            </div>
+
+                            <div>
+                                <label class="sgd-form-label" for="sgd-prereq-target-task">Tugas yang diatur</label>
+                                <select id="sgd-prereq-target-task" name="todo_id" class="sgd-form-select" required>
+                                    <?php foreach ( $vp_steps as $s_idx => $sm ) :
+                                        $vt_opt = $sm['item'];
+                                    ?>
+                                        <option value="<?php echo (int) $vt_opt->id; ?>">
+                                            <?php echo (int) ( $s_idx + 1 ) . '. ' . esc_html( $vt_opt->title ); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <!-- KAPAN TUGAS BOLEH DIMULAI? (FIGMA 61:3690) -->
+                            <div class="sgd-fig-proj-section" style="margin-top:2px;">
+                                <h3 class="sgd-fig-proj-sec-head" style="font-size:14.5px;">Kapan tugas boleh dimulai?</h3>
+                                <div class="sgd-fig-logic-toggle" id="sgd-prereq-logic-toggle">
+                                    <button type="button" class="sgd-fig-logic-opt is-active" data-logic="and">SEMUA (AND)</button>
+                                    <button type="button" class="sgd-fig-logic-opt" data-logic="or">SALAH SATU (OR)</button>
+                                </div>
+                            </div>
+
+                            <!-- ACTIVE CONDITION CARD -->
+                            <div class="sgd-fig-prereq-step-card" id="sgd-prereq-active-card">
+                                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+                                    <div style="min-width:0; flex:1;">
+                                        <div class="sgd-fig-row-title" id="sgd-prereq-cond-title">Kondisi 01 &middot; Tugas selesai</div>
+                                        <div class="sgd-fig-row-sub" id="sgd-prereq-cond-sub">Belum ada prasyarat aktif — tugas langsung siap.</div>
+                                    </div>
+                                    <span class="sgd-fig-pill is-neutral" id="sgd-prereq-cond-pill">Opsional</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="sgd-form-label" for="sgd-prereq-ref-select">Tugas prasyarat (Referensi)</label>
+                                <select id="sgd-prereq-ref-select" name="prerequisite_todo_id" class="sgd-form-select">
+                                    <option value="0">Tanpa prasyarat — langsung siap dikerjakan</option>
+                                    <?php foreach ( $vp_steps as $s_idx => $sm ) :
+                                        $vt_ref = $sm['item'];
+                                    ?>
+                                        <option value="<?php echo (int) $vt_ref->id; ?>">
+                                            <?php echo (int) ( $s_idx + 1 ) . '. ' . esc_html( $vt_ref->title ); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <!-- JENIS SYARAT YANG TERSEDIA (FIGMA 61:3698 & 61:3701) -->
+                            <div class="sgd-fig-proj-section">
+                                <h3 class="sgd-fig-proj-sec-head" style="font-size:14.5px;">Jenis syarat yang tersedia</h3>
+                                <div class="sgd-fig-prereq-panel">
+                                    <strong>Tugas &amp; verifikasi</strong>
+                                    <span>Tugas selesai atau tugas terverifikasi oleh supervisor sebelum langkah ini terbuka.</span>
+                                </div>
+                                <div class="sgd-fig-prereq-panel">
+                                    <strong>Eksternal &amp; waktu</strong>
+                                    <span>Kesiapan material / peralatan, otorisasi klien, atau jadwal mulai pekerjaan.</span>
+                                </div>
+                            </div>
+
+                            <!-- NOTE · VALIDASI DEPENDENSI (FIGMA 61:3704) -->
+                            <div class="sgd-fig-proj-billing-note">
+                                <p class="sgd-fig-proj-billing-title">Validasi dependensi</p>
+                                <p class="sgd-fig-proj-billing-desc">Sistem menolak ketergantungan melingkar (mis. tugas A menunggu B sementara B menunggu A). Status diperbarui otomatis setelah disimpan.</p>
+                            </div>
+
+                            <button type="button" class="sgd-fig-proj-outline-btn" data-switch-proj-sheet="sgd-proj-sheet-add-prereq">
+                                + Tambah kondisi
+                            </button>
+                        </div>
+
+                        <div class="sgd-fig-detail-footer">
+                            <button type="submit" class="sgd-fig-cta-lg">Simpan aturan</button>
+                        </div>
                     </form>
-                    <a href="<?php echo esc_url( sgd_get_portal_url( 'management' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">Perubahan lingkup / Penutupan ›</a>
-                    <?php if ( $vp_is_adv || $vp_purp === 'klien' ): ?>
-                        <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">Penagihan &amp; Finance ›</a>
-                    <?php endif; ?>
                 </div>
-                <div style="font-size:12px; color:var(--fig-muted);">
-                    <?php echo $vp_is_adv
-                        ? 'Mode Advanced aktif: mendukung batch impor Excel/CSV, paket pekerjaan bertahap, prasyarat dependensi, dan paket penagihan.'
-                        : 'Mode Simple aktif: fokus pada daftar tugas langsung & checklist cepat. Dapat ditingkatkan ke Advanced kapan saja tanpa mengulang persetujuan lingkup.'; ?>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 1C: TAMBAH PRASYARAT (FIGMA 61:3719)                    -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-add-prereq" aria-hidden="true" role="dialog" aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-switch-proj-sheet="sgd-proj-sheet-prereq" aria-label="Kembali ke Prasyarat">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Tambah prasyarat</span>
+                            <span class="sgd-fig-proj-appbar-sub">Pilih jenis kondisi mulai</span>
+                        </div>
+                    </header>
+
+                    <div class="sgd-fig-detail-scroll" style="gap:8px;">
+                        <h3 class="sgd-fig-proj-sec-head" style="font-size:14.5px;">Jenis kondisi</h3>
+
+                        <label class="sgd-fig-cond-opt is-active" data-cond-opt="done_required">
+                            <input type="radio" name="tmp_prereq_type" value="done_required" checked>
+                            <span>
+                                <strong>Tugas selesai</strong>
+                                <small>Langkah sebelumnya harus sudah dikerjakan oleh tim lapangan.</small>
+                            </span>
+                        </label>
+                        <label class="sgd-fig-cond-opt" data-cond-opt="verified_required">
+                            <input type="radio" name="tmp_prereq_type" value="verified_required">
+                            <span>
+                                <strong>Tugas terverifikasi</strong>
+                                <small>Wajib lolos tinjauan bukti &amp; persetujuan supervisor terlebih dahulu.</small>
+                            </span>
+                        </label>
+                        <label class="sgd-fig-cond-opt" data-cond-opt="material_ready">
+                            <input type="radio" name="tmp_prereq_type" value="material_ready">
+                            <span>
+                                <strong>Material / peralatan</strong>
+                                <small>Alat atau suku cadang harus tersedia di lokasi sebelum dikerjakan.</small>
+                            </span>
+                        </label>
+                        <label class="sgd-fig-cond-opt" data-cond-opt="authorization">
+                            <input type="radio" name="tmp_prereq_type" value="authorization">
+                            <span>
+                                <strong>Otorisasi</strong>
+                                <small>Memerlukan izin akses unit / persetujuan tertulis dari klien atau PIC.</small>
+                            </span>
+                        </label>
+                        <label class="sgd-fig-cond-opt" data-cond-opt="schedule_ready">
+                            <input type="radio" name="tmp_prereq_type" value="schedule_ready">
+                            <span>
+                                <strong>Waktu / jadwal</strong>
+                                <small>Pekerjaan hanya boleh dimulai pada slot jadwal yang telah ditentukan.</small>
+                            </span>
+                        </label>
+
+                        <div>
+                            <label class="sgd-form-label" for="sgd-tmp-cond-pic">PIC kondisi</label>
+                            <select id="sgd-tmp-cond-pic" class="sgd-form-select">
+                                <option value="">Supervisor / PIC Proyek</option>
+                                <?php foreach ( $all_users as $u ) : ?>
+                                    <option value="<?php echo esc_attr( $u->display_name ); ?>"><?php echo esc_html( $u->display_name ); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="sgd-form-label" for="sgd-tmp-cond-note">Konfirmasi yang diperlukan</label>
+                            <input type="text" id="sgd-tmp-cond-note" class="sgd-form-input" placeholder="Contoh: Foto unit siap dikerjakan / izin masuk gedung">
+                        </div>
+                    </div>
+
+                    <div class="sgd-fig-detail-footer">
+                        <button type="button" class="sgd-fig-cta-lg" id="sgd-btn-apply-cond">Tambah kondisi</button>
+                    </div>
                 </div>
-            </section>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 2: + BUAT TUGAS (WITH PREREQUISITE RULE SELECTOR)       -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-add-task" aria-hidden="true" role="dialog" aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Buat tugas</span>
+                            <span class="sgd-fig-proj-appbar-sub"><?php echo esc_html( $view_proj->name ); ?></span>
+                        </div>
+                    </header>
+
+                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'todo-list' ) ); ?>" style="display:flex; flex-direction:column; flex:1; min-height:0; margin:0;">
+                        <input type="hidden" name="sgd_action" value="sgd_todo_save">
+                        <input type="hidden" name="sgd_todo_nonce" value="<?php echo esc_attr( $todo_nonce_ops ); ?>">
+                        <input type="hidden" name="return_page" value="pmo">
+                        <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                        <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                        <input type="hidden" name="status" value="open">
+                        <input type="hidden" name="prerequisite_rule" value="done_required">
+
+                        <div class="sgd-fig-detail-scroll">
+                            <div>
+                                <label class="sgd-form-label" for="sgd-vp-todo-title">Judul tugas *</label>
+                                <input type="text" id="sgd-vp-todo-title" name="title" class="sgd-form-input" placeholder="Contoh: Cuci unit indoor &amp; cek drainase" required>
+                            </div>
+
+                            <div>
+                                <label class="sgd-form-label" for="sgd-vp-todo-asgn">Ditugaskan kepada</label>
+                                <select id="sgd-vp-todo-asgn" name="assigned_to" class="sgd-form-select">
+                                    <option value="0">Semua Tim</option>
+                                    <?php foreach ( $all_users as $u ) : ?>
+                                        <option value="<?php echo (int) $u->ID; ?>"><?php echo esc_html( $u->display_name ); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <div class="sgd-fig-form-grid-2">
+                                <div>
+                                    <label class="sgd-form-label" for="sgd-vp-todo-dl">Tenggat (Opsional)</label>
+                                    <input type="date" id="sgd-vp-todo-dl" name="deadline" class="sgd-form-input" value="<?php echo esc_attr( ! empty( $view_proj->target_date ) && $view_proj->target_date !== '0000-00-00' ? $view_proj->target_date : '' ); ?>">
+                                </div>
+                                <div>
+                                    <label class="sgd-form-label" for="sgd-vp-todo-rwd">Imbalan (Gems)</label>
+                                    <input type="number" id="sgd-vp-todo-rwd" name="reward" class="sgd-form-input" value="200" min="0" step="50">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="sgd-form-label" for="sgd-vp-todo-prereq">Aturan prasyarat (Tugas yang harus terverifikasi lebih dulu)</label>
+                                <select id="sgd-vp-todo-prereq" name="prerequisite_todo_id" class="sgd-form-select">
+                                    <option value="0">Tanpa prasyarat — langsung siap dikerjakan</option>
+                                    <?php foreach ( $vp_todos as $idx_p => $pt ) : ?>
+                                        <option value="<?php echo (int) $pt->id; ?>">
+                                            Menunggu selesai: <?php echo (int) ( $idx_p + 1 ) . '. ' . esc_html( $pt->title ); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="sgd-fig-detail-footer">
+                            <button type="submit" class="sgd-fig-cta-lg">Simpan tugas</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 3: + CHECKLIST / TEMPLAT                                -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-template" aria-hidden="true" role="dialog" aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Checklist / templat</span>
+                            <span class="sgd-fig-proj-appbar-sub"><?php echo esc_html( $view_proj->name ); ?></span>
+                        </div>
+                    </header>
+
+                    <div class="sgd-fig-detail-scroll">
+                        <?php foreach ( $templates as $tpl ) : ?>
+                            <div class="sgd-fig-card" style="display:flex; flex-direction:column; gap:9px;">
+                                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+                                    <div>
+                                        <div style="font-size:15px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $tpl->name ); ?></div>
+                                        <?php if ( ! empty( $tpl->description ) ) : ?>
+                                            <div style="font-size:12.5px; color:var(--fig-muted); margin-top:2px;"><?php echo esc_html( $tpl->description ); ?></div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <span class="sgd-fig-pill is-green"><?php echo count( $tpl->items_list ); ?> tugas</span>
+                                </div>
+                                <ol style="margin:0; padding-left:18px; font-size:12.5px; color:var(--fig-ink); display:flex; flex-direction:column; gap:2px;">
+                                    <?php foreach ( $tpl->items_list as $step_txt ) : ?>
+                                        <li><?php echo esc_html( $step_txt ); ?></li>
+                                    <?php endforeach; ?>
+                                </ol>
+                                <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; flex-direction:column; gap:8px; margin:0; padding-top:8px; border-top:1px solid var(--fig-border);">
+                                    <input type="hidden" name="sgd_action" value="sgd_ops_apply_checklist_template">
+                                    <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                                    <input type="hidden" name="return_page" value="pmo">
+                                    <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                                    <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                                    <input type="hidden" name="template_id" value="<?php echo (int) $tpl->id; ?>">
+                                    <select name="assigned_to" class="sgd-form-select">
+                                        <option value="0">Ditugaskan ke: Semua Tim</option>
+                                        <?php foreach ( $all_users as $u ) : ?>
+                                            <option value="<?php echo (int) $u->ID; ?>"><?php echo esc_html( $u->display_name ); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <label style="display:flex; align-items:flex-start; gap:7px; font-size:12.5px; color:var(--fig-ink); cursor:pointer;">
+                                        <input type="checkbox" name="chain_prerequisites" value="1" checked style="margin-top:2px; accent-color:var(--fig-forest);">
+                                        <span>Aktifkan aturan prasyarat berurutan (1 siap, langkah berikutnya menunggu)</span>
+                                    </label>
+                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Terapkan ke proyek ini</button>
+                                </form>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div class="sgd-fig-detail-footer">
+                        <a href="<?php echo esc_url( $vp_ws_url ); ?>" class="sgd-fig-proj-outline-btn" style="min-height:44px; font-size:14px;">
+                            + Buat templat baru di Work Setup
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 4: TINJAU PERUBAHAN LINGKUP                             -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-scope" aria-hidden="true" role="dialog" aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Tinjau perubahan lingkup</span>
+                            <span class="sgd-fig-proj-appbar-sub"><?php echo esc_html( $view_proj->name ); ?></span>
+                        </div>
+                    </header>
+
+                    <div class="sgd-fig-detail-scroll">
+                        <?php if ( ! empty( $view_proj->scope_summary ) ) : ?>
+                            <div class="sgd-fig-proj-status-card">
+                                <strong style="font-size:12px; color:var(--fig-muted); text-transform:uppercase; letter-spacing:0.3px;">Lingkup saat ini</strong>
+                                <p class="sgd-fig-proj-status-line" style="color:var(--fig-ink); margin-top:2px;"><?php echo esc_html( $view_proj->scope_summary ); ?></p>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if ( ! empty( $vp_proj_changes ) ) : ?>
+                            <div class="sgd-fig-list-card">
+                                <?php foreach ( $vp_proj_changes as $pc_row ) : ?>
+                                    <div class="sgd-fig-list-row">
+                                        <div style="min-width:0; flex:1;">
+                                            <div class="sgd-fig-row-title"><?php echo esc_html( $pc_row->title ); ?></div>
+                                            <div class="sgd-fig-row-sub"><?php echo esc_html( ucfirst( (string) $pc_row->change_type ) ); ?><?php echo ! empty( $pc_row->reason ) ? ' · ' . esc_html( $pc_row->reason ) : ''; ?></div>
+                                        </div>
+                                        <span class="sgd-fig-pill <?php echo $pc_row->status === 'approved' ? 'is-green' : ( $pc_row->status === 'rejected' ? 'is-red' : 'is-amber' ); ?>">
+                                            <?php echo $pc_row->status === 'approved' ? 'Disetujui' : ( $pc_row->status === 'rejected' ? 'Ditolak' : 'Menunggu' ); ?>
+                                        </span>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+
+                        <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-form-card" style="margin:0;">
+                            <input type="hidden" name="sgd_action" value="sgd_ops_create_scope_change">
+                            <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                            <input type="hidden" name="return_page" value="pmo">
+                            <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                            <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                            <input type="hidden" name="change_type" value="scope">
+
+                            <strong style="font-size:14px; color:var(--fig-ink);">+ Ajukan perubahan lingkup</strong>
+                            <div>
+                                <label class="sgd-form-label">Judul perubahan *</label>
+                                <input type="text" name="change_title" class="sgd-form-input" placeholder="Contoh: Penambahan servis unit kamar kedua" required>
+                            </div>
+                            <div>
+                                <label class="sgd-form-label">Dampak biaya (Rp, opsional)</label>
+                                <input type="number" name="cost_delta" class="sgd-form-input" value="0" step="50000">
+                            </div>
+                            <div>
+                                <label class="sgd-form-label">Alasan perubahan</label>
+                                <textarea name="change_reason" rows="2" class="sgd-form-textarea" placeholder="Jelaskan alasan perubahan lingkup..."></textarea>
+                            </div>
+                            <button type="submit" class="sgd-fig-cta-lg">Kirim ke Management</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 5: TINJAU KESIAPAN PENUTUPAN                            -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-closure" aria-hidden="true" role="dialog" aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Tinjau kesiapan penutupan</span>
+                            <span class="sgd-fig-proj-appbar-sub"><?php echo esc_html( $view_proj->name ); ?></span>
+                        </div>
+                    </header>
+
+                    <div class="sgd-fig-detail-scroll">
+                        <div class="sgd-fig-list-card">
+                            <div class="sgd-fig-list-row">
+                                <div>
+                                    <div class="sgd-fig-row-title">Verifikasi seluruh tugas</div>
+                                    <div class="sgd-fig-row-sub"><?php echo (int) $vp_done_c; ?> dari <?php echo (int) $vp_total_c; ?> tugas telah terverifikasi</div>
+                                </div>
+                                <span class="sgd-fig-pill <?php echo ( $vp_total_c > 0 && $vp_done_c === $vp_total_c ) ? 'is-green' : 'is-amber'; ?>">
+                                    <?php echo ( $vp_total_c > 0 && $vp_done_c === $vp_total_c ) ? 'Lengkap' : 'Belum lengkap'; ?>
+                                </span>
+                            </div>
+                            <div class="sgd-fig-list-row">
+                                <div>
+                                    <div class="sgd-fig-row-title">Kendala lapangan</div>
+                                    <div class="sgd-fig-row-sub"><?php echo (int) $vp_blk_c; ?> tugas terblokir</div>
+                                </div>
+                                <span class="sgd-fig-pill <?php echo $vp_blk_c === 0 ? 'is-green' : 'is-red'; ?>">
+                                    <?php echo $vp_blk_c === 0 ? 'Aman' : 'Ada kendala'; ?>
+                                </span>
+                            </div>
+                            <div class="sgd-fig-list-row">
+                                <div>
+                                    <div class="sgd-fig-row-title">Keputusan perubahan lingkup</div>
+                                    <div class="sgd-fig-row-sub"><?php echo (int) $vp_pend_chg_cnt; ?> pengajuan menunggu Management</div>
+                                </div>
+                                <span class="sgd-fig-pill <?php echo $vp_pend_chg_cnt === 0 ? 'is-green' : 'is-amber'; ?>">
+                                    <?php echo $vp_pend_chg_cnt === 0 ? 'Bersih' : 'Menunggu'; ?>
+                                </span>
+                            </div>
+                        </div>
+
+                        <?php if ( ! $vp_billing_ready ) : ?>
+                            <div class="sgd-fig-proj-billing-note">
+                                <p class="sgd-fig-proj-billing-title">Penutupan &amp; penagihan belum siap</p>
+                                <p class="sgd-fig-proj-billing-desc">Selesaikan dan verifikasi seluruh tugas checklist sebelum mengajukan penutupan proyek.</p>
+                            </div>
+                        <?php else : ?>
+                            <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-form-card" style="margin:0;">
+                                <input type="hidden" name="sgd_action" value="sgd_ops_create_scope_change">
+                                <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                                <input type="hidden" name="return_page" value="pmo">
+                                <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                                <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                                <input type="hidden" name="change_type" value="closure">
+                                <input type="hidden" name="change_title" value="<?php echo esc_attr( 'Penutupan Proyek: ' . $view_proj->name ); ?>">
+                                <div>
+                                    <label class="sgd-form-label">Catatan serah terima &amp; bukti lengkap</label>
+                                    <textarea name="change_reason" rows="2" class="sgd-form-textarea" placeholder="Seluruh tugas terverifikasi dan siap ditutup..."></textarea>
+                                </div>
+                                <button type="submit" class="sgd-fig-cta-lg">Ajukan penutupan proyek</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 6: PENGATURAN & UBAH MODE (SIMPLE <-> ADVANCED)         -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-settings" aria-hidden="true" role="dialog" aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali">
+                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Pengaturan &amp; ubah mode</span>
+                            <span class="sgd-fig-proj-appbar-sub"><?php echo esc_html( $view_proj->name ); ?></span>
+                        </div>
+                    </header>
+
+                    <div class="sgd-fig-detail-scroll">
+                        <!-- MODE SWITCHER -->
+                        <div class="sgd-fig-card" style="display:flex; flex-direction:column; gap:8px;">
+                            <strong style="font-size:14.5px; color:var(--fig-ink);">Mode kompleksitas proyek</strong>
+                            <p style="margin:0; font-size:12.5px; color:var(--fig-muted); line-height:1.45;">
+                                <?php echo $vp_is_adv
+                                    ? 'Saat ini dalam Mode Advanced (Proyek lanjutan). Anda dapat kembali ke Mode Simple kapan saja.'
+                                    : 'Saat ini dalam Mode Simple (Proyek sederhana). Tingkatkan ke Mode Advanced untuk batch impor CSV & paket bertahap tanpa mengulang persetujuan lingkup.'; ?>
+                            </p>
+                            <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="margin:0;">
+                                <input type="hidden" name="sgd_action" value="sgd_ops_upgrade_project_mode">
+                                <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                                <input type="hidden" name="return_page" value="pmo">
+                                <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                                <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                                <input type="hidden" name="complexity_mode" value="<?php echo $vp_is_adv ? 'simple' : 'advanced'; ?>">
+                                <button type="submit" class="sgd-fig-proj-outline-btn" style="min-height:44px; font-size:14px;">
+                                    <?php echo $vp_is_adv ? 'Ubah ke Mode Simple (Proyek sederhana)' : 'Tingkatkan ke Mode Advanced (Proyek lanjutan)'; ?>
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- PROJECT METADATA FORM -->
+                        <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-form-card" style="margin:0;">
+                            <input type="hidden" name="sgd_action" value="sgd_ops_update_project_v2">
+                            <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                            <input type="hidden" name="return_page" value="pmo">
+                            <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                            <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                            <input type="hidden" name="project_mode" value="<?php echo esc_attr( (string) ( $view_proj->project_mode ?? 'simple' ) ); ?>">
+                            <input type="hidden" name="approval_status" value="<?php echo esc_attr( $vp_ap ?: 'approved' ); ?>">
+
+                            <strong style="font-size:14.5px; color:var(--fig-ink);">Detail operasional proyek</strong>
+                            <div>
+                                <label class="sgd-form-label">Lokasi / unit properti</label>
+                                <input type="text" name="client_property" class="sgd-form-input" value="<?php echo esc_attr( $vp_loc_str ); ?>" placeholder="Contoh: Unit 203">
+                            </div>
+                            <div class="sgd-fig-form-grid-2">
+                                <div>
+                                    <label class="sgd-form-label">Tanggal mulai</label>
+                                    <input type="date" name="start_date" class="sgd-form-input" value="<?php echo esc_attr( ( ! empty( $view_proj->start_date ) && $view_proj->start_date !== '0000-00-00' ) ? $view_proj->start_date : '' ); ?>">
+                                </div>
+                                <div>
+                                    <label class="sgd-form-label">Target selesai</label>
+                                    <input type="date" name="target_date" class="sgd-form-input" value="<?php echo esc_attr( ( ! empty( $view_proj->target_date ) && $view_proj->target_date !== '0000-00-00' ) ? $view_proj->target_date : '' ); ?>">
+                                </div>
+                            </div>
+                            <div class="sgd-fig-form-grid-2">
+                                <div>
+                                    <label class="sgd-form-label">PIC Proyek</label>
+                                    <select name="pic_user_id" class="sgd-form-select">
+                                        <?php foreach ( $all_users as $u ) : ?>
+                                            <option value="<?php echo (int) $u->ID; ?>" <?php selected( (int) $u->ID, $vp_pic ? (int) $vp_pic->ID : $user_id ); ?>><?php echo esc_html( $u->display_name ); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="sgd-form-label">Nilai kontrak (Rp)</label>
+                                    <input type="number" name="contract_value" class="sgd-form-input" value="<?php echo (int) ( $view_proj->contract_value ?? 0 ); ?>" min="0" step="100000">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="sgd-form-label">Judul checklist / ringkasan lingkup</label>
+                                <textarea name="scope_summary" rows="2" class="sgd-form-textarea"><?php echo esc_textarea( (string) ( $view_proj->scope_summary ?? '' ) ); ?></textarea>
+                            </div>
+                            <button type="submit" class="sgd-fig-cta-lg">Simpan pengaturan</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <script>
+            (function(){
+                var projTasks = <?php echo wp_json_encode( $vp_prereq_json ); ?>;
+                var typeLabels = <?php echo wp_json_encode( $vp_rule_type_labels ); ?>;
+                var activeCondNote = '';
+                var activeCondPic = '';
+
+                function closeAllProjSheets() {
+                    document.querySelectorAll('.sgd-fig-detail-overlay.open').forEach(function(el){
+                        el.classList.remove('open');
+                        el.setAttribute('aria-hidden', 'true');
+                    });
+                }
+                function openProjSheet(id) {
+                    closeAllProjSheets();
+                    var el = document.getElementById(id);
+                    if (el) {
+                        el.classList.add('open');
+                        el.setAttribute('aria-hidden', 'false');
+                    }
+                }
+                function getTaskMeta(id) {
+                    var tid = parseInt(id, 10) || 0;
+                    for (var i = 0; i < projTasks.length; i++) {
+                        if (projTasks[i].id === tid) return projTasks[i];
+                    }
+                    return null;
+                }
+                function syncPrereqPreview() {
+                    var refSel = document.getElementById('sgd-prereq-ref-select');
+                    var lgInp = document.getElementById('sgd-prereq-logic-input');
+                    var tpInp = document.getElementById('sgd-prereq-type-input');
+                    var titleEl = document.getElementById('sgd-prereq-cond-title');
+                    var subEl = document.getElementById('sgd-prereq-cond-sub');
+                    var pillEl = document.getElementById('sgd-prereq-cond-pill');
+                    if (!refSel || !lgInp || !tpInp || !titleEl || !subEl || !pillEl) return;
+
+                    var refId = parseInt(refSel.value, 10) || 0;
+                    var lg = lgInp.value === 'or' ? 'SALAH SATU (OR)' : 'SEMUA (AND)';
+                    var tpLbl = typeLabels[tpInp.value] || 'Tugas selesai';
+                    if (refId > 0) {
+                        var refObj = getTaskMeta(refId);
+                        titleEl.textContent = 'Kondisi 01 · ' + tpLbl;
+                        var extra = [];
+                        if (refObj) extra.push(refObj.num + '. ' + refObj.title);
+                        if (activeCondPic) extra.push('PIC ' + activeCondPic);
+                        if (activeCondNote) extra.push(activeCondNote);
+                        subEl.textContent = lg + ' · ' + (extra.length ? extra.join(' · ') : 'Prasyarat #' + refId);
+                        pillEl.textContent = 'Aktif';
+                        pillEl.className = 'sgd-fig-pill is-green';
+                    } else {
+                        titleEl.textContent = 'Kondisi 01 · ' + tpLbl;
+                        subEl.textContent = 'Belum ada prasyarat aktif — tugas langsung siap dikerjakan.';
+                        pillEl.textContent = 'Opsional';
+                        pillEl.className = 'sgd-fig-pill is-neutral';
+                    }
+                }
+                function loadPrereqForTask(taskId) {
+                    var tSel = document.getElementById('sgd-prereq-target-task');
+                    var refSel = document.getElementById('sgd-prereq-ref-select');
+                    var lgInp = document.getElementById('sgd-prereq-logic-input');
+                    var tpInp = document.getElementById('sgd-prereq-type-input');
+                    var subBar = document.getElementById('sgd-prereq-appbar-sub');
+                    var headEl = document.getElementById('sgd-prereq-heading');
+                    if (!tSel || !projTasks.length) {
+                        openProjSheet('sgd-proj-sheet-add-task');
+                        return;
+                    }
+                    var meta = getTaskMeta(taskId) || projTasks[0];
+                    tSel.value = String(meta.id);
+                    if (subBar) subBar.textContent = meta.num + '. ' + meta.title;
+                    if (headEl) headEl.textContent = meta.num + '. ' + meta.title;
+                    if (refSel) {
+                        Array.prototype.forEach.call(refSel.options, function(opt){
+                            opt.disabled = (parseInt(opt.value, 10) === meta.id);
+                        });
+                        refSel.value = String(meta.prereqId || 0);
+                    }
+                    var lg = (meta.logic === 'or') ? 'or' : 'and';
+                    if (lgInp) lgInp.value = lg;
+                    document.querySelectorAll('#sgd-prereq-logic-toggle .sgd-fig-logic-opt').forEach(function(b){
+                        b.classList.toggle('is-active', b.getAttribute('data-logic') === lg);
+                    });
+                    if (tpInp) tpInp.value = meta.ruleType || 'done_required';
+                    activeCondNote = '';
+                    activeCondPic = '';
+                    syncPrereqPreview();
+                    openProjSheet('sgd-proj-sheet-prereq');
+                }
+
+                document.querySelectorAll('[data-open-proj-sheet]').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        openProjSheet(btn.getAttribute('data-open-proj-sheet'));
+                    });
+                });
+                document.querySelectorAll('[data-switch-proj-sheet]').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        openProjSheet(btn.getAttribute('data-switch-proj-sheet'));
+                    });
+                });
+                document.querySelectorAll('[data-close-proj-sheet]').forEach(function(btn){
+                    btn.addEventListener('click', closeAllProjSheets);
+                });
+                document.querySelectorAll('[data-open-prereq-task]').forEach(function(card){
+                    card.addEventListener('click', function(){
+                        loadPrereqForTask(card.getAttribute('data-open-prereq-task'));
+                    });
+                    card.addEventListener('keydown', function(e){
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            loadPrereqForTask(card.getAttribute('data-open-prereq-task'));
+                        }
+                    });
+                });
+                document.querySelectorAll('[data-open-prereq-default]').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        var preferred = projTasks.length > 1 ? projTasks[1].id : (projTasks[0] ? projTasks[0].id : 0);
+                        loadPrereqForTask(preferred);
+                    });
+                });
+
+                var tSelMain = document.getElementById('sgd-prereq-target-task');
+                if (tSelMain) {
+                    tSelMain.addEventListener('change', function(){
+                        loadPrereqForTask(tSelMain.value);
+                    });
+                }
+                var refSelMain = document.getElementById('sgd-prereq-ref-select');
+                if (refSelMain) {
+                    refSelMain.addEventListener('change', syncPrereqPreview);
+                }
+                document.querySelectorAll('#sgd-prereq-logic-toggle .sgd-fig-logic-opt').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        var lg = btn.getAttribute('data-logic') === 'or' ? 'or' : 'and';
+                        var lgInp = document.getElementById('sgd-prereq-logic-input');
+                        if (lgInp) lgInp.value = lg;
+                        document.querySelectorAll('#sgd-prereq-logic-toggle .sgd-fig-logic-opt').forEach(function(b){
+                            b.classList.toggle('is-active', b === btn);
+                        });
+                        syncPrereqPreview();
+                    });
+                });
+
+                // Tambah prasyarat condition type selection (Figma 61:3719)
+                document.querySelectorAll('[data-cond-opt]').forEach(function(lbl){
+                    lbl.addEventListener('click', function(){
+                        document.querySelectorAll('[data-cond-opt]').forEach(function(x){ x.classList.toggle('is-active', x === lbl); });
+                    });
+                });
+                var applyCondBtn = document.getElementById('sgd-btn-apply-cond');
+                if (applyCondBtn) {
+                    applyCondBtn.addEventListener('click', function(){
+                        var checked = document.querySelector('input[name="tmp_prereq_type"]:checked');
+                        var tpInp = document.getElementById('sgd-prereq-type-input');
+                        var picEl = document.getElementById('sgd-tmp-cond-pic');
+                        var noteEl = document.getElementById('sgd-tmp-cond-note');
+                        if (tpInp && checked) tpInp.value = checked.value;
+                        activeCondPic = picEl ? picEl.value : '';
+                        activeCondNote = noteEl ? noteEl.value.trim() : '';
+                        syncPrereqPreview();
+                        openProjSheet('sgd-proj-sheet-prereq');
+                    });
+                }
+
+                document.querySelectorAll('.sgd-fig-detail-overlay').forEach(function(ov){
+                    ov.addEventListener('click', function(e){
+                        if (e.target === ov) closeAllProjSheets();
+                    });
+                });
+                document.addEventListener('keydown', function(e){
+                    if (e.key === 'Escape') closeAllProjSheets();
+                });
+            })();
+            </script>
         <?php endif; ?>
 
     <?php else :
@@ -754,7 +1695,6 @@ if ( ! $can_manage ) {
             <?php endif; ?>
         </div>
     </section>
-    <?php endif; ?>
 
     <!-- PAKET PENAGIHAN (PMO -> FINANCE) -->
     <section>
@@ -825,6 +1765,7 @@ if ( ! $can_manage ) {
             <?php endif; ?>
         </div>
     </section>
+    <?php endif; ?>
 
 <?php elseif ( $page_mode === 'finance' ) :
     // =========================================================================
