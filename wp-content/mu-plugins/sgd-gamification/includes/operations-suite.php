@@ -299,6 +299,69 @@ function sgd_validate_registered_project( $project_id ) {
     ];
 }
 
+/**
+ * Seed default JOB-01 5-step maintenance checklist matching Figma 61:3639 graph:
+ *  1. Inspeksi awal (Level E, ready)
+ *  2. Bersihkan indoor (Level F, waits for #1 verified)
+ *  3. Bersihkan outdoor (Level F, waits for #1 verified — parallel with #2)
+ *  4. Uji fungsi (Level E, waits for #2 AND #3 verified)
+ *  5. Buat laporan hasil (Level E, waits for #4 verified)
+ */
+function sgd_seed_default_job01_checklist( $project_id, $target_dt, $user_id, $now, $assigned_to = 0 ) {
+    global $wpdb;
+    $project_id = (int) $project_id;
+    if ( $project_id <= 0 ) {
+        return [];
+    }
+    if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+        sgd_ensure_todo_list_schema();
+    }
+    $t_todo = $wpdb->prefix . 'sgd_todo_list';
+    $defs   = [
+        [ 'title' => 'Inspeksi awal',      'min_level' => 4, 'deps' => [] ],
+        [ 'title' => 'Bersihkan indoor',   'min_level' => 1, 'deps' => [ 0 ] ],
+        [ 'title' => 'Bersihkan outdoor',  'min_level' => 1, 'deps' => [ 0 ] ],
+        [ 'title' => 'Uji fungsi',         'min_level' => 4, 'deps' => [ 1, 2 ] ],
+        [ 'title' => 'Buat laporan hasil', 'min_level' => 4, 'deps' => [ 3 ] ],
+    ];
+    $inserted_ids = [];
+    foreach ( $defs as $idx => $def ) {
+        $conds = [];
+        foreach ( $def['deps'] as $dep_idx ) {
+            if ( ! empty( $inserted_ids[ $dep_idx ] ) ) {
+                $conds[] = [
+                    'type'        => 'verified_required',
+                    'ref_todo_id' => (int) $inserted_ids[ $dep_idx ],
+                    'pic'         => '',
+                    'note'        => '',
+                    'met'         => false,
+                ];
+            }
+        }
+        $first_ref = ! empty( $conds ) ? (int) $conds[0]['ref_todo_id'] : 0;
+        $wpdb->insert( $t_todo, [
+            'title'                        => $def['title'],
+            'project_id'                   => $project_id,
+            'guild_id'                     => 0,
+            'assigned_to'                  => max( 0, (int) $assigned_to ),
+            'reward'                       => 200,
+            'deadline'                     => $target_dt ?: null,
+            'is_urgent'                    => 0,
+            'min_level'                    => (int) $def['min_level'],
+            'status'                       => 'open',
+            'help_status'                  => 'none',
+            'prerequisite_todo_id'         => $first_ref,
+            'prerequisite_rule'            => ! empty( $conds ) ? 'and:verified_required' : null,
+            'prerequisite_conditions_json' => ! empty( $conds ) ? wp_json_encode( $conds ) : null,
+            'created_by'                   => (int) $user_id,
+            'created_at'                   => $now,
+            'updated_at'                   => $now,
+        ] );
+        $inserted_ids[ $idx ] = (int) $wpdb->insert_id;
+    }
+    return $inserted_ids;
+}
+
 add_action( 'init', 'sgd_handle_operations_suite_actions', 12 );
 function sgd_handle_operations_suite_actions() {
     if ( ! isset( $_POST['sgd_action'] ) ) {
@@ -322,6 +385,7 @@ function sgd_handle_operations_suite_actions() {
         'sgd_ops_finance_mark_paid',
         'sgd_ops_import_todo_csv',
         'sgd_ops_save_prerequisite_rule',
+        'sgd_ops_assign_checklist_task',
     ];
     if ( ! in_array( $action, $ops_actions, true ) ) {
         return;
@@ -459,39 +523,9 @@ function sgd_handle_operations_suite_actions() {
         ] );
         $new_pid = (int) $wpdb->insert_id;
 
-        // Auto-seed JOB-01 default maintenance checklist when Simple project is activated (Figma 61:3540)
+        // Auto-seed JOB-01 default maintenance checklist when Simple project is activated (Figma 61:3540 & 61:3639)
         if ( $approval_st === 'approved' && $complexity === 'simple' && ! empty( $_POST['seed_default_job01'] ) ) {
-            if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
-                sgd_ensure_todo_list_schema();
-            }
-            $job01_steps = [
-                'Inspeksi awal',
-                'Bersihkan indoor',
-                'Bersihkan outdoor',
-                'Uji fungsi',
-                'Buat laporan hasil',
-            ];
-            $prev_tid = 0;
-            foreach ( $job01_steps as $st_lbl ) {
-                $wpdb->insert( $wpdb->prefix . 'sgd_todo_list', [
-                    'title'                => $st_lbl,
-                    'project_id'           => $new_pid,
-                    'guild_id'             => 0,
-                    'assigned_to'          => 0,
-                    'reward'               => 200,
-                    'deadline'             => $target_dt,
-                    'is_urgent'            => 0,
-                    'min_level'            => 1,
-                    'status'               => 'open',
-                    'help_status'          => 'none',
-                    'prerequisite_todo_id' => $prev_tid > 0 ? $prev_tid : 0,
-                    'prerequisite_rule'    => $prev_tid > 0 ? 'and:done_required' : null,
-                    'created_by'           => $user_id,
-                    'created_at'           => $now,
-                    'updated_at'           => $now,
-                ] );
-                $prev_tid = (int) $wpdb->insert_id;
-            }
+            sgd_seed_default_job01_checklist( $new_pid, $target_dt, $user_id, $now );
         }
 
         $comp_lbl = ( $complexity === 'advanced' ) ? 'Advanced' : 'Simple';
@@ -558,28 +592,7 @@ function sgd_handle_operations_suite_actions() {
                     $t_todo_chk = $wpdb->prefix . 'sgd_todo_list';
                     $existing_c = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$t_todo_chk` WHERE project_id = %d", $pid ) );
                     if ( $existing_c === 0 ) {
-                        $job01_steps = [ 'Inspeksi awal', 'Bersihkan indoor', 'Bersihkan outdoor', 'Uji fungsi', 'Buat laporan hasil' ];
-                        $prev_tid = 0;
-                        foreach ( $job01_steps as $st_lbl ) {
-                            $wpdb->insert( $t_todo_chk, [
-                                'title'                => $st_lbl,
-                                'project_id'           => $pid,
-                                'guild_id'             => 0,
-                                'assigned_to'          => 0,
-                                'reward'               => 200,
-                                'deadline'             => ! empty( $proj->target_date ) ? $proj->target_date : null,
-                                'is_urgent'            => 0,
-                                'min_level'            => 1,
-                                'status'               => 'open',
-                                'help_status'          => 'none',
-                                'prerequisite_todo_id' => $prev_tid > 0 ? $prev_tid : 0,
-                                'prerequisite_rule'    => $prev_tid > 0 ? 'and:done_required' : null,
-                                'created_by'           => $user_id,
-                                'created_at'           => $now,
-                                'updated_at'           => $now,
-                            ] );
-                            $prev_tid = (int) $wpdb->insert_id;
-                        }
+                        sgd_seed_default_job01_checklist( $pid, ! empty( $proj->target_date ) ? $proj->target_date : null, $user_id, $now );
                     }
                 }
                 sgd_set_flash( 'celebration', "✅ Proyek \"{$proj->name}\" disetujui & diaktifkan!" );
@@ -659,31 +672,44 @@ function sgd_handle_operations_suite_actions() {
         if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
             sgd_ensure_todo_list_schema();
         }
-        $t_todo = $wpdb->prefix . 'sgd_todo_list';
-        $prev_id = 0;
-        $created = 0;
-        foreach ( $steps as $step_title ) {
-            $st = trim( (string) $step_title );
-            if ( $st === '' ) continue;
-            $wpdb->insert( $t_todo, [
-                'title'                => $st,
-                'project_id'           => $project_id,
-                'guild_id'             => 0,
-                'assigned_to'          => $assigned_to,
-                'reward'               => (int) $tpl->default_reward,
-                'deadline'             => $deadline,
-                'is_urgent'            => 0,
-                'min_level'            => 1,
-                'status'               => 'open',
-                'help_status'          => 'none',
-                'prerequisite_todo_id' => ( $chain_prereq && $prev_id > 0 ) ? $prev_id : 0,
-                'prerequisite_rule'    => ( $chain_prereq && $prev_id > 0 ) ? 'done_required' : null,
-                'created_by'           => $user_id,
-                'created_at'           => $now,
-                'updated_at'           => $now,
-            ] );
-            $prev_id = (int) $wpdb->insert_id;
-            $created++;
+        if ( $chain_prereq && stripos( (string) $tpl->name, 'JOB-01' ) !== false && count( $steps ) === 5 ) {
+            $seeded  = sgd_seed_default_job01_checklist( $project_id, $deadline, $user_id, $now, $assigned_to );
+            $created = count( $seeded );
+        } else {
+            $t_todo  = $wpdb->prefix . 'sgd_todo_list';
+            $prev_id = 0;
+            $created = 0;
+            foreach ( $steps as $step_title ) {
+                $st = trim( (string) $step_title );
+                if ( $st === '' ) continue;
+                $conds = ( $chain_prereq && $prev_id > 0 ) ? [ [
+                    'type'        => 'verified_required',
+                    'ref_todo_id' => $prev_id,
+                    'pic'         => '',
+                    'note'        => '',
+                    'met'         => false,
+                ] ] : [];
+                $wpdb->insert( $t_todo, [
+                    'title'                        => $st,
+                    'project_id'                   => $project_id,
+                    'guild_id'                     => 0,
+                    'assigned_to'                  => $assigned_to,
+                    'reward'                       => (int) $tpl->default_reward,
+                    'deadline'                     => $deadline,
+                    'is_urgent'                    => 0,
+                    'min_level'                    => 1,
+                    'status'                       => 'open',
+                    'help_status'                  => 'none',
+                    'prerequisite_todo_id'         => ( $chain_prereq && $prev_id > 0 ) ? $prev_id : 0,
+                    'prerequisite_rule'            => ( $chain_prereq && $prev_id > 0 ) ? 'and:verified_required' : null,
+                    'prerequisite_conditions_json' => ! empty( $conds ) ? wp_json_encode( $conds ) : null,
+                    'created_by'                   => $user_id,
+                    'created_at'                   => $now,
+                    'updated_at'                   => $now,
+                ] );
+                $prev_id = (int) $wpdb->insert_id;
+                $created++;
+            }
         }
         $chain_msg = $chain_prereq ? ' (berurutan dengan prasyarat otomatis)' : '';
         sgd_set_flash( 'celebration', "✅ {$created} tugas dari templat \"{$tpl->name}\" berhasil dibuat{$chain_msg}!" );
@@ -948,12 +974,13 @@ function sgd_handle_operations_suite_actions() {
         exit;
     }
 
-    // 13. Save Task Prerequisite Rule (Figma 61:3680 Prasyarat tugas & 61:3719 Tambah prasyarat)
+    // 13. Save Task Prerequisite Rule — Multi-condition AND / OR (Figma 61:3680, 61:3719, 61:3755)
     if ( $action === 'sgd_ops_save_prerequisite_rule' ) {
-        $todo_id    = max( 0, (int) ( $_POST['todo_id'] ?? 0 ) );
-        $prereq_id  = max( 0, (int) ( $_POST['prerequisite_todo_id'] ?? 0 ) );
-        $logic      = sanitize_key( $_POST['prereq_logic'] ?? 'and' );
-        $cond_type  = sanitize_key( $_POST['prereq_type'] ?? 'done_required' );
+        $todo_id     = max( 0, (int) ( $_POST['todo_id'] ?? 0 ) );
+        $prereq_id   = max( 0, (int) ( $_POST['prerequisite_todo_id'] ?? 0 ) );
+        $logic       = sanitize_key( $_POST['prereq_logic'] ?? 'and' );
+        $cond_type   = sanitize_key( $_POST['prereq_type'] ?? 'done_required' );
+        $raw_conds   = wp_unslash( $_POST['conditions_json'] ?? '' );
         $valid_types = [ 'done_required', 'verified_required', 'material_ready', 'authorization', 'schedule_ready' ];
 
         if ( ! in_array( $logic, [ 'and', 'or' ], true ) ) {
@@ -975,42 +1002,132 @@ function sgd_handle_operations_suite_actions() {
             exit;
         }
 
-        if ( $prereq_id > 0 && $prereq_id === $todo_id ) {
-            sgd_set_flash( 'error', '⚠️ Validasi dependensi: tugas tidak boleh menjadi prasyarat untuk dirinya sendiri.' );
-            wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => (int) $target->project_id, 'view' => 'checklist' ], home_url( '/' ) ) );
-            exit;
+        $clean_conds = [];
+        if ( is_string( $raw_conds ) && trim( $raw_conds ) !== '' ) {
+            $decoded = json_decode( $raw_conds, true );
+            if ( is_array( $decoded ) ) {
+                foreach ( $decoded as $c ) {
+                    if ( ! is_array( $c ) ) {
+                        continue;
+                    }
+                    $ct = sanitize_key( $c['type'] ?? 'done_required' );
+                    if ( ! in_array( $ct, $valid_types, true ) ) {
+                        $ct = 'done_required';
+                    }
+                    $cref = max( 0, (int) ( $c['ref_todo_id'] ?? 0 ) );
+                    if ( in_array( $ct, [ 'done_required', 'verified_required' ], true ) ) {
+                        if ( $cref <= 0 ) {
+                            continue;
+                        }
+                    } else {
+                        $cref = 0;
+                    }
+                    $clean_conds[] = [
+                        'type'        => $ct,
+                        'ref_todo_id' => $cref,
+                        'pic'         => sanitize_text_field( (string) ( $c['pic'] ?? '' ) ),
+                        'note'        => sanitize_text_field( (string) ( $c['note'] ?? '' ) ),
+                        'met'         => ! empty( $c['met'] ),
+                    ];
+                }
+            }
+        } elseif ( $prereq_id > 0 ) {
+            $clean_conds[] = [
+                'type'        => in_array( $cond_type, [ 'done_required', 'verified_required' ], true ) ? $cond_type : 'done_required',
+                'ref_todo_id' => $prereq_id,
+                'pic'         => '',
+                'note'        => '',
+                'met'         => false,
+            ];
         }
 
-        // Cycle prevention: walk upstream prerequisites from $prereq_id
-        if ( $prereq_id > 0 ) {
-            $seen = [ $todo_id => true ];
-            $cursor = $prereq_id;
+        // Validate self-dependency & circular dependencies across all task references
+        $ref_ids_to_check = [];
+        foreach ( $clean_conds as $cc ) {
+            if ( $cc['ref_todo_id'] > 0 ) {
+                if ( (int) $cc['ref_todo_id'] === $todo_id ) {
+                    sgd_set_flash( 'error', '⚠️ Validasi dependensi: tugas tidak boleh bergantung pada dirinya sendiri.' );
+                    wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => (int) $target->project_id, 'view' => 'checklist' ], home_url( '/' ) ) );
+                    exit;
+                }
+                $ref_ids_to_check[] = (int) $cc['ref_todo_id'];
+            }
+        }
+
+        if ( ! empty( $ref_ids_to_check ) ) {
+            $proj_rows = (array) $wpdb->get_results( $wpdb->prepare(
+                "SELECT id, prerequisite_todo_id, prerequisite_conditions_json FROM `$t_todo` WHERE project_id = %d",
+                (int) $target->project_id
+            ) );
+            $adj = [];
+            foreach ( $proj_rows as $pr_row ) {
+                $rid = (int) $pr_row->id;
+                if ( $rid === $todo_id ) {
+                    continue;
+                }
+                $edges = [];
+                if ( ! empty( $pr_row->prerequisite_conditions_json ) && function_exists( 'sgd_parse_todo_prerequisite_conditions' ) ) {
+                    $p_meta = sgd_parse_todo_prerequisite_conditions( $pr_row );
+                    foreach ( $p_meta['conditions'] as $pm_c ) {
+                        if ( ! empty( $pm_c['ref_todo_id'] ) ) {
+                            $edges[] = (int) $pm_c['ref_todo_id'];
+                        }
+                    }
+                } elseif ( (int) $pr_row->prerequisite_todo_id > 0 ) {
+                    $edges[] = (int) $pr_row->prerequisite_todo_id;
+                }
+                $adj[ $rid ] = array_values( array_unique( $edges ) );
+            }
+            $adj[ $todo_id ] = array_values( array_unique( $ref_ids_to_check ) );
+
+            // BFS from every ref_todo_id to verify none can reach $todo_id
+            $queue     = $adj[ $todo_id ];
+            $visited   = [];
             $has_cycle = false;
-            for ( $hop = 0; $hop < 20 && $cursor > 0; $hop++ ) {
-                if ( isset( $seen[ $cursor ] ) ) {
+            while ( ! empty( $queue ) ) {
+                $curr = (int) array_shift( $queue );
+                if ( $curr === $todo_id ) {
                     $has_cycle = true;
                     break;
                 }
-                $seen[ $cursor ] = true;
-                $cursor = (int) $wpdb->get_var( $wpdb->prepare( "SELECT prerequisite_todo_id FROM `$t_todo` WHERE id = %d", $cursor ) );
+                if ( isset( $visited[ $curr ] ) ) {
+                    continue;
+                }
+                $visited[ $curr ] = true;
+                foreach ( ( $adj[ $curr ] ?? [] ) as $nxt ) {
+                    if ( ! isset( $visited[ $nxt ] ) ) {
+                        $queue[] = (int) $nxt;
+                    }
+                }
             }
             if ( $has_cycle ) {
-                sgd_set_flash( 'error', '⚠️ Validasi dependensi: aturan ini membentuk ketergantungan melingkar (circular dependency).' );
+                sgd_set_flash( 'error', '⚠️ Validasi dependensi: tugas tidak boleh bergantung pada dirinya sendiri atau membentuk siklus.' );
                 wp_safe_redirect( add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => (int) $target->project_id, 'view' => 'checklist' ], home_url( '/' ) ) );
                 exit;
             }
         }
 
-        $rule_val = ( $prereq_id > 0 ) ? ( $logic . ':' . $cond_type ) : null;
+        $first_task_ref = 0;
+        foreach ( $clean_conds as $cc ) {
+            if ( $cc['ref_todo_id'] > 0 ) {
+                $first_task_ref = (int) $cc['ref_todo_id'];
+                break;
+            }
+        }
+        $first_type = ! empty( $clean_conds ) ? $clean_conds[0]['type'] : $cond_type;
+        $rule_val   = ! empty( $clean_conds ) ? ( $logic . ':' . $first_type ) : null;
+        $json_val   = ! empty( $clean_conds ) ? wp_json_encode( $clean_conds ) : null;
+
         $wpdb->update( $t_todo, [
-            'prerequisite_todo_id' => $prereq_id,
-            'prerequisite_rule'    => $rule_val,
-            'updated_at'           => $now,
+            'prerequisite_todo_id'         => $first_task_ref,
+            'prerequisite_rule'            => $rule_val,
+            'prerequisite_conditions_json' => $json_val,
+            'updated_at'                   => $now,
         ], [ 'id' => $todo_id ] );
 
-        if ( $prereq_id > 0 ) {
+        if ( ! empty( $clean_conds ) ) {
             $mode_lbl = ( $logic === 'or' ) ? 'SALAH SATU (OR)' : 'SEMUA (AND)';
-            sgd_set_flash( 'celebration', "✅ Aturan prasyarat ({$mode_lbl}) untuk \"{$target->title}\" berhasil disimpan." );
+            sgd_set_flash( 'celebration', '✅ Aturan prasyarat (' . count( $clean_conds ) . " kondisi · {$mode_lbl}) untuk \"{$target->title}\" berhasil disimpan." );
         } else {
             sgd_set_flash( 'success', "✅ Prasyarat dihapus — \"{$target->title}\" sekarang langsung siap dikerjakan." );
         }
@@ -1018,6 +1135,46 @@ function sgd_handle_operations_suite_actions() {
         $ret = ( $return_page === 'pmo' && (int) $target->project_id > 0 )
             ? add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => (int) $target->project_id, 'view' => 'checklist' ], home_url( '/' ) )
             : $redirect_url;
+        wp_safe_redirect( $ret );
+        exit;
+    }
+
+    // 14. Assign / Confirm Checklist Task Handoff (Figma 61:3784 — Penugasan dikonfirmasi)
+    if ( $action === 'sgd_ops_assign_checklist_task' ) {
+        $todo_id     = max( 0, (int) ( $_POST['todo_id'] ?? 0 ) );
+        $assigned_to = max( 0, (int) ( $_POST['assigned_to'] ?? 0 ) );
+        $rank_letter = sanitize_text_field( wp_unslash( $_POST['rank_letter'] ?? 'E' ) );
+        $min_lv      = function_exists( 'sgd_todo_rank_letter_to_level' ) ? sgd_todo_rank_letter_to_level( $rank_letter ) : 1;
+        $deadline    = function_exists( 'sgd_sanitize_todo_deadline' ) ? sgd_sanitize_todo_deadline( $_POST['deadline'] ?? '' ) : null;
+
+        if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+            sgd_ensure_todo_list_schema();
+        }
+        $t_todo = $wpdb->prefix . 'sgd_todo_list';
+        $target = $wpdb->get_row( $wpdb->prepare( "SELECT id, title, project_id FROM `$t_todo` WHERE id = %d", $todo_id ) );
+        if ( ! $target ) {
+            sgd_set_flash( 'error', '⚠️ Tugas checklist tidak ditemukan.' );
+            wp_safe_redirect( $redirect_url );
+            exit;
+        }
+
+        $wpdb->update( $t_todo, [
+            'assigned_to' => $assigned_to,
+            'min_level'   => $min_lv,
+            'deadline'    => $deadline,
+            'updated_at'  => $now,
+        ], [ 'id' => $todo_id ] );
+
+        $pic_u   = $assigned_to > 0 ? get_user_by( 'id', $assigned_to ) : null;
+        $pic_lbl = $pic_u ? $pic_u->display_name : 'Semua Tim';
+        sgd_set_flash( 'celebration', "✅ Penugasan tercatat: \"{$target->title}\" ditugaskan kepada {$pic_lbl}." );
+
+        $ret = add_query_arg( [
+            'sgd_page'    => 'pmo',
+            'project_id'  => (int) $target->project_id,
+            'view'        => 'assign',
+            'assign_todo' => (int) $target->id,
+        ], home_url( '/' ) );
         wp_safe_redirect( $ret );
         exit;
     }

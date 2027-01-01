@@ -40,6 +40,7 @@ function sgd_install_todo_list_table() {
         verification_notes TEXT DEFAULT NULL,
         prerequisite_todo_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
         prerequisite_rule VARCHAR(40) DEFAULT NULL,
+        prerequisite_conditions_json TEXT DEFAULT NULL,
         status VARCHAR(30) NOT NULL DEFAULT 'open',
         help_status VARCHAR(20) NOT NULL DEFAULT 'none',
         help_requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -142,14 +143,40 @@ function sgd_ensure_todo_list_schema() {
     if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'prerequisite_rule'" ) ) {
         $wpdb->query( "ALTER TABLE `$table` ADD COLUMN prerequisite_rule VARCHAR(40) DEFAULT NULL AFTER prerequisite_todo_id" );
     }
+    if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `$table` LIKE 'prerequisite_conditions_json'" ) ) {
+        $wpdb->query( "ALTER TABLE `$table` ADD COLUMN prerequisite_conditions_json TEXT DEFAULT NULL AFTER prerequisite_rule" );
+    }
 }
 
 /**
- * Evaluate whether a To Do item is gated by an unfinished prerequisite task (Figma Prasyarat tugas).
+ * Convert numeric min_level <-> Quest Rank letter (F..S) used in Figma Simple Project screens.
  */
-function sgd_get_todo_prerequisite_lock( $item ) {
-    $pid  = is_object( $item ) ? (int) ( $item->prerequisite_todo_id ?? 0 ) : (int) ( $item['prerequisite_todo_id'] ?? 0 );
-    $rule = is_object( $item ) ? (string) ( $item->prerequisite_rule ?? '' ) : (string) ( $item['prerequisite_rule'] ?? '' );
+function sgd_todo_level_to_rank_letter( $min_level ) {
+    $lv = max( 1, (int) $min_level );
+    if ( $lv >= 20 ) return 'S';
+    if ( $lv >= 15 ) return 'A';
+    if ( $lv >= 10 ) return 'B';
+    if ( $lv >= 8 )  return 'C';
+    if ( $lv >= 6 )  return 'D';
+    if ( $lv >= 4 )  return 'E';
+    return 'F';
+}
+
+function sgd_todo_rank_letter_to_level( $rank ) {
+    $map = [ 'F' => 1, 'E' => 4, 'D' => 6, 'C' => 8, 'B' => 10, 'A' => 15, 'S' => 20 ];
+    $key = strtoupper( trim( (string) $rank ) );
+    return $map[ $key ] ?? 1;
+}
+
+/**
+ * Parse normalized multi-condition prerequisite rules for a To Do item (Figma 61:3680 / 61:3719 / 61:3755).
+ * Falls back cleanly to single prerequisite_todo_id + prerequisite_rule when JSON is empty.
+ */
+function sgd_parse_todo_prerequisite_conditions( $item ) {
+    $pid      = is_object( $item ) ? (int) ( $item->prerequisite_todo_id ?? 0 ) : (int) ( $item['prerequisite_todo_id'] ?? 0 );
+    $rule     = is_object( $item ) ? (string) ( $item->prerequisite_rule ?? '' ) : (string) ( $item['prerequisite_rule'] ?? '' );
+    $raw_json = is_object( $item ) ? (string) ( $item->prerequisite_conditions_json ?? '' ) : (string) ( $item['prerequisite_conditions_json'] ?? '' );
+
     $logic = 'and';
     $type  = 'done_required';
     if ( $rule !== '' ) {
@@ -165,32 +192,173 @@ function sgd_get_todo_prerequisite_lock( $item ) {
             $type = sanitize_key( $rule );
         }
     }
-    if ( $pid <= 0 ) {
-        return [ 'locked' => false, 'prereq_title' => '', 'reason' => '', 'logic' => $logic, 'rule_type' => $type ];
+
+    $valid_types = [ 'done_required', 'verified_required', 'material_ready', 'authorization', 'schedule_ready' ];
+    if ( ! in_array( $type, $valid_types, true ) ) {
+        $type = 'done_required';
     }
+
+    $conds = [];
+    if ( $raw_json !== '' ) {
+        $decoded = json_decode( $raw_json, true );
+        if ( is_array( $decoded ) ) {
+            foreach ( $decoded as $c ) {
+                if ( ! is_array( $c ) ) {
+                    continue;
+                }
+                $c_type = sanitize_key( $c['type'] ?? 'done_required' );
+                if ( ! in_array( $c_type, $valid_types, true ) ) {
+                    $c_type = 'done_required';
+                }
+                $c_ref = max( 0, (int) ( $c['ref_todo_id'] ?? 0 ) );
+                if ( in_array( $c_type, [ 'done_required', 'verified_required' ], true ) && $c_ref <= 0 ) {
+                    continue;
+                }
+                $conds[] = [
+                    'type'        => $c_type,
+                    'ref_todo_id' => in_array( $c_type, [ 'done_required', 'verified_required' ], true ) ? $c_ref : 0,
+                    'pic'         => sanitize_text_field( (string) ( $c['pic'] ?? '' ) ),
+                    'note'        => sanitize_text_field( (string) ( $c['note'] ?? '' ) ),
+                    'met'         => ! empty( $c['met'] ),
+                ];
+            }
+        }
+    }
+
+    if ( empty( $conds ) && $pid > 0 ) {
+        $conds[] = [
+            'type'        => in_array( $type, [ 'done_required', 'verified_required' ], true ) ? $type : 'done_required',
+            'ref_todo_id' => $pid,
+            'pic'         => '',
+            'note'        => '',
+            'met'         => false,
+        ];
+    }
+
+    return [
+        'logic'      => $logic,
+        'rule_type'  => ! empty( $conds ) ? $conds[0]['type'] : $type,
+        'conditions' => $conds,
+    ];
+}
+
+/**
+ * Evaluate whether a To Do item is gated by unfinished prerequisite conditions (Figma Prasyarat tugas & Tiga kondisi).
+ * Note: Per Figma 61:3755, technician UI only receives human-readable reason & PIC, not internal rule graph jargon.
+ */
+function sgd_get_todo_prerequisite_lock( $item ) {
+    $parsed = sgd_parse_todo_prerequisite_conditions( $item );
+    $logic  = $parsed['logic'];
+    $type   = $parsed['rule_type'];
+    $conds  = $parsed['conditions'];
+
+    if ( empty( $conds ) ) {
+        return [
+            'locked'       => false,
+            'prereq_title' => '',
+            'reason'       => '',
+            'logic'        => $logic,
+            'rule_type'    => $type,
+            'conditions'   => [],
+        ];
+    }
+
     global $wpdb;
-    $table = $wpdb->prefix . 'sgd_todo_list';
-    $pre   = $wpdb->get_row( $wpdb->prepare( "SELECT id, title, status, verified_at FROM `$table` WHERE id = %d", $pid ) );
-    if ( ! $pre ) {
-        return [ 'locked' => false, 'prereq_title' => '', 'reason' => '', 'logic' => $logic, 'rule_type' => $type ];
+    $table   = $wpdb->prefix . 'sgd_todo_list';
+    $ref_ids = [];
+    foreach ( $conds as $c ) {
+        if ( ! empty( $c['ref_todo_id'] ) ) {
+            $ref_ids[] = (int) $c['ref_todo_id'];
+        }
     }
-    $is_done = ( $pre->status === 'closed' );
-    if ( $type === 'verified_required' ) {
-        $is_met = ( $is_done && ! empty( $pre->verified_at ) ) || $is_done;
-        $label  = 'Menunggu prasyarat terverifikasi: ';
-    } else {
-        $is_met = $is_done;
-        $label  = 'Menunggu prasyarat selesai: ';
+    $refs_by_id = [];
+    if ( ! empty( $ref_ids ) ) {
+        $in_sql = implode( ',', array_map( 'intval', array_unique( $ref_ids ) ) );
+        $rows   = (array) $wpdb->get_results( "SELECT id, title, status, verified_at, assigned_to FROM `$table` WHERE id IN ($in_sql)" );
+        foreach ( $rows as $r ) {
+            $refs_by_id[ (int) $r->id ] = $r;
+        }
     }
-    if ( $is_met ) {
-        return [ 'locked' => false, 'prereq_title' => (string) $pre->title, 'reason' => '', 'logic' => $logic, 'rule_type' => $type ];
+
+    $ext_defaults = [
+        'material_ready' => 'Material / peralatan siap',
+        'authorization'  => 'Otorisasi disetujui',
+        'schedule_ready' => 'Waktu / jadwal terpenuhi',
+    ];
+
+    $evaluated    = [];
+    $unmet_labels = [];
+    $all_titles   = [];
+    $met_count    = 0;
+
+    foreach ( $conds as $c ) {
+        $c_type = $c['type'];
+        $c_ref  = (int) $c['ref_todo_id'];
+        $is_met = false;
+        $label  = '';
+        $pic    = trim( (string) $c['pic'] );
+
+        if ( in_array( $c_type, [ 'done_required', 'verified_required' ], true ) ) {
+            if ( ! isset( $refs_by_id[ $c_ref ] ) ) {
+                // Referenced task was deleted -> treat condition as met so task isn't orphaned
+                $is_met = true;
+                $label  = '#' . $c_ref;
+            } else {
+                $pre    = $refs_by_id[ $c_ref ];
+                $label  = (string) $pre->title;
+                if ( $c_type === 'verified_required' ) {
+                    $is_met = ( $pre->status === 'closed' );
+                } else {
+                    $is_met = in_array( $pre->status, [ 'closed', 'pending_verification' ], true );
+                }
+                if ( $pic === '' && ! empty( $pre->assigned_to ) ) {
+                    $u_pre = get_user_by( 'id', (int) $pre->assigned_to );
+                    if ( $u_pre ) {
+                        $pic = $u_pre->display_name;
+                    }
+                }
+            }
+        } else {
+            $is_met = ! empty( $c['met'] );
+            $label  = $c['note'] !== '' ? $c['note'] : ( $ext_defaults[ $c_type ] ?? 'Syarat eksternal' );
+        }
+
+        if ( $label !== '' ) {
+            $all_titles[] = $label;
+        }
+        if ( $is_met ) {
+            $met_count++;
+        } else {
+            $unmet_labels[] = $label . ( $pic !== '' ? ' (PIC ' . $pic . ')' : '' );
+        }
+
+        $c['is_met']    = $is_met;
+        $c['ref_title'] = $label;
+        $c['pic_label'] = $pic;
+        $evaluated[]    = $c;
     }
+
+    $total_c   = count( $evaluated );
+    $is_locked = ( $logic === 'or' ) ? ( $met_count === 0 ) : ( $met_count < $total_c );
+
+    if ( ! $is_locked ) {
+        return [
+            'locked'       => false,
+            'prereq_title' => implode( ', ', $all_titles ),
+            'reason'       => '',
+            'logic'        => $logic,
+            'rule_type'    => $type,
+            'conditions'   => $evaluated,
+        ];
+    }
+
     return [
         'locked'       => true,
-        'prereq_title' => (string) $pre->title,
-        'reason'       => $label . (string) $pre->title,
+        'prereq_title' => implode( ', ', $all_titles ),
+        'reason'       => 'Menunggu prasyarat: ' . implode( '; ', $unmet_labels ),
         'logic'        => $logic,
         'rule_type'    => $type,
+        'conditions'   => $evaluated,
     ];
 }
 

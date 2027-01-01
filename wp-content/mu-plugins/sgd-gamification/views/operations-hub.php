@@ -256,36 +256,63 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             $vp_id
         ) );
 
-        // Evaluate prerequisite rules & task readiness across project checklist
-        $vp_todo_by_id = [];
-        foreach ( $vp_todos as $vt_row ) {
-            $vp_todo_by_id[ (int) $vt_row->id ] = $vt_row;
+        // Evaluate multi-condition prerequisite rules & task readiness across project checklist
+        $vp_todo_by_id     = [];
+        $vp_todo_num_by_id = [];
+        foreach ( $vp_todos as $idx_num => $vt_row ) {
+            $vp_todo_by_id[ (int) $vt_row->id ]     = $vt_row;
+            $vp_todo_num_by_id[ (int) $vt_row->id ] = (int) ( $idx_num + 1 );
         }
 
-        $vp_total_c  = count( $vp_todos );
-        $vp_done_c   = 0;
-        $vp_blk_c    = 0;
-        $vp_prereq_c = 0;
-        $vp_ready_c  = 0;
-        $vp_wait_c   = 0;
-        $vp_steps    = [];
+        $vp_rule_type_labels = [
+            'done_required'     => 'Tugas selesai',
+            'verified_required' => 'Tugas terverifikasi',
+            'material_ready'    => 'Material / peralatan',
+            'authorization'     => 'Otorisasi',
+            'schedule_ready'    => 'Waktu / jadwal',
+        ];
 
-        foreach ( $vp_todos as $vt_row ) {
-            $vt_st     = (string) ( $vt_row->status ?? 'open' );
-            $pre_id    = (int) ( $vt_row->prerequisite_todo_id ?? 0 );
-            $pre_title = '';
-            $is_locked = false;
+        $vp_total_c       = count( $vp_todos );
+        $vp_done_c        = 0;
+        $vp_blk_c         = 0;
+        $vp_prereq_c      = 0;
+        $vp_ready_c       = 0;
+        $vp_wait_c        = 0;
+        $vp_steps         = [];
+        $vp_has_in_out    = [ 'in' => false, 'out' => false ];
+        $vp_def_prereq_id = 0;
+        $vp_def_assign_id = 0;
 
-            if ( $pre_id > 0 ) {
+        foreach ( $vp_todos as $s_idx => $vt_row ) {
+            $vt_id   = (int) $vt_row->id;
+            $vt_num  = (int) ( $s_idx + 1 );
+            $vt_st   = (string) ( $vt_row->status ?? 'open' );
+            $vt_rank = function_exists( 'sgd_todo_level_to_rank_letter' )
+                ? sgd_todo_level_to_rank_letter( $vt_row->min_level ?? 1 )
+                : 'F';
+            $vt_u    = ! empty( $vt_row->assigned_to ) ? get_user_by( 'id', (int) $vt_row->assigned_to ) : null;
+            $vt_pic  = $vt_u ? (string) $vt_u->display_name : '';
+
+            if ( stripos( (string) $vt_row->title, 'indoor' ) !== false ) {
+                $vp_has_in_out['in'] = true;
+            }
+            if ( stripos( (string) $vt_row->title, 'outdoor' ) !== false ) {
+                $vp_has_in_out['out'] = true;
+            }
+
+            $lk = function_exists( 'sgd_get_todo_prerequisite_lock' )
+                ? sgd_get_todo_prerequisite_lock( $vt_row )
+                : [ 'locked' => false, 'logic' => 'and', 'rule_type' => 'done_required', 'conditions' => [] ];
+
+            $conds     = (array) ( $lk['conditions'] ?? [] );
+            $r_logic   = ( ( $lk['logic'] ?? 'and' ) === 'or' ) ? 'or' : 'and';
+            $r_type    = (string) ( $lk['rule_type'] ?? 'done_required' );
+            $is_locked = ! empty( $lk['locked'] );
+
+            if ( ! empty( $conds ) ) {
                 $vp_prereq_c++;
-                if ( isset( $vp_todo_by_id[ $pre_id ] ) ) {
-                    $pre_obj   = $vp_todo_by_id[ $pre_id ];
-                    $pre_title = (string) $pre_obj->title;
-                    $is_locked = ( (string) $pre_obj->status !== 'closed' );
-                } elseif ( function_exists( 'sgd_get_todo_prerequisite_lock' ) ) {
-                    $lk        = sgd_get_todo_prerequisite_lock( $vt_row );
-                    $pre_title = (string) ( $lk['prereq_title'] ?? '' );
-                    $is_locked = ! empty( $lk['locked'] );
+                if ( $vp_def_prereq_id === 0 || count( $conds ) >= 2 || stripos( (string) $vt_row->title, 'uji fungsi' ) !== false ) {
+                    $vp_def_prereq_id = $vt_id;
                 }
             }
 
@@ -297,53 +324,151 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 $vp_wait_c++;
             } else {
                 $vp_ready_c++;
-            }
-
-            $raw_rule  = (string) ( $vt_row->prerequisite_rule ?? '' );
-            $r_logic   = 'and';
-            $r_type    = 'done_required';
-            if ( $raw_rule !== '' ) {
-                if ( strpos( $raw_rule, ':' ) !== false ) {
-                    list( $p_lg, $p_tp ) = explode( ':', $raw_rule, 2 );
-                    $r_logic = ( strtolower( $p_lg ) === 'or' ) ? 'or' : 'and';
-                    if ( $p_tp !== '' ) {
-                        $r_type = sanitize_key( $p_tp );
-                    }
-                } else {
-                    $r_type = sanitize_key( $raw_rule );
+                if ( $vp_def_assign_id === 0 ) {
+                    $vp_def_assign_id = $vt_id;
                 }
             }
 
+            // Build Figma 61:3639 2nd-line checklist detail text ("Siap · Tanpa prasyarat · Level E" / "Menunggu #2 dan #3 terverifikasi · Level E")
+            $row_tone   = 'is-ready';
+            $status_lbl = 'Siap';
+            if ( $vt_st === 'closed' ) {
+                $row_tone   = 'is-ready';
+                $status_lbl = 'Terverifikasi';
+                $row_detail = 'Terverifikasi' . ( $vt_pic !== '' ? ' · ' . $vt_pic : '' ) . ' · Level ' . $vt_rank;
+            } elseif ( $vt_st === 'pending_verification' ) {
+                $row_tone   = 'is-blocked';
+                $status_lbl = 'Menunggu verifikasi';
+                $row_detail = 'Menunggu verifikasi bukti · Level ' . $vt_rank;
+            } elseif ( $vt_st === 'needs_revision' ) {
+                $row_tone   = 'is-blocked';
+                $status_lbl = 'Perlu revisi';
+                $row_detail = 'Perlu revisi bukti · Level ' . $vt_rank;
+            } elseif ( $vt_st === 'blocked' ) {
+                $row_tone   = 'is-blocked';
+                $status_lbl = 'Terblokir';
+                $row_detail = 'Terblokir di lapangan · Level ' . $vt_rank;
+            } elseif ( $is_locked ) {
+                $row_tone     = 'is-blocked';
+                $status_lbl   = 'Menunggu';
+                $unmet_nums_v = [];
+                $unmet_nums_d = [];
+                $unmet_exts   = [];
+                foreach ( $conds as $ec ) {
+                    if ( ! empty( $ec['is_met'] ) ) {
+                        continue;
+                    }
+                    $ec_ref = (int) ( $ec['ref_todo_id'] ?? 0 );
+                    $ec_num = $vp_todo_num_by_id[ $ec_ref ] ?? 0;
+                    if ( $ec['type'] === 'verified_required' && $ec_num > 0 ) {
+                        $unmet_nums_v[] = '#' . $ec_num;
+                    } elseif ( $ec['type'] === 'done_required' && $ec_num > 0 ) {
+                        $unmet_nums_d[] = '#' . $ec_num;
+                    } else {
+                        $unmet_exts[] = ! empty( $ec['note'] ) ? $ec['note'] : ( $vp_rule_type_labels[ $ec['type'] ] ?? 'syarat' );
+                    }
+                }
+                $joiner     = ( $r_logic === 'or' ) ? ' atau ' : ' dan ';
+                $wait_parts = [];
+                if ( ! empty( $unmet_nums_v ) ) {
+                    $wait_parts[] = implode( $joiner, $unmet_nums_v ) . ' terverifikasi';
+                }
+                if ( ! empty( $unmet_nums_d ) ) {
+                    $wait_parts[] = implode( $joiner, $unmet_nums_d ) . ' selesai';
+                }
+                if ( ! empty( $unmet_exts ) ) {
+                    $wait_parts[] = implode( ', ', $unmet_exts );
+                }
+                $wait_summary = ! empty( $wait_parts ) ? implode( ' + ', $wait_parts ) : 'prasyarat';
+                $row_detail   = 'Menunggu ' . $wait_summary . ' · Level ' . $vt_rank;
+            } else {
+                $row_tone   = 'is-ready';
+                $status_lbl = 'Siap';
+                $mid_part   = empty( $conds ) ? 'Tanpa prasyarat' : 'Prasyarat terpenuhi';
+                if ( $vt_pic !== '' ) {
+                    $mid_part .= ' · PIC ' . $vt_pic;
+                }
+                $row_detail = 'Siap · ' . $mid_part . ' · Level ' . $vt_rank;
+            }
+
+            // Enrich conditions with step numbers for JS editor
+            $js_conds = [];
+            foreach ( $conds as $ec ) {
+                $ec_ref     = (int) ( $ec['ref_todo_id'] ?? 0 );
+                $js_conds[] = [
+                    'type'        => (string) $ec['type'],
+                    'ref_todo_id' => $ec_ref,
+                    'ref_num'     => (int) ( $vp_todo_num_by_id[ $ec_ref ] ?? 0 ),
+                    'ref_title'   => (string) ( $ec['ref_title'] ?? '' ),
+                    'pic'         => (string) ( $ec['pic'] ?? '' ),
+                    'note'        => (string) ( $ec['note'] ?? '' ),
+                    'met'         => ! empty( $ec['met'] ),
+                    'is_met'      => ! empty( $ec['is_met'] ),
+                ];
+            }
+
+            $dl_raw = ( ! empty( $vt_row->deadline ) && $vt_row->deadline !== '0000-00-00' ) ? (string) $vt_row->deadline : '';
+            $dl_fmt = $dl_raw !== '' ? date_i18n( 'd M Y', strtotime( $dl_raw ) ) : 'Sesuai jadwal proyek';
+
             $vp_steps[] = [
                 'item'       => $vt_row,
+                'num'        => $vt_num,
                 'status'     => $vt_st,
-                'prereq_id'  => $pre_id,
-                'prereq_lbl' => $pre_title !== '' ? $pre_title : ( $pre_id > 0 ? '#' . $pre_id : '' ),
+                'status_lbl' => $status_lbl,
+                'rank'       => $vt_rank,
+                'pic_id'     => (int) ( $vt_row->assigned_to ?? 0 ),
+                'pic_name'   => $vt_pic !== '' ? $vt_pic : 'Semua Tim',
+                'dl_raw'     => $dl_raw,
+                'dl_fmt'     => $dl_fmt,
+                'row_tone'   => $row_tone,
+                'row_detail' => $row_detail,
+                'prereq_id'  => (int) ( $vt_row->prerequisite_todo_id ?? 0 ),
                 'is_locked'  => $is_locked,
                 'rule_logic' => $r_logic,
                 'rule_type'  => $r_type,
+                'conditions' => $js_conds,
             ];
         }
 
-        $vp_rule_type_labels = [
-            'done_required'     => 'Tugas selesai',
-            'verified_required' => 'Tugas terverifikasi',
-            'material_ready'    => 'Material / peralatan',
-            'authorization'     => 'Otorisasi',
-            'schedule_ready'    => 'Waktu / jadwal',
-        ];
+        if ( $vp_def_prereq_id === 0 && ! empty( $vp_steps ) ) {
+            $vp_def_prereq_id = isset( $vp_steps[1] ) ? (int) $vp_steps[1]['item']->id : (int) $vp_steps[0]['item']->id;
+        }
+        if ( $vp_def_assign_id === 0 && ! empty( $vp_steps ) ) {
+            $vp_def_assign_id = (int) $vp_steps[0]['item']->id;
+        }
+
+        $vp_def_prereq_lbl = 'Atur prasyarat tugas';
+        $vp_def_assign_lbl = 'Penugasan tugas';
+        foreach ( $vp_steps as $sm ) {
+            if ( (int) $sm['item']->id === $vp_def_prereq_id ) {
+                $vp_def_prereq_lbl = 'Atur prasyarat ' . mb_strtolower( mb_strimwidth( (string) $sm['item']->title, 0, 22, '…' ) );
+            }
+            if ( (int) $sm['item']->id === $vp_def_assign_id ) {
+                $first_word        = preg_split( '/\s+/', trim( (string) $sm['item']->title ) )[0] ?? 'tugas';
+                $vp_def_assign_lbl = 'Penugasan ' . mb_strtolower( $first_word );
+            }
+        }
+
         $vp_prereq_json = [];
-        foreach ( $vp_steps as $s_idx => $sm ) {
-            $vt_j = $sm['item'];
+        foreach ( $vp_steps as $sm ) {
+            $vt_j             = $sm['item'];
             $vp_prereq_json[] = [
                 'id'         => (int) $vt_j->id,
-                'num'        => (int) ( $s_idx + 1 ),
+                'num'        => (int) $sm['num'],
+                'code'       => sprintf( 'TUGAS-%02d', (int) $sm['num'] ),
                 'title'      => (string) $vt_j->title,
                 'status'     => (string) $sm['status'],
+                'statusLbl'  => (string) $sm['status_lbl'],
+                'rank'       => (string) $sm['rank'],
+                'picId'      => (int) $sm['pic_id'],
+                'picName'    => (string) $sm['pic_name'],
+                'dlRaw'      => (string) $sm['dl_raw'],
+                'dlFmt'      => (string) $sm['dl_fmt'],
+                'isLocked'   => (bool) $sm['is_locked'],
                 'prereqId'   => (int) $sm['prereq_id'],
-                'prereqLbl'  => (string) $sm['prereq_lbl'],
                 'logic'      => (string) $sm['rule_logic'],
                 'ruleType'   => (string) $sm['rule_type'],
+                'conditions' => $sm['conditions'],
             ];
         }
 
@@ -392,7 +517,11 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
         $vp_proj_changes  = array_values( array_filter( $changes, fn( $c ) => (int) ( $c->project_id ?? 0 ) === $vp_id ) );
         $vp_pend_chg_cnt  = count( array_filter( $vp_proj_changes, fn( $c ) => (string) $c->status === 'pending' ) );
         $vp_billing_ready = ( $vp_total_c > 0 && $vp_done_c === $vp_total_c && $vp_blk_c === 0 );
-        $vp_auto_open_chk = ( isset( $_GET['view'] ) && sanitize_key( $_GET['view'] ) === 'checklist' );
+        $vp_req_view      = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : '';
+        $vp_auto_open_chk = ( $vp_req_view === 'checklist' );
+        $vp_auto_open_asg = ( $vp_req_view === 'assign' );
+        $vp_assign_tid    = isset( $_GET['assign_todo'] ) ? max( 0, (int) $_GET['assign_todo'] ) : $vp_def_assign_id;
+        $vp_my_tasks_url  = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'my-tasks' ) : home_url( '/?sgd_page=my-tasks' );
         $vp_dots_axes     = ( $purpose_labels[ $vp_purp ] ?? 'Klien' ) . ' · ' . ( $vp_is_adv ? 'Advanced' : 'Simple' ) . ' · ' . ( $pattern_labels[ $vp_patt ] ?? 'Satu kali' );
 ?>
         <?php if ( ! $vp_is_appr && $vp_ap !== 'closed' ) : ?>
@@ -402,9 +531,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             <div class="sgd-fig-proj-workspace">
                 <header class="sgd-fig-proj-appbar">
                     <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Portofolio">
-                        <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
+                        <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                     </a>
                     <div class="sgd-fig-proj-appbar-titles">
                         <span class="sgd-fig-proj-appbar-title">Persetujuan proyek</span>
@@ -470,9 +597,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             <!-- TOP FOREST GREEN WORKSPACE BAR (FIGMA 61:3596) -->
             <header class="sgd-fig-proj-appbar">
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Portofolio">
-                    <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                 </a>
                 <div class="sgd-fig-proj-appbar-titles">
                     <span class="sgd-fig-proj-appbar-title"><?php echo $vp_is_adv ? 'Proyek lanjutan' : 'Proyek sederhana'; ?></span>
@@ -486,11 +611,9 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 <p class="sgd-fig-proj-code-line"><?php echo esc_html( $vp_code . ' · ' . $vp_axes_str ); ?></p>
             </div>
 
-            <!-- STATUS & SCOPE APPROVAL CARD ("Aktif · Lingkup disetujui") -->
+            <!-- STATUS & SCOPE APPROVAL CARD ("Aktif  ·  Lingkup disetujui") -->
             <div class="sgd-fig-proj-status-card">
-                <h2 class="sgd-fig-proj-status-title">
-                    <?php echo esc_html( $vp_is_appr ? 'Aktif · Lingkup disetujui' : 'Ditutup · Proyek selesai' ); ?>
-                </h2>
+                <h2 class="sgd-fig-proj-status-title"><?php echo esc_html( $vp_is_appr ? 'Aktif  ·  Lingkup disetujui' : 'Ditutup  ·  Proyek selesai' ); ?></h2>
                 <p class="sgd-fig-proj-status-line"><?php echo esc_html( $vp_line2_str ); ?></p>
                 <p class="sgd-fig-proj-status-line">
                     PIC <?php echo esc_html( $vp_pic ? $vp_pic->display_name : 'Belum ditetapkan' ); ?> &middot; <?php echo (int) $vp_done_c; ?>/<?php echo (int) $vp_total_c; ?> tugas terverifikasi
@@ -498,7 +621,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
             </div>
 
             <?php if ( $vp_is_appr ) : ?>
-                <!-- SECTION 1: TUGAS & CHECKLIST (WITH PREREQUISITE READINESS) -->
+                <!-- SECTION 1: TUGAS & CHECKLIST (FIGMA 61:3608) -->
                 <section class="sgd-fig-proj-section">
                     <h2 class="sgd-fig-proj-sec-head">Tugas &amp; checklist</h2>
 
@@ -519,27 +642,25 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                                 <?php endif; ?>
                             </span>
                         </span>
-                        <span class="sgd-fig-proj-checklist-chev" aria-hidden="true">
-                            <?php echo $ico ? $ico( 'chevron', 18 ) : '›'; ?>
-                        </span>
+                        <span class="sgd-fig-proj-checklist-chev" aria-hidden="true">›</span>
                     </button>
 
                     <button type="button" class="sgd-fig-proj-outline-btn" data-open-proj-sheet="sgd-proj-sheet-add-task">
-                        + Buat tugas
+                        ＋ Buat tugas
                     </button>
 
                     <button type="button" class="sgd-fig-proj-outline-btn" data-open-proj-sheet="sgd-proj-sheet-template">
-                        + Checklist / templat
+                        ＋ Checklist / templat
                     </button>
 
                     <?php if ( $vp_is_adv ) : ?>
                         <a href="<?php echo esc_url( $vp_ws_url ); ?>" class="sgd-fig-proj-outline-btn">
-                            + Impor Excel / CSV (Batch)
+                            ＋ Impor Excel / CSV (Batch)
                         </a>
                     <?php endif; ?>
                 </section>
 
-                <!-- SECTION 2: KENDALI PROYEK -->
+                <!-- SECTION 2: KENDALI PROYEK (FIGMA 61:3615) -->
                 <section class="sgd-fig-proj-section">
                     <h2 class="sgd-fig-proj-sec-head">Kendali proyek</h2>
 
@@ -558,7 +679,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                     <?php if ( $vp_billing_ready ) : ?>
                         <div class="sgd-fig-proj-billing-note is-ready">
                             <p class="sgd-fig-proj-billing-title">Penagihan siap ditinjau</p>
-                            <p class="sgd-fig-proj-billing-desc">Seluruh layanan telah terverifikasi dan paket bukti lengkap. Tidak membuat invoice otomatis.</p>
+                            <p class="sgd-fig-proj-billing-desc">Layanan telah terverifikasi dan paket bukti lengkap. Tidak membuat invoice otomatis.</p>
                         </div>
                     <?php else : ?>
                         <div class="sgd-fig-proj-billing-note">
@@ -579,7 +700,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
 
         <?php if ( $vp_is_appr ) : ?>
             <!-- ============================================================= -->
-            <!-- SHEET 1: CHECKLIST PEKERJAAN & PRASYARAT (FIGMA 61:3639)      -->
+            <!-- SHEET 1: CHECKLIST PEKERJAAN (FIGMA 61:3639)                  -->
             <!-- ============================================================= -->
             <div class="sgd-fig-detail-overlay<?php echo $vp_auto_open_chk ? ' open' : ''; ?>"
                  id="sgd-proj-sheet-checklist"
@@ -589,222 +710,157 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 <div class="sgd-fig-detail-shell">
                     <header class="sgd-fig-detail-appbar">
                         <button type="button" class="sgd-fig-detail-back" data-close-proj-sheet aria-label="Kembali">
-                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
+                            <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                         </button>
                         <div class="sgd-fig-proj-appbar-titles">
                             <span class="sgd-fig-detail-appbar-title">Checklist pekerjaan</span>
-                            <span class="sgd-fig-proj-appbar-sub">Manager / PMO &middot; <?php echo esc_html( $view_proj->name ); ?></span>
+                            <span class="sgd-fig-proj-appbar-sub">Supervisor / Manager &middot; Penyusunan</span>
                         </div>
                     </header>
 
                     <div class="sgd-fig-detail-scroll" style="gap:8px;">
                         <div>
-                            <h2 class="sgd-fig-proj-h1" style="font-size:22px; line-height:28px;">Checklist &middot; <?php echo esc_html( $vp_chk_name ); ?></h2>
-                            <p class="sgd-fig-proj-code-line" style="margin-top:4px;">
-                                <?php echo (int) $vp_total_c; ?> tugas &middot; <?php echo (int) $vp_prereq_c; ?> prasyarat &middot; <?php echo (int) $vp_ready_c; ?> siap &middot; <?php echo (int) $vp_wait_c; ?> menunggu
+                            <h2 class="sgd-fig-proj-h1">
+                                <?php echo esc_html( stripos( (string) $view_proj->name, 'servis ac' ) !== false ? 'Checklist servis AC' : ( 'Checklist · ' . $vp_chk_name ) ); ?>
+                            </h2>
+                            <p class="sgd-fig-proj-code-line">
+                                <?php echo esc_html( $view_proj->name ); ?> &middot; <?php echo (int) $vp_total_c; ?> tugas
                             </p>
                         </div>
 
                         <!-- NOTE · ATURAN PEKERJAAN (FIGMA 61:3648) -->
-                        <div class="sgd-fig-proj-billing-note" style="background:var(--fig-forest-tint);">
-                            <p class="sgd-fig-proj-billing-title" style="color:var(--fig-forest);">Aturan pekerjaan</p>
-                            <p class="sgd-fig-proj-billing-desc">Tugas dengan prasyarat berstatus <strong>Menunggu</strong> hingga syarat selesai atau terverifikasi. Ketuk tugas untuk mengatur prasyaratnya.</p>
+                        <div class="sgd-fig-proj-billing-note is-ready">
+                            <p class="sgd-fig-proj-billing-title">Aturan pekerjaan</p>
+                            <p class="sgd-fig-proj-billing-desc">Tambah tugas tanpa membuat job baru. Prasyarat dan bukti hanya diatur jika diperlukan.</p>
                         </div>
 
                         <?php if ( empty( $vp_steps ) ) : ?>
-                            <div class="sgd-fig-card" style="text-align:center; padding:22px 14px;">
-                                <strong style="display:block; font-size:14.5px; color:var(--fig-ink);">Checklist masih kosong</strong>
-                                <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">Tambahkan tugas pertama atau gunakan templat checklist berurutan.</p>
+                            <div class="sgd-fig-chk-row">
+                                <p class="sgd-fig-chk-row-title">Belum ada tugas dalam checklist</p>
+                                <p class="sgd-fig-chk-row-detail">Ketuk ＋ Tambah tugas untuk menyusun langkah pekerjaan.</p>
                             </div>
                         <?php else : ?>
-                            <?php foreach ( $vp_steps as $s_idx => $step_meta ) :
-                                $vt       = $step_meta['item'];
-                                $vt_u     = ! empty( $vt->assigned_to ) ? get_user_by( 'id', (int) $vt->assigned_to ) : null;
-                                $vt_st    = $step_meta['status'];
-                                $vt_lk    = $step_meta['is_locked'];
-                                $pre_id   = $step_meta['prereq_id'];
-                                $pre_lbl  = $step_meta['prereq_lbl'];
-                                $r_lg_lbl = ( $step_meta['rule_logic'] === 'or' ) ? 'OR' : 'AND';
-                                $r_tp_lbl = $vp_rule_type_labels[ $step_meta['rule_type'] ] ?? 'Tugas selesai';
-
-                                if ( $vt_st === 'closed' ) {
-                                    $st_cls = 'is-green';
-                                    $st_txt = 'Terverifikasi';
-                                } elseif ( $vt_st === 'blocked' ) {
-                                    $st_cls = 'is-red';
-                                    $st_txt = 'Terblokir';
-                                } elseif ( $vt_st === 'pending_verification' ) {
-                                    $st_cls = 'is-amber';
-                                    $st_txt = 'Verifikasi';
-                                } elseif ( $vt_st === 'needs_revision' ) {
-                                    $st_cls = 'is-amber';
-                                    $st_txt = 'Perlu revisi';
-                                } elseif ( $vt_lk ) {
-                                    $st_cls = 'is-neutral';
-                                    $st_txt = 'Menunggu';
-                                } else {
-                                    $st_cls = 'is-green';
-                                    $st_txt = 'Siap';
-                                }
+                            <?php foreach ( $vp_steps as $step_meta ) :
+                                $vt          = $step_meta['item'];
+                                $has_prereqs = ! empty( $step_meta['conditions'] );
+                                $click_attr  = ( ! $has_prereqs && $step_meta['row_tone'] === 'is-ready' )
+                                    ? 'data-open-assign-task="' . (int) $vt->id . '"'
+                                    : 'data-open-prereq-task="' . (int) $vt->id . '"';
                             ?>
-                                <div class="sgd-fig-prereq-step-card is-interactive"
+                                <div class="sgd-fig-chk-row <?php echo esc_attr( $step_meta['row_tone'] ); ?> is-clickable"
                                      role="button"
                                      tabindex="0"
-                                     data-open-prereq-task="<?php echo (int) $vt->id; ?>"
-                                     aria-label="Atur prasyarat <?php echo esc_attr( $vt->title ); ?>">
-                                    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
-                                        <div style="min-width:0; flex:1;">
-                                            <div class="sgd-fig-row-title"><?php echo (int) ( $s_idx + 1 ) . '. ' . esc_html( $vt->title ); ?></div>
-                                            <div class="sgd-fig-row-sub">
-                                                <?php echo esc_html( $vt_u ? $vt_u->display_name : 'Semua Tim' ); ?>
-                                                <?php if ( ! empty( $vt->deadline ) && $vt->deadline !== '0000-00-00' ) : ?>
-                                                    &middot; <?php echo esc_html( date_i18n( 'd M Y', strtotime( $vt->deadline ) ) ); ?>
-                                                <?php endif; ?>
-                                                <?php if ( (int) $vt->reward > 0 ) : ?>
-                                                    &middot; +<?php echo (int) $vt->reward; ?> Gems
-                                                <?php endif; ?>
-                                            </div>
-                                        </div>
-                                        <span class="sgd-fig-pill <?php echo esc_attr( $st_cls ); ?>"><?php echo esc_html( $st_txt ); ?></span>
-                                    </div>
-
-                                    <?php if ( $pre_id > 0 ) : ?>
-                                        <div class="sgd-fig-prereq-rule-line<?php echo ! $vt_lk ? ' is-ready' : ''; ?>">
-                                            <?php echo $ico ? $ico( $vt_lk ? 'lock' : 'check', 14 ) : ''; ?>
-                                            <span style="min-width:0; flex:1;">
-                                                <?php if ( $vt_lk ) : ?>
-                                                    Menunggu (<?php echo esc_html( $r_lg_lbl . ' · ' . $r_tp_lbl ); ?>): <?php echo esc_html( $pre_lbl ); ?>
-                                                <?php else : ?>
-                                                    Prasyarat terpenuhi: <?php echo esc_html( $pre_lbl ); ?>
-                                                <?php endif; ?>
-                                            </span>
-                                        </div>
-                                    <?php endif; ?>
+                                     <?php echo $click_attr; ?>
+                                     aria-label="<?php echo esc_attr( $step_meta['num'] . '. ' . $vt->title ); ?>">
+                                    <p class="sgd-fig-chk-row-title"><?php echo (int) $step_meta['num'] . '. ' . esc_html( $vt->title ); ?></p>
+                                    <p class="sgd-fig-chk-row-detail"><?php echo esc_html( $step_meta['row_detail'] ); ?></p>
                                 </div>
                             <?php endforeach; ?>
                         <?php endif; ?>
 
-                        <p style="font-size:12px; color:var(--fig-muted); margin:2px 0;">
-                            Ketuk salah satu langkah di atas untuk membuka editor aturan prasyarat (SEMUA / SALAH SATU).
+                        <p style="font-size:13px; line-height:18px; color:#515C51; margin:2px 0;">
+                            <?php echo ( $vp_has_in_out['in'] && $vp_has_in_out['out'] )
+                                ? 'Indoor dan outdoor boleh dilakukan paralel setelah inspeksi terverifikasi.'
+                                : 'Tugas dengan pendahulu yang sama boleh dilakukan paralel setelah prasyaratnya terverifikasi.'; ?>
                         </p>
 
                         <button type="button" class="sgd-fig-proj-outline-btn" data-switch-proj-sheet="sgd-proj-sheet-add-task">
-                            + Tambah tugas
+                            ＋ Tambah tugas
                         </button>
                     </div>
 
                     <div class="sgd-fig-detail-footer" style="display:flex; flex-direction:column; gap:8px;">
-                        <button type="button" class="sgd-fig-cta-lg" data-open-prereq-default>
-                            Atur prasyarat tugas
+                        <button type="button" class="sgd-fig-cta-lg" data-open-prereq-default="<?php echo (int) $vp_def_prereq_id; ?>">
+                            <?php echo esc_html( $vp_def_prereq_lbl ); ?>
                         </button>
-                        <a href="<?php echo esc_url( $vp_td_url ); ?>" class="sgd-fig-proj-outline-btn" style="font-size:13.5px;">
-                            Penugasan &amp; To Do List
-                        </a>
+                        <button type="button" class="sgd-fig-proj-outline-btn" data-open-assign-default="<?php echo (int) $vp_def_assign_id; ?>">
+                            <?php echo esc_html( $vp_def_assign_lbl ); ?>
+                        </button>
                     </div>
                 </div>
             </div>
 
             <!-- ============================================================= -->
-            <!-- SHEET 1B: PRASYARAT TUGAS — AND / OR (FIGMA 61:3680)          -->
+            <!-- SHEET 1B: PRASYARAT TUGAS & TIGA KONDISI (FIGMA 61:3680 & 61:3755) -->
             <!-- ============================================================= -->
             <div class="sgd-fig-detail-overlay" id="sgd-proj-sheet-prereq" aria-hidden="true" role="dialog" aria-modal="true">
                 <div class="sgd-fig-detail-shell">
                     <header class="sgd-fig-detail-appbar">
                         <button type="button" class="sgd-fig-detail-back" data-switch-proj-sheet="sgd-proj-sheet-checklist" aria-label="Kembali ke Checklist">
-                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
+                            <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                         </button>
                         <div class="sgd-fig-proj-appbar-titles">
-                            <span class="sgd-fig-detail-appbar-title">Prasyarat tugas</span>
-                            <span class="sgd-fig-proj-appbar-sub" id="sgd-prereq-appbar-sub"><?php echo esc_html( $view_proj->name ); ?></span>
+                            <span class="sgd-fig-detail-appbar-title" id="sgd-prereq-appbar-title">Prasyarat tugas</span>
+                            <span class="sgd-fig-proj-appbar-sub">Supervisor / Manager &middot; Aturan</span>
                         </div>
                     </header>
 
-                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; flex-direction:column; flex:1; min-height:0; margin:0;">
+                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" id="sgd-prereq-form" style="display:flex; flex-direction:column; flex:1; min-height:0; margin:0;">
                         <input type="hidden" name="sgd_action" value="sgd_ops_save_prerequisite_rule">
                         <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
                         <input type="hidden" name="return_page" value="pmo">
                         <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
                         <input type="hidden" name="prereq_logic" id="sgd-prereq-logic-input" value="and">
-                        <input type="hidden" name="prereq_type" id="sgd-prereq-type-input" value="done_required">
+                        <input type="hidden" name="conditions_json" id="sgd-prereq-conditions-json" value="[]">
 
                         <div class="sgd-fig-detail-scroll" style="gap:8px;">
                             <div>
-                                <h2 class="sgd-fig-proj-h1" style="font-size:21px; line-height:26px;" id="sgd-prereq-heading">Aturan mulai tugas</h2>
-                                <p class="sgd-fig-proj-code-line" style="margin-top:4px;">Pilih tugas target lalu tentukan syarat yang harus terpenuhi sebelum dikerjakan.</p>
+                                <h2 class="sgd-fig-proj-h1" id="sgd-prereq-heading">Prasyarat &middot; Tugas</h2>
+                                <p class="sgd-fig-proj-code-line" id="sgd-prereq-context">JOB-01 / TUGAS-01 &middot; Draf aturan</p>
                             </div>
 
-                            <div>
-                                <label class="sgd-form-label" for="sgd-prereq-target-task">Tugas yang diatur</label>
-                                <select id="sgd-prereq-target-task" name="todo_id" class="sgd-form-select" required>
-                                    <?php foreach ( $vp_steps as $s_idx => $sm ) :
+                            <div class="sgd-fig-field-card">
+                                <label class="sgd-fig-field-lbl" for="sgd-prereq-target-task">Tugas yang diatur</label>
+                                <select id="sgd-prereq-target-task" name="todo_id" class="sgd-fig-field-ctrl" required>
+                                    <?php foreach ( $vp_steps as $sm ) :
                                         $vt_opt = $sm['item'];
                                     ?>
                                         <option value="<?php echo (int) $vt_opt->id; ?>">
-                                            <?php echo (int) ( $s_idx + 1 ) . '. ' . esc_html( $vt_opt->title ); ?>
+                                            <?php echo (int) $sm['num'] . '. ' . esc_html( $vt_opt->title ); ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
 
-                            <!-- KAPAN TUGAS BOLEH DIMULAI? (FIGMA 61:3690) -->
-                            <div class="sgd-fig-proj-section" style="margin-top:2px;">
-                                <h3 class="sgd-fig-proj-sec-head" style="font-size:14.5px;">Kapan tugas boleh dimulai?</h3>
+                            <!-- KAPAN TUGAS BOLEH DIMULAI? (FIGMA 61:3689 & 61:3690) -->
+                            <div class="sgd-fig-proj-section">
+                                <h3 class="sgd-fig-proj-sec-head">Kapan tugas boleh dimulai?</h3>
                                 <div class="sgd-fig-logic-toggle" id="sgd-prereq-logic-toggle">
                                     <button type="button" class="sgd-fig-logic-opt is-active" data-logic="and">SEMUA (AND)</button>
                                     <button type="button" class="sgd-fig-logic-opt" data-logic="or">SALAH SATU (OR)</button>
                                 </div>
                             </div>
 
-                            <!-- ACTIVE CONDITION CARD -->
-                            <div class="sgd-fig-prereq-step-card" id="sgd-prereq-active-card">
-                                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
-                                    <div style="min-width:0; flex:1;">
-                                        <div class="sgd-fig-row-title" id="sgd-prereq-cond-title">Kondisi 01 &middot; Tugas selesai</div>
-                                        <div class="sgd-fig-row-sub" id="sgd-prereq-cond-sub">Belum ada prasyarat aktif — tugas langsung siap.</div>
-                                    </div>
-                                    <span class="sgd-fig-pill is-neutral" id="sgd-prereq-cond-pill">Opsional</span>
-                                </div>
-                            </div>
+                            <!-- MULTI-CONDITION LIST (FIGMA 61:3680 & 61:3755) -->
+                            <div id="sgd-prereq-cond-list" style="display:flex; flex-direction:column; gap:8px;"></div>
 
-                            <div>
-                                <label class="sgd-form-label" for="sgd-prereq-ref-select">Tugas prasyarat (Referensi)</label>
-                                <select id="sgd-prereq-ref-select" name="prerequisite_todo_id" class="sgd-form-select">
-                                    <option value="0">Tanpa prasyarat — langsung siap dikerjakan</option>
-                                    <?php foreach ( $vp_steps as $s_idx => $sm ) :
-                                        $vt_ref = $sm['item'];
-                                    ?>
-                                        <option value="<?php echo (int) $vt_ref->id; ?>">
-                                            <?php echo (int) ( $s_idx + 1 ) . '. ' . esc_html( $vt_ref->title ); ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
+                            <!-- NOTE · DIBLOKIR (FIGMA 61:3767 — SHOWN WHEN UNMET CONDITIONS EXIST) -->
+                            <div class="sgd-fig-proj-billing-note" id="sgd-prereq-blocked-note" style="display:none;">
+                                <p class="sgd-fig-proj-billing-title">Diblokir</p>
+                                <p class="sgd-fig-proj-billing-desc" id="sgd-prereq-blocked-desc">Penuhi semua kondisi untuk membuka tugas. UI teknisi hanya menampilkan alasan dan PIC, bukan struktur aturan internal.</p>
                             </div>
 
                             <!-- JENIS SYARAT YANG TERSEDIA (FIGMA 61:3698 & 61:3701) -->
                             <div class="sgd-fig-proj-section">
-                                <h3 class="sgd-fig-proj-sec-head" style="font-size:14.5px;">Jenis syarat yang tersedia</h3>
+                                <h3 class="sgd-fig-proj-sec-head">Jenis syarat yang tersedia</h3>
                                 <div class="sgd-fig-prereq-panel">
                                     <strong>Tugas &amp; verifikasi</strong>
-                                    <span>Tugas selesai atau tugas terverifikasi oleh supervisor sebelum langkah ini terbuka.</span>
+                                    <span>Selesai / Terverifikasi &middot; Pilih tugas pendahulu.</span>
                                 </div>
                                 <div class="sgd-fig-prereq-panel">
                                     <strong>Eksternal &amp; waktu</strong>
-                                    <span>Kesiapan material / peralatan, otorisasi klien, atau jadwal mulai pekerjaan.</span>
+                                    <span>Material tersedia &middot; Persetujuan &middot; Waktu/jadwal. Syarat memiliki PIC dan bukti bila diperlukan.</span>
                                 </div>
                             </div>
 
                             <!-- NOTE · VALIDASI DEPENDENSI (FIGMA 61:3704) -->
                             <div class="sgd-fig-proj-billing-note">
                                 <p class="sgd-fig-proj-billing-title">Validasi dependensi</p>
-                                <p class="sgd-fig-proj-billing-desc">Sistem menolak ketergantungan melingkar (mis. tugas A menunggu B sementara B menunggu A). Status diperbarui otomatis setelah disimpan.</p>
+                                <p class="sgd-fig-proj-billing-desc">Tugas tidak boleh bergantung pada dirinya sendiri atau membentuk siklus. Jika syarat gagal, tampilkan alasan blokir.</p>
                             </div>
 
-                            <button type="button" class="sgd-fig-proj-outline-btn" data-switch-proj-sheet="sgd-proj-sheet-add-prereq">
-                                + Tambah kondisi
+                            <button type="button" class="sgd-fig-proj-outline-btn" id="sgd-btn-open-add-cond">
+                                ＋ Tambah kondisi
                             </button>
                         </div>
 
@@ -822,73 +878,195 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                 <div class="sgd-fig-detail-shell">
                     <header class="sgd-fig-detail-appbar">
                         <button type="button" class="sgd-fig-detail-back" data-switch-proj-sheet="sgd-proj-sheet-prereq" aria-label="Kembali ke Prasyarat">
-                            <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
+                            <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
                         </button>
                         <div class="sgd-fig-proj-appbar-titles">
                             <span class="sgd-fig-detail-appbar-title">Tambah prasyarat</span>
-                            <span class="sgd-fig-proj-appbar-sub">Pilih jenis kondisi mulai</span>
+                            <span class="sgd-fig-proj-appbar-sub">Supervisor / Manager &middot; Aturan</span>
                         </div>
                     </header>
 
                     <div class="sgd-fig-detail-scroll" style="gap:8px;">
-                        <h3 class="sgd-fig-proj-sec-head" style="font-size:14.5px;">Jenis kondisi</h3>
-
-                        <label class="sgd-fig-cond-opt is-active" data-cond-opt="done_required">
-                            <input type="radio" name="tmp_prereq_type" value="done_required" checked>
-                            <span>
-                                <strong>Tugas selesai</strong>
-                                <small>Langkah sebelumnya harus sudah dikerjakan oleh tim lapangan.</small>
-                            </span>
-                        </label>
-                        <label class="sgd-fig-cond-opt" data-cond-opt="verified_required">
-                            <input type="radio" name="tmp_prereq_type" value="verified_required">
-                            <span>
-                                <strong>Tugas terverifikasi</strong>
-                                <small>Wajib lolos tinjauan bukti &amp; persetujuan supervisor terlebih dahulu.</small>
-                            </span>
-                        </label>
-                        <label class="sgd-fig-cond-opt" data-cond-opt="material_ready">
-                            <input type="radio" name="tmp_prereq_type" value="material_ready">
-                            <span>
-                                <strong>Material / peralatan</strong>
-                                <small>Alat atau suku cadang harus tersedia di lokasi sebelum dikerjakan.</small>
-                            </span>
-                        </label>
-                        <label class="sgd-fig-cond-opt" data-cond-opt="authorization">
-                            <input type="radio" name="tmp_prereq_type" value="authorization">
-                            <span>
-                                <strong>Otorisasi</strong>
-                                <small>Memerlukan izin akses unit / persetujuan tertulis dari klien atau PIC.</small>
-                            </span>
-                        </label>
-                        <label class="sgd-fig-cond-opt" data-cond-opt="schedule_ready">
-                            <input type="radio" name="tmp_prereq_type" value="schedule_ready">
-                            <span>
-                                <strong>Waktu / jadwal</strong>
-                                <small>Pekerjaan hanya boleh dimulai pada slot jadwal yang telah ditentukan.</small>
-                            </span>
-                        </label>
-
                         <div>
-                            <label class="sgd-form-label" for="sgd-tmp-cond-pic">PIC kondisi</label>
-                            <select id="sgd-tmp-cond-pic" class="sgd-form-select">
-                                <option value="">Supervisor / PIC Proyek</option>
-                                <?php foreach ( $all_users as $u ) : ?>
-                                    <option value="<?php echo esc_attr( $u->display_name ); ?>"><?php echo esc_html( $u->display_name ); ?></option>
+                            <h2 class="sgd-fig-proj-h1">Tambah kondisi</h2>
+                            <p class="sgd-fig-proj-code-line" id="sgd-add-cond-context">JOB-01 / TUGAS-01</p>
+                        </div>
+
+                        <h3 class="sgd-fig-proj-sec-head">Jenis kondisi</h3>
+
+                        <button type="button" class="sgd-fig-chk-row is-clickable" data-cond-row="done_required" data-base-detail="Syarat: tugas pendahulu selesai">
+                            <span class="sgd-fig-chk-row-title">Tugas selesai</span>
+                            <span class="sgd-fig-chk-row-detail">Syarat: tugas pendahulu selesai</span>
+                        </button>
+                        <button type="button" class="sgd-fig-chk-row is-ready is-clickable" data-cond-row="verified_required" data-base-detail="Syarat: bukti pendahulu disetujui">
+                            <span class="sgd-fig-chk-row-title">Tugas terverifikasi</span>
+                            <span class="sgd-fig-chk-row-detail">Terpilih &middot; Syarat: bukti pendahulu disetujui</span>
+                        </button>
+                        <button type="button" class="sgd-fig-chk-row is-clickable" data-cond-row="material_ready" data-base-detail="Alat uji tersedia">
+                            <span class="sgd-fig-chk-row-title">Material / peralatan</span>
+                            <span class="sgd-fig-chk-row-detail">Alat uji tersedia</span>
+                        </button>
+                        <button type="button" class="sgd-fig-chk-row is-clickable" data-cond-row="authorization" data-base-detail="Persetujuan pihak berwenang / klien">
+                            <span class="sgd-fig-chk-row-title">Otorisasi</span>
+                            <span class="sgd-fig-chk-row-detail">Persetujuan pihak berwenang / klien</span>
+                        </button>
+                        <button type="button" class="sgd-fig-chk-row is-clickable" data-cond-row="schedule_ready" data-base-detail="Tanggal atau jeda minimum">
+                            <span class="sgd-fig-chk-row-title">Waktu / jadwal</span>
+                            <span class="sgd-fig-chk-row-detail">Tanggal atau jeda minimum</span>
+                        </button>
+
+                        <div class="sgd-fig-field-card" id="sgd-tmp-ref-wrap">
+                            <label class="sgd-fig-field-lbl" for="sgd-tmp-cond-ref">Tugas pendahulu</label>
+                            <select id="sgd-tmp-cond-ref" class="sgd-fig-field-ctrl">
+                                <?php foreach ( $vp_steps as $sm ) :
+                                    $vt_ref = $sm['item'];
+                                ?>
+                                    <option value="<?php echo (int) $vt_ref->id; ?>">
+                                        <?php echo (int) $sm['num'] . '. ' . esc_html( $vt_ref->title ); ?>
+                                    </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
 
-                        <div>
-                            <label class="sgd-form-label" for="sgd-tmp-cond-note">Konfirmasi yang diperlukan</label>
-                            <input type="text" id="sgd-tmp-cond-note" class="sgd-form-input" placeholder="Contoh: Foto unit siap dikerjakan / izin masuk gedung">
+                        <div class="sgd-fig-field-card">
+                            <label class="sgd-fig-field-lbl" for="sgd-tmp-cond-pic">PIC kondisi</label>
+                            <select id="sgd-tmp-cond-pic" class="sgd-fig-field-ctrl">
+                                <option value="<?php echo esc_attr( $vp_pic ? $vp_pic->display_name : 'Supervisor' ); ?>">
+                                    <?php echo esc_html( $vp_pic ? $vp_pic->display_name : 'Supervisor' ); ?>
+                                </option>
+                                <?php foreach ( $all_users as $u ) : ?>
+                                    <?php if ( ! $vp_pic || (int) $u->ID !== (int) $vp_pic->ID ) : ?>
+                                        <option value="<?php echo esc_attr( $u->display_name ); ?>"><?php echo esc_html( $u->display_name ); ?></option>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="sgd-fig-field-card">
+                            <label class="sgd-fig-field-lbl" for="sgd-tmp-cond-note">Konfirmasi yang diperlukan</label>
+                            <input type="text" id="sgd-tmp-cond-note" class="sgd-fig-field-ctrl" placeholder="Alat uji siap pakai (bukti/konfirmasi)">
                         </div>
                     </div>
 
                     <div class="sgd-fig-detail-footer">
                         <button type="button" class="sgd-fig-cta-lg" id="sgd-btn-apply-cond">Tambah kondisi</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- SHEET 1D: PENUGASAN DIKONFIRMASI (FIGMA 61:3784)              -->
+            <!-- ============================================================= -->
+            <div class="sgd-fig-detail-overlay<?php echo $vp_auto_open_asg ? ' open' : ''; ?>"
+                 id="sgd-proj-sheet-assign"
+                 aria-hidden="<?php echo $vp_auto_open_asg ? 'false' : 'true'; ?>"
+                 role="dialog"
+                 aria-modal="true">
+                <div class="sgd-fig-detail-shell">
+                    <header class="sgd-fig-detail-appbar">
+                        <button type="button" class="sgd-fig-detail-back" data-switch-proj-sheet="sgd-proj-sheet-checklist" aria-label="Kembali ke Checklist">
+                            <span class="sgd-fig-back-glyph" aria-hidden="true">‹</span>
+                        </button>
+                        <div class="sgd-fig-proj-appbar-titles">
+                            <span class="sgd-fig-detail-appbar-title">Penugasan dikonfirmasi</span>
+                            <span class="sgd-fig-proj-appbar-sub">Supervisor &middot; Handoff</span>
+                        </div>
+                    </header>
+
+                    <div class="sgd-fig-detail-scroll" style="gap:8px;">
+                        <div>
+                            <h2 class="sgd-fig-proj-h1" id="sgd-assign-heading">Inspeksi awal</h2>
+                            <p class="sgd-fig-proj-code-line" id="sgd-assign-context"><?php echo esc_html( $vp_code . ' / JOB-01 / TUGAS-01' ); ?></p>
+                        </div>
+
+                        <!-- NOTE · PENUGASAN TERCATAT (FIGMA 61:3793) -->
+                        <div class="sgd-fig-proj-billing-note is-ready">
+                            <p class="sgd-fig-proj-billing-title">Penugasan tercatat</p>
+                            <p class="sgd-fig-proj-billing-desc" id="sgd-assign-note-desc">Tugas siap dikerjakan oleh Semua Tim. Tidak memberi EXP sebelum hasil diverifikasi.</p>
+                        </div>
+
+                        <!-- 4 SUMMARY ROWS (FIGMA 61:3796 - 61:3805) -->
+                        <div class="sgd-fig-summary-row">
+                            <span class="sgd-fig-summary-lbl">PIC</span>
+                            <span class="sgd-fig-summary-val" id="sgd-assign-sum-pic">Semua Tim</span>
+                        </div>
+                        <div class="sgd-fig-summary-row">
+                            <span class="sgd-fig-summary-lbl">Status</span>
+                            <span class="sgd-fig-summary-val" id="sgd-assign-sum-status">Siap</span>
+                        </div>
+                        <div class="sgd-fig-summary-row">
+                            <span class="sgd-fig-summary-lbl">Level</span>
+                            <span class="sgd-fig-summary-val" id="sgd-assign-sum-level">E</span>
+                        </div>
+                        <div class="sgd-fig-summary-row">
+                            <span class="sgd-fig-summary-lbl">Deadline</span>
+                            <span class="sgd-fig-summary-val" id="sgd-assign-sum-deadline">—</span>
+                        </div>
+
+                        <!-- INLINE HANDOFF ASSIGNMENT EDITOR -->
+                        <?php if ( ! empty( $vp_steps ) ) : ?>
+                            <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; flex-direction:column; gap:8px; margin:2px 0 0;">
+                                <input type="hidden" name="sgd_action" value="sgd_ops_assign_checklist_task">
+                                <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                                <input type="hidden" name="return_page" value="pmo">
+                                <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+
+                                <div class="sgd-fig-field-card">
+                                    <label class="sgd-fig-field-lbl" for="sgd-assign-todo-select">Tugas checklist</label>
+                                    <select id="sgd-assign-todo-select" name="todo_id" class="sgd-fig-field-ctrl">
+                                        <?php foreach ( $vp_steps as $sm ) :
+                                            $vt_a = $sm['item'];
+                                        ?>
+                                            <option value="<?php echo (int) $vt_a->id; ?>">
+                                                <?php echo (int) $sm['num'] . '. ' . esc_html( $vt_a->title ); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+
+                                <div class="sgd-fig-field-card">
+                                    <label class="sgd-fig-field-lbl" for="sgd-assign-pic-select">PIC teknisi</label>
+                                    <select id="sgd-assign-pic-select" name="assigned_to" class="sgd-fig-field-ctrl">
+                                        <option value="0">Semua Tim</option>
+                                        <?php foreach ( $all_users as $u ) : ?>
+                                            <option value="<?php echo (int) $u->ID; ?>"><?php echo esc_html( $u->display_name ); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+
+                                <div class="sgd-fig-form-grid-2">
+                                    <div class="sgd-fig-field-card">
+                                        <label class="sgd-fig-field-lbl" for="sgd-assign-rank-select">Level</label>
+                                        <select id="sgd-assign-rank-select" name="rank_letter" class="sgd-fig-field-ctrl">
+                                            <?php foreach ( [ 'F', 'E', 'D', 'C', 'B', 'A', 'S' ] as $rk_l ) : ?>
+                                                <option value="<?php echo esc_attr( $rk_l ); ?>">Level <?php echo esc_html( $rk_l ); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="sgd-fig-field-card">
+                                        <label class="sgd-fig-field-lbl" for="sgd-assign-dl-input">Deadline</label>
+                                        <input type="date" id="sgd-assign-dl-input" name="deadline" class="sgd-fig-field-ctrl">
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="sgd-fig-proj-outline-btn">Simpan penugasan</button>
+                            </form>
+                        <?php endif; ?>
+
+                        <!-- PANEL · TUGAS SAYA (FIGMA 61:3808) -->
+                        <div class="sgd-fig-prereq-panel">
+                            <strong>Tugas Saya</strong>
+                            <span>Teknisi menerima tugas dalam UI universal, beserta instruksi, target, bukti dan prasyarat; tidak memerlukan menu proyek manajemen.</span>
+                        </div>
+                    </div>
+
+                    <div class="sgd-fig-detail-footer" style="display:flex; flex-direction:column; gap:8px;">
+                        <button type="button" class="sgd-fig-cta-lg" data-switch-proj-sheet="sgd-proj-sheet-checklist">
+                            Kembali ke checklist
+                        </button>
+                        <a href="<?php echo esc_url( $vp_my_tasks_url ); ?>" class="sgd-fig-proj-outline-btn">
+                            Buka Tugas Saya
+                        </a>
                     </div>
                 </div>
             </div>
@@ -1262,10 +1440,13 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
 
             <script>
             (function(){
+                var projCode = <?php echo wp_json_encode( $vp_code ); ?>;
                 var projTasks = <?php echo wp_json_encode( $vp_prereq_json ); ?>;
                 var typeLabels = <?php echo wp_json_encode( $vp_rule_type_labels ); ?>;
-                var activeCondNote = '';
-                var activeCondPic = '';
+                var initialAssignTid = <?php echo (int) $vp_assign_tid; ?>;
+                var activeConditions = [];
+                var selectedNewType = 'verified_required';
+                var countWords = { 1: 'Satu kondisi', 2: 'Dua kondisi', 3: 'Tiga kondisi', 4: 'Empat kondisi', 5: 'Lima kondisi' };
 
                 function closeAllProjSheets() {
                     document.querySelectorAll('.sgd-fig-detail-overlay.open').forEach(function(el){
@@ -1288,66 +1469,240 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                     }
                     return null;
                 }
-                function syncPrereqPreview() {
-                    var refSel = document.getElementById('sgd-prereq-ref-select');
+                function isCondMet(c) {
+                    if (c.type === 'done_required' || c.type === 'verified_required') {
+                        var ref = getTaskMeta(c.ref_todo_id);
+                        if (!ref) return true;
+                        if (c.type === 'verified_required') return ref.status === 'closed';
+                        return ref.status === 'closed' || ref.status === 'pending_verification';
+                    }
+                    return !!c.met;
+                }
+                function syncPrereqUI() {
+                    var tSel = document.getElementById('sgd-prereq-target-task');
                     var lgInp = document.getElementById('sgd-prereq-logic-input');
-                    var tpInp = document.getElementById('sgd-prereq-type-input');
-                    var titleEl = document.getElementById('sgd-prereq-cond-title');
-                    var subEl = document.getElementById('sgd-prereq-cond-sub');
-                    var pillEl = document.getElementById('sgd-prereq-cond-pill');
-                    if (!refSel || !lgInp || !tpInp || !titleEl || !subEl || !pillEl) return;
+                    var jsonInp = document.getElementById('sgd-prereq-conditions-json');
+                    var listEl = document.getElementById('sgd-prereq-cond-list');
+                    var appTitle = document.getElementById('sgd-prereq-appbar-title');
+                    var headEl = document.getElementById('sgd-prereq-heading');
+                    var ctxEl = document.getElementById('sgd-prereq-context');
+                    var blkNote = document.getElementById('sgd-prereq-blocked-note');
+                    var blkDesc = document.getElementById('sgd-prereq-blocked-desc');
+                    if (!tSel || !lgInp || !jsonInp || !listEl) return;
 
-                    var refId = parseInt(refSel.value, 10) || 0;
-                    var lg = lgInp.value === 'or' ? 'SALAH SATU (OR)' : 'SEMUA (AND)';
-                    var tpLbl = typeLabels[tpInp.value] || 'Tugas selesai';
-                    if (refId > 0) {
-                        var refObj = getTaskMeta(refId);
-                        titleEl.textContent = 'Kondisi 01 · ' + tpLbl;
-                        var extra = [];
-                        if (refObj) extra.push(refObj.num + '. ' + refObj.title);
-                        if (activeCondPic) extra.push('PIC ' + activeCondPic);
-                        if (activeCondNote) extra.push(activeCondNote);
-                        subEl.textContent = lg + ' · ' + (extra.length ? extra.join(' · ') : 'Prasyarat #' + refId);
-                        pillEl.textContent = 'Aktif';
-                        pillEl.className = 'sgd-fig-pill is-green';
+                    var meta = getTaskMeta(tSel.value) || projTasks[0];
+                    var lg = lgInp.value === 'or' ? 'or' : 'and';
+                    var cnt = activeConditions.length;
+
+                    jsonInp.value = JSON.stringify(activeConditions.map(function(c){
+                        return {
+                            type: c.type,
+                            ref_todo_id: parseInt(c.ref_todo_id, 10) || 0,
+                            pic: c.pic || '',
+                            note: c.note || '',
+                            met: !!c.met
+                        };
+                    }));
+
+                    if (appTitle) {
+                        appTitle.textContent = cnt >= 3 ? ('Prasyarat · ' + (countWords[cnt] || (cnt + ' kondisi'))) : 'Prasyarat tugas';
+                    }
+                    if (headEl && meta) {
+                        headEl.textContent = (cnt >= 3 ? 'Aturan · ' : 'Prasyarat · ') + meta.title;
+                    }
+                    if (ctxEl && meta) {
+                        if (cnt >= 2) {
+                            var cw = countWords[cnt] || (cnt + ' kondisi');
+                            ctxEl.textContent = 'JOB-01 / ' + meta.code + ' · ' + cw + ' · ' + (lg === 'or' ? 'SALAH SATU harus terpenuhi' : 'SEMUA harus terpenuhi');
+                        } else {
+                            ctxEl.textContent = 'JOB-01 / ' + meta.code + ' · Draf aturan';
+                        }
+                    }
+
+                    listEl.innerHTML = '';
+                    var metCount = 0;
+
+                    if (!cnt) {
+                        var emptyCard = document.createElement('div');
+                        emptyCard.className = 'sgd-fig-chk-row is-ready';
+                        emptyCard.innerHTML = '<p class="sgd-fig-chk-row-title">Tanpa prasyarat</p><p class="sgd-fig-chk-row-detail">Siap dikerjakan langsung · Ketuk ＋ Tambah kondisi jika diperlukan</p>';
+                        listEl.appendChild(emptyCard);
                     } else {
-                        titleEl.textContent = 'Kondisi 01 · ' + tpLbl;
-                        subEl.textContent = 'Belum ada prasyarat aktif — tugas langsung siap dikerjakan.';
-                        pillEl.textContent = 'Opsional';
-                        pillEl.className = 'sgd-fig-pill is-neutral';
+                        activeConditions.forEach(function(c, idx){
+                            var numStr = (idx + 1) < 10 ? ('0' + (idx + 1)) : String(idx + 1);
+                            var met = isCondMet(c);
+                            if (met) metCount++;
+                            var isTaskCond = (c.type === 'done_required' || c.type === 'verified_required');
+                            var tpLbl = typeLabels[c.type] || 'Tugas selesai';
+                            var rowTitle = (cnt >= 3 ? numStr : ('Kondisi ' + numStr)) + ' · ' + (isTaskCond && cnt < 3 ? 'Tugas' : tpLbl);
+                            var rowDetail = '';
+
+                            if (isTaskCond) {
+                                var refObj = getTaskMeta(c.ref_todo_id);
+                                var rName = refObj ? refObj.title : ('Tugas #' + c.ref_todo_id);
+                                if (cnt >= 3) {
+                                    rowDetail = rName + ' · ' + (met ? 'terpenuhi' : 'belum terpenuhi');
+                                } else {
+                                    rowDetail = rName + ' → ' + (c.type === 'verified_required' ? 'Terverifikasi' : 'Selesai') + (met ? ' (terpenuhi)' : '');
+                                }
+                            } else {
+                                var noteTxt = c.note || (c.type === 'material_ready' ? 'Alat uji tersedia' : tpLbl);
+                                rowDetail = noteTxt + (c.pic ? (' · PIC ' + c.pic) : '') + (met ? ' · terpenuhi' : '');
+                            }
+
+                            var card = document.createElement('div');
+                            var toneCls = cnt >= 3 ? (met ? 'is-ready' : 'is-blocked') : (met ? 'is-ready' : '');
+                            card.className = 'sgd-fig-chk-row has-actions' + (toneCls ? (' ' + toneCls) : '');
+
+                            var mainDiv = document.createElement('div');
+                            mainDiv.className = 'sgd-fig-chk-row-main';
+                            var pTitle = document.createElement('p');
+                            pTitle.className = 'sgd-fig-chk-row-title';
+                            pTitle.textContent = rowTitle;
+                            var pDet = document.createElement('p');
+                            pDet.className = 'sgd-fig-chk-row-detail';
+                            pDet.textContent = rowDetail;
+                            mainDiv.appendChild(pTitle);
+                            mainDiv.appendChild(pDet);
+
+                            var actDiv = document.createElement('div');
+                            actDiv.className = 'sgd-fig-chk-row-actions';
+                            if (!isTaskCond) {
+                                var toggleBtn = document.createElement('button');
+                                toggleBtn.type = 'button';
+                                toggleBtn.className = 'sgd-fig-cond-chip-btn';
+                                toggleBtn.textContent = c.met ? 'Siap ✓' : 'Tandai siap';
+                                toggleBtn.addEventListener('click', function(){
+                                    activeConditions[idx].met = !activeConditions[idx].met;
+                                    syncPrereqUI();
+                                });
+                                actDiv.appendChild(toggleBtn);
+                            }
+                            var delBtn = document.createElement('button');
+                            delBtn.type = 'button';
+                            delBtn.className = 'sgd-fig-cond-del-btn';
+                            delBtn.setAttribute('aria-label', 'Hapus kondisi');
+                            delBtn.textContent = '×';
+                            delBtn.addEventListener('click', function(){
+                                activeConditions.splice(idx, 1);
+                                syncPrereqUI();
+                            });
+                            actDiv.appendChild(delBtn);
+
+                            card.appendChild(mainDiv);
+                            card.appendChild(actDiv);
+                            listEl.appendChild(card);
+                        });
+                    }
+
+                    var isBlockedNow = cnt > 0 && (lg === 'or' ? (metCount === 0) : (metCount < cnt));
+                    if (blkNote) {
+                        blkNote.style.display = isBlockedNow ? '' : 'none';
+                        if (blkDesc) {
+                            blkDesc.textContent = (lg === 'or' ? 'Penuhi salah satu kondisi' : 'Penuhi semua kondisi') +
+                                ' untuk membuka tugas. UI teknisi hanya menampilkan alasan dan PIC, bukan struktur aturan internal.';
+                        }
                     }
                 }
+
                 function loadPrereqForTask(taskId) {
                     var tSel = document.getElementById('sgd-prereq-target-task');
-                    var refSel = document.getElementById('sgd-prereq-ref-select');
                     var lgInp = document.getElementById('sgd-prereq-logic-input');
-                    var tpInp = document.getElementById('sgd-prereq-type-input');
-                    var subBar = document.getElementById('sgd-prereq-appbar-sub');
-                    var headEl = document.getElementById('sgd-prereq-heading');
                     if (!tSel || !projTasks.length) {
                         openProjSheet('sgd-proj-sheet-add-task');
                         return;
                     }
                     var meta = getTaskMeta(taskId) || projTasks[0];
                     tSel.value = String(meta.id);
-                    if (subBar) subBar.textContent = meta.num + '. ' + meta.title;
-                    if (headEl) headEl.textContent = meta.num + '. ' + meta.title;
-                    if (refSel) {
-                        Array.prototype.forEach.call(refSel.options, function(opt){
-                            opt.disabled = (parseInt(opt.value, 10) === meta.id);
-                        });
-                        refSel.value = String(meta.prereqId || 0);
-                    }
                     var lg = (meta.logic === 'or') ? 'or' : 'and';
                     if (lgInp) lgInp.value = lg;
                     document.querySelectorAll('#sgd-prereq-logic-toggle .sgd-fig-logic-opt').forEach(function(b){
                         b.classList.toggle('is-active', b.getAttribute('data-logic') === lg);
                     });
-                    if (tpInp) tpInp.value = meta.ruleType || 'done_required';
-                    activeCondNote = '';
-                    activeCondPic = '';
-                    syncPrereqPreview();
+                    activeConditions = Array.isArray(meta.conditions) ? meta.conditions.map(function(c){
+                        return {
+                            type: c.type || 'verified_required',
+                            ref_todo_id: parseInt(c.ref_todo_id, 10) || 0,
+                            pic: c.pic || '',
+                            note: c.note || '',
+                            met: !!c.met
+                        };
+                    }) : [];
+                    syncPrereqUI();
                     openProjSheet('sgd-proj-sheet-prereq');
+                }
+
+                function syncAddCondModal() {
+                    var tSel = document.getElementById('sgd-prereq-target-task');
+                    var meta = tSel ? (getTaskMeta(tSel.value) || projTasks[0]) : projTasks[0];
+                    var ctx = document.getElementById('sgd-add-cond-context');
+                    if (ctx && meta) {
+                        ctx.textContent = 'JOB-01 / ' + meta.code + ' · ' + meta.title;
+                    }
+                    var isTask = (selectedNewType === 'done_required' || selectedNewType === 'verified_required');
+                    var refWrap = document.getElementById('sgd-tmp-ref-wrap');
+                    var refSel = document.getElementById('sgd-tmp-cond-ref');
+                    if (refWrap) refWrap.style.display = isTask ? '' : 'none';
+                    if (refSel && meta) {
+                        var firstValid = 0;
+                        Array.prototype.forEach.call(refSel.options, function(opt){
+                            var oid = parseInt(opt.value, 10) || 0;
+                            opt.disabled = (oid === meta.id);
+                            if (!opt.disabled && !firstValid) firstValid = oid;
+                        });
+                        if (parseInt(refSel.value, 10) === meta.id && firstValid) {
+                            refSel.value = String(firstValid);
+                        }
+                    }
+                    document.querySelectorAll('[data-cond-row]').forEach(function(row){
+                        var tp = row.getAttribute('data-cond-row');
+                        var baseDet = row.getAttribute('data-base-detail') || '';
+                        var detEl = row.querySelector('.sgd-fig-chk-row-detail');
+                        var active = (tp === selectedNewType);
+                        row.classList.toggle('is-ready', active);
+                        if (detEl) {
+                            detEl.textContent = active ? ('Terpilih · ' + baseDet) : baseDet;
+                        }
+                    });
+                }
+
+                function loadAssignForTask(taskId) {
+                    if (!projTasks.length) {
+                        openProjSheet('sgd-proj-sheet-add-task');
+                        return;
+                    }
+                    var meta = getTaskMeta(taskId) || projTasks[0];
+                    var head = document.getElementById('sgd-assign-heading');
+                    var ctx = document.getElementById('sgd-assign-context');
+                    var note = document.getElementById('sgd-assign-note-desc');
+                    var sPic = document.getElementById('sgd-assign-sum-pic');
+                    var sSt = document.getElementById('sgd-assign-sum-status');
+                    var sLv = document.getElementById('sgd-assign-sum-level');
+                    var sDl = document.getElementById('sgd-assign-sum-deadline');
+                    var selTodo = document.getElementById('sgd-assign-todo-select');
+                    var selPic = document.getElementById('sgd-assign-pic-select');
+                    var selRank = document.getElementById('sgd-assign-rank-select');
+                    var inpDl = document.getElementById('sgd-assign-dl-input');
+
+                    if (head) head.textContent = meta.title;
+                    if (ctx) ctx.textContent = projCode + ' / JOB-01 / ' + meta.code;
+                    if (note) {
+                        note.textContent = meta.isLocked
+                            ? ('Penugasan untuk ' + meta.picName + ' tercatat. Tugas terbuka setelah prasyarat terpenuhi; tidak memberi EXP sebelum hasil diverifikasi.')
+                            : ('Tugas siap dikerjakan oleh ' + meta.picName + '. Tidak memberi EXP sebelum hasil diverifikasi.');
+                    }
+                    if (sPic) sPic.textContent = meta.picName;
+                    if (sSt) sSt.textContent = meta.statusLbl;
+                    if (sLv) sLv.textContent = meta.rank;
+                    if (sDl) sDl.textContent = meta.dlFmt;
+                    if (selTodo) selTodo.value = String(meta.id);
+                    if (selPic) selPic.value = String(meta.picId || 0);
+                    if (selRank) selRank.value = meta.rank || 'E';
+                    if (inpDl) inpDl.value = meta.dlRaw || '';
+                }
+
+                if (initialAssignTid && projTasks.length) {
+                    loadAssignForTask(initialAssignTid);
                 }
 
                 document.querySelectorAll('[data-open-proj-sheet]').forEach(function(btn){
@@ -1374,22 +1729,45 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                         }
                     });
                 });
-                document.querySelectorAll('[data-open-prereq-default]').forEach(function(btn){
-                    btn.addEventListener('click', function(){
-                        var preferred = projTasks.length > 1 ? projTasks[1].id : (projTasks[0] ? projTasks[0].id : 0);
-                        loadPrereqForTask(preferred);
+                document.querySelectorAll('[data-open-assign-task]').forEach(function(card){
+                    card.addEventListener('click', function(){
+                        loadAssignForTask(card.getAttribute('data-open-assign-task'));
+                        openProjSheet('sgd-proj-sheet-assign');
+                    });
+                    card.addEventListener('keydown', function(e){
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            loadAssignForTask(card.getAttribute('data-open-assign-task'));
+                            openProjSheet('sgd-proj-sheet-assign');
+                        }
                     });
                 });
+                document.querySelectorAll('[data-open-prereq-default]').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        var tid = parseInt(btn.getAttribute('data-open-prereq-default'), 10) || (projTasks[0] ? projTasks[0].id : 0);
+                        loadPrereqForTask(tid);
+                    });
+                });
+                document.querySelectorAll('[data-open-assign-default]').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        var tid = parseInt(btn.getAttribute('data-open-assign-default'), 10) || (projTasks[0] ? projTasks[0].id : 0);
+                        loadAssignForTask(tid);
+                        openProjSheet('sgd-proj-sheet-assign');
+                    });
+                });
+
+                var asgTodoSel = document.getElementById('sgd-assign-todo-select');
+                if (asgTodoSel) {
+                    asgTodoSel.addEventListener('change', function(){
+                        loadAssignForTask(asgTodoSel.value);
+                    });
+                }
 
                 var tSelMain = document.getElementById('sgd-prereq-target-task');
                 if (tSelMain) {
                     tSelMain.addEventListener('change', function(){
                         loadPrereqForTask(tSelMain.value);
                     });
-                }
-                var refSelMain = document.getElementById('sgd-prereq-ref-select');
-                if (refSelMain) {
-                    refSelMain.addEventListener('change', syncPrereqPreview);
                 }
                 document.querySelectorAll('#sgd-prereq-logic-toggle .sgd-fig-logic-opt').forEach(function(btn){
                     btn.addEventListener('click', function(){
@@ -1399,27 +1777,48 @@ $is_proj_workspace = ( $page_mode === 'pmo' );
                         document.querySelectorAll('#sgd-prereq-logic-toggle .sgd-fig-logic-opt').forEach(function(b){
                             b.classList.toggle('is-active', b === btn);
                         });
-                        syncPrereqPreview();
+                        syncPrereqUI();
                     });
                 });
 
-                // Tambah prasyarat condition type selection (Figma 61:3719)
-                document.querySelectorAll('[data-cond-opt]').forEach(function(lbl){
-                    lbl.addEventListener('click', function(){
-                        document.querySelectorAll('[data-cond-opt]').forEach(function(x){ x.classList.toggle('is-active', x === lbl); });
+                var openAddCondBtn = document.getElementById('sgd-btn-open-add-cond');
+                if (openAddCondBtn) {
+                    openAddCondBtn.addEventListener('click', function(){
+                        syncAddCondModal();
+                        openProjSheet('sgd-proj-sheet-add-prereq');
+                    });
+                }
+                document.querySelectorAll('[data-cond-row]').forEach(function(row){
+                    row.addEventListener('click', function(){
+                        selectedNewType = row.getAttribute('data-cond-row') || 'verified_required';
+                        syncAddCondModal();
                     });
                 });
                 var applyCondBtn = document.getElementById('sgd-btn-apply-cond');
                 if (applyCondBtn) {
                     applyCondBtn.addEventListener('click', function(){
-                        var checked = document.querySelector('input[name="tmp_prereq_type"]:checked');
-                        var tpInp = document.getElementById('sgd-prereq-type-input');
+                        var tSel = document.getElementById('sgd-prereq-target-task');
+                        var targetMeta = tSel ? getTaskMeta(tSel.value) : null;
+                        var refSel = document.getElementById('sgd-tmp-cond-ref');
                         var picEl = document.getElementById('sgd-tmp-cond-pic');
                         var noteEl = document.getElementById('sgd-tmp-cond-note');
-                        if (tpInp && checked) tpInp.value = checked.value;
-                        activeCondPic = picEl ? picEl.value : '';
-                        activeCondNote = noteEl ? noteEl.value.trim() : '';
-                        syncPrereqPreview();
+                        var isTask = (selectedNewType === 'done_required' || selectedNewType === 'verified_required');
+                        var refId = isTask && refSel ? (parseInt(refSel.value, 10) || 0) : 0;
+                        if (isTask) {
+                            if (!refId || (targetMeta && refId === targetMeta.id)) {
+                                alert('Pilih tugas pendahulu yang berbeda dari tugas yang sedang diatur.');
+                                return;
+                            }
+                        }
+                        activeConditions.push({
+                            type: selectedNewType,
+                            ref_todo_id: refId,
+                            pic: picEl ? picEl.value : '',
+                            note: noteEl ? noteEl.value.trim() : '',
+                            met: false
+                        });
+                        if (noteEl) noteEl.value = '';
+                        syncPrereqUI();
                         openProjSheet('sgd-proj-sheet-prereq');
                     });
                 }
