@@ -93,13 +93,15 @@ function sgd_ensure_operations_suite_schema() {
     $chk_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$t_chk`" );
     if ( $chk_count === 0 ) {
         $wpdb->insert( $t_chk, [
-            'name'           => 'Servis AC Standar (3 Langkah)',
-            'description'    => 'Templat checklist pemeliharaan unit indoor & outdoor AC.',
+            'name'           => 'Servis satu unit (JOB-01 · Maintenance)',
+            'description'    => 'Templat default JOB-01 pemeliharaan unit indoor & outdoor AC.',
             'default_reward' => 200,
             'items_json'     => wp_json_encode( [
-                'Catat identitas & label aset unit AC',
-                'Cuci unit indoor & outdoor serta cek drainase',
-                'Uji fungsi suhu, arus, dan foto bukti sesudah',
+                'Inspeksi awal',
+                'Bersihkan indoor',
+                'Bersihkan outdoor',
+                'Uji fungsi',
+                'Buat laporan hasil',
             ] ),
             'created_by'     => 1,
         ] );
@@ -112,6 +114,20 @@ function sgd_ensure_operations_suite_schema() {
                 'Inspeksi visual kabel, MCB, dan koneksi terminal',
                 'Pengukuran tegangan & suhu komponen panel',
                 'Dokumentasi foto sebelum/sesudah & laporan temuan',
+            ] ),
+            'created_by'     => 1,
+        ] );
+    } elseif ( ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM `$t_chk` WHERE name LIKE %s LIMIT 1", '%JOB-01%' ) ) ) {
+        $wpdb->insert( $t_chk, [
+            'name'           => 'Servis satu unit (JOB-01 · Maintenance)',
+            'description'    => 'Templat default JOB-01 pemeliharaan unit indoor & outdoor AC.',
+            'default_reward' => 200,
+            'items_json'     => wp_json_encode( [
+                'Inspeksi awal',
+                'Bersihkan indoor',
+                'Bersihkan outdoor',
+                'Uji fungsi',
+                'Buat laporan hasil',
             ] ),
             'created_by'     => 1,
         ] );
@@ -443,6 +459,41 @@ function sgd_handle_operations_suite_actions() {
         ] );
         $new_pid = (int) $wpdb->insert_id;
 
+        // Auto-seed JOB-01 default maintenance checklist when Simple project is activated (Figma 61:3540)
+        if ( $approval_st === 'approved' && $complexity === 'simple' && ! empty( $_POST['seed_default_job01'] ) ) {
+            if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+                sgd_ensure_todo_list_schema();
+            }
+            $job01_steps = [
+                'Inspeksi awal',
+                'Bersihkan indoor',
+                'Bersihkan outdoor',
+                'Uji fungsi',
+                'Buat laporan hasil',
+            ];
+            $prev_tid = 0;
+            foreach ( $job01_steps as $st_lbl ) {
+                $wpdb->insert( $wpdb->prefix . 'sgd_todo_list', [
+                    'title'                => $st_lbl,
+                    'project_id'           => $new_pid,
+                    'guild_id'             => 0,
+                    'assigned_to'          => 0,
+                    'reward'               => 200,
+                    'deadline'             => $target_dt,
+                    'is_urgent'            => 0,
+                    'min_level'            => 1,
+                    'status'               => 'open',
+                    'help_status'          => 'none',
+                    'prerequisite_todo_id' => $prev_tid > 0 ? $prev_tid : 0,
+                    'prerequisite_rule'    => $prev_tid > 0 ? 'and:done_required' : null,
+                    'created_by'           => $user_id,
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ] );
+                $prev_tid = (int) $wpdb->insert_id;
+            }
+        }
+
         $comp_lbl = ( $complexity === 'advanced' ) ? 'Advanced' : 'Simple';
         if ( $approval_st === 'approved' ) {
             sgd_set_flash( 'celebration', "✅ Proyek \"{$proj_name}\" ({$comp_lbl} · {$modes[$mode]['label']}) terdaftar & aktif! Sekarang Anda dapat menambahkan To Do List di dalam proyek ini." );
@@ -499,9 +550,42 @@ function sgd_handle_operations_suite_actions() {
                 'updated_at'      => $now,
             ], [ 'id' => $pid ] );
             if ( $dec === 'approved' ) {
-                sgd_set_flash( 'celebration', "✅ Proyek \"{$proj->name}\" disetujui! Manager & Direktur kini dapat membuat tugas untuk proyek ini." );
+                $p_comp_chk = (string) ( $proj->complexity_mode ?? ( (string) ( $proj->project_mode ?? 'simple' ) === 'advanced' ? 'advanced' : 'simple' ) );
+                if ( $p_comp_chk === 'simple' ) {
+                    if ( function_exists( 'sgd_ensure_todo_list_schema' ) ) {
+                        sgd_ensure_todo_list_schema();
+                    }
+                    $t_todo_chk = $wpdb->prefix . 'sgd_todo_list';
+                    $existing_c = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$t_todo_chk` WHERE project_id = %d", $pid ) );
+                    if ( $existing_c === 0 ) {
+                        $job01_steps = [ 'Inspeksi awal', 'Bersihkan indoor', 'Bersihkan outdoor', 'Uji fungsi', 'Buat laporan hasil' ];
+                        $prev_tid = 0;
+                        foreach ( $job01_steps as $st_lbl ) {
+                            $wpdb->insert( $t_todo_chk, [
+                                'title'                => $st_lbl,
+                                'project_id'           => $pid,
+                                'guild_id'             => 0,
+                                'assigned_to'          => 0,
+                                'reward'               => 200,
+                                'deadline'             => ! empty( $proj->target_date ) ? $proj->target_date : null,
+                                'is_urgent'            => 0,
+                                'min_level'            => 1,
+                                'status'               => 'open',
+                                'help_status'          => 'none',
+                                'prerequisite_todo_id' => $prev_tid > 0 ? $prev_tid : 0,
+                                'prerequisite_rule'    => $prev_tid > 0 ? 'and:done_required' : null,
+                                'created_by'           => $user_id,
+                                'created_at'           => $now,
+                                'updated_at'           => $now,
+                            ] );
+                            $prev_tid = (int) $wpdb->insert_id;
+                        }
+                    }
+                }
+                sgd_set_flash( 'celebration', "✅ Proyek \"{$proj->name}\" disetujui & diaktifkan!" );
             } else {
-                sgd_set_flash( 'success', "↩️ Pendaftaran proyek \"{$proj->name}\" dikembalikan untuk perbaikan." );
+                sgd_set_flash( 'success', "↩️ Pendaftaran proyek \"{$proj->name}\" dikembalikan ke draf." );
+                $redirect_url = function_exists( 'sgd_get_portal_url' ) ? sgd_get_portal_url( 'pmo' ) : home_url( '/?sgd_page=pmo' );
             }
         }
         wp_safe_redirect( $redirect_url );

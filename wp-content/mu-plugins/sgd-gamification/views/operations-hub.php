@@ -62,12 +62,12 @@ if ( ! $can_manage ) {
     return;
 }
 
-// Shared sub-navigation across the 4 operational suites (hidden inside dedicated Project Workspace / Registration Wizard)
-$is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_reg_form ) );
+// Shared sub-navigation across the 4 operational suites (hidden inside Figma PMO / Project Workspace)
+$is_proj_workspace = ( $page_mode === 'pmo' );
 ?>
 <div class="sgd-fig-ops-wrap<?php echo $is_proj_workspace ? ' is-proj-detail' : ''; ?>" id="sgd-fig-ops-root">
-    <?php if ( empty( $view_proj ) || $page_mode !== 'pmo' ) : ?>
-        <div class="sgd-fig-ops-tabs" id="sgd-ops-top-tabs" style="<?php echo ( $page_mode === 'pmo' && $open_reg_form ) ? 'display:none;' : ''; ?>">
+    <?php if ( $page_mode !== 'pmo' ) : ?>
+        <div class="sgd-fig-ops-tabs" id="sgd-ops-top-tabs">
             <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'pmo' ? 'is-active' : ''; ?>">Portofolio Proyek</a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'work-setup' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'work-setup' ? 'is-active' : ''; ?>">Work Setup &amp; Templat</a>
             <a href="<?php echo esc_url( sgd_get_portal_url( 'finance' ) ); ?>" class="sgd-fig-ops-tab <?php echo $page_mode === 'finance' ? 'is-active' : ''; ?>">Finance &amp; Piutang</a>
@@ -393,9 +393,81 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
         $vp_pend_chg_cnt  = count( array_filter( $vp_proj_changes, fn( $c ) => (string) $c->status === 'pending' ) );
         $vp_billing_ready = ( $vp_total_c > 0 && $vp_done_c === $vp_total_c && $vp_blk_c === 0 );
         $vp_auto_open_chk = ( isset( $_GET['view'] ) && sanitize_key( $_GET['view'] ) === 'checklist' );
+        $vp_dots_axes     = ( $purpose_labels[ $vp_purp ] ?? 'Klien' ) . ' · ' . ( $vp_is_adv ? 'Advanced' : 'Simple' ) . ' · ' . ( $pattern_labels[ $vp_patt ] ?? 'Satu kali' );
 ?>
+        <?php if ( ! $vp_is_appr && $vp_ap !== 'closed' ) : ?>
+            <!-- ========================================================= -->
+            <!-- FIGMA 61:3560 — PERSETUJUAN PROYEK (TINJAU SEBELUM AKTIVASI) -->
+            <!-- ========================================================= -->
+            <div class="sgd-fig-proj-workspace">
+                <header class="sgd-fig-proj-appbar">
+                    <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Portofolio">
+                        <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </a>
+                    <div class="sgd-fig-proj-appbar-titles">
+                        <span class="sgd-fig-proj-appbar-title">Persetujuan proyek</span>
+                        <span class="sgd-fig-proj-appbar-sub">Management &middot; Otorisasi</span>
+                    </div>
+                </header>
+
+                <div class="sgd-fig-proj-hero">
+                    <h1 class="sgd-fig-proj-h1">Tinjau sebelum aktivasi</h1>
+                    <p class="sgd-fig-proj-code-line">Otorisasi &middot; Reviewer berwenang</p>
+                </div>
+
+                <div class="sgd-fig-proj-status-card">
+                    <h2 class="sgd-fig-proj-status-title"><?php echo esc_html( $view_proj->name ); ?></h2>
+                    <p class="sgd-fig-proj-status-line"><?php echo esc_html( $vp_dots_axes ); ?></p>
+                    <p class="sgd-fig-proj-status-line"><?php echo esc_html( $vp_line2_str ); ?></p>
+                </div>
+
+                <section class="sgd-fig-proj-section">
+                    <h2 class="sgd-fig-proj-sec-head">Dasar persetujuan</h2>
+                    <div class="sgd-fig-summary-row">
+                        <span class="sgd-fig-summary-lbl">Lingkup</span>
+                        <span class="sgd-fig-summary-val"><?php echo esc_html( $vp_chk_name ); ?></span>
+                    </div>
+                    <div class="sgd-fig-summary-row">
+                        <span class="sgd-fig-summary-lbl">PIC / Manajer</span>
+                        <span class="sgd-fig-summary-val"><?php echo esc_html( $vp_pic ? $vp_pic->display_name : 'Belum ditetapkan' ); ?></span>
+                    </div>
+                    <div class="sgd-fig-summary-row">
+                        <span class="sgd-fig-summary-lbl">Pekerjaan awal</span>
+                        <span class="sgd-fig-summary-val"><?php echo esc_html( 'JOB-01 · ' . ( ! empty( $view_proj->business_category ) ? $view_proj->business_category : 'Maintenance' ) ); ?></span>
+                    </div>
+                </section>
+
+                <div class="sgd-fig-prereq-panel">
+                    <strong>Batas pekerjaan</strong>
+                    <span><?php echo esc_html( $vp_raw_scope !== '' ? $vp_raw_scope : 'Lingkup sesuai pengajuan proyek.' ); ?> Perbaikan tambahan memerlukan perubahan lingkup.</span>
+                </div>
+
+                <div class="sgd-fig-proj-billing-note">
+                    <p class="sgd-fig-proj-billing-title">Menunggu persetujuan</p>
+                    <p class="sgd-fig-proj-billing-desc">Draf tidak dapat ditugaskan. Sistem membuat catatan persetujuan dan mengaktifkan lingkup saat disetujui.</p>
+                </div>
+
+                <?php if ( $is_dir_adm ) : ?>
+                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-footer" style="display:flex; flex-direction:column; gap:8px; margin-bottom:0;">
+                        <input type="hidden" name="sgd_action" value="sgd_ops_approve_project">
+                        <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                        <input type="hidden" name="return_page" value="pmo">
+                        <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
+                        <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
+                        <button type="submit" name="decision" value="approved" class="sgd-fig-cta-lg">Setujui &amp; aktifkan</button>
+                        <button type="submit" name="decision" value="changes_requested" class="sgd-fig-proj-outline-btn">Kembalikan ke draf</button>
+                    </form>
+                <?php else : ?>
+                    <div class="sgd-fig-proj-footer">
+                        <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-outline-btn">Kembali ke Portofolio</a>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php else : ?>
         <div class="sgd-fig-proj-workspace">
-            <!-- TOP FOREST GREEN WORKSPACE BAR (FIGMA 62:1483) -->
+            <!-- TOP FOREST GREEN WORKSPACE BAR (FIGMA 61:3596) -->
             <header class="sgd-fig-proj-appbar">
                 <a href="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Portofolio">
                     <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -416,8 +488,8 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
 
             <!-- STATUS & SCOPE APPROVAL CARD ("Aktif · Lingkup disetujui") -->
             <div class="sgd-fig-proj-status-card">
-                <h2 class="sgd-fig-proj-status-title<?php echo ! $vp_is_appr && $vp_ap !== 'closed' ? ' is-pending' : ''; ?>">
-                    <?php echo esc_html( $vp_is_appr ? 'Aktif · Lingkup disetujui' : ( $vp_ap === 'closed' ? 'Ditutup · Proyek selesai' : 'Menunggu persetujuan · Lingkup ditinjau' ) ); ?>
+                <h2 class="sgd-fig-proj-status-title">
+                    <?php echo esc_html( $vp_is_appr ? 'Aktif · Lingkup disetujui' : 'Ditutup · Proyek selesai' ); ?>
                 </h2>
                 <p class="sgd-fig-proj-status-line"><?php echo esc_html( $vp_line2_str ); ?></p>
                 <p class="sgd-fig-proj-status-line">
@@ -425,28 +497,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                 </p>
             </div>
 
-            <?php if ( ! $vp_is_appr ) : ?>
-                <!-- PERSETUJUAN PROYEK GATE (FIGMA 37:240) -->
-                <section class="sgd-fig-card" style="border-left:3px solid var(--fig-amber-ink); display:flex; flex-direction:column; gap:10px;">
-                    <div>
-                        <strong style="font-size:15px; color:var(--fig-amber-ink); display:block;">Menunggu Persetujuan Proyek</strong>
-                        <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">
-                            Penambahan tugas &amp; checklist terkunci hingga Direktur menyetujui lingkup proyek ini.
-                        </p>
-                    </div>
-                    <?php if ( $is_dir_adm && $vp_ap !== 'closed' ) : ?>
-                        <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="display:flex; gap:8px; flex-wrap:wrap; margin:0;">
-                            <input type="hidden" name="sgd_action" value="sgd_ops_approve_project">
-                            <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
-                            <input type="hidden" name="return_page" value="pmo">
-                            <input type="hidden" name="return_project_id" value="<?php echo $vp_id; ?>">
-                            <input type="hidden" name="project_id" value="<?php echo $vp_id; ?>">
-                            <button type="submit" name="decision" value="approved" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Setujui &amp; aktifkan proyek</button>
-                            <button type="submit" name="decision" value="changes_requested" class="sgd-btn sgd-btn-sm sgd-btn-amber">Kembalikan ke draf</button>
-                        </form>
-                    <?php endif; ?>
-                </section>
-            <?php else : ?>
+            <?php if ( $vp_is_appr ) : ?>
                 <!-- SECTION 1: TUGAS & CHECKLIST (WITH PREREQUISITE READINESS) -->
                 <section class="sgd-fig-proj-section">
                     <h2 class="sgd-fig-proj-sec-head">Tugas &amp; checklist</h2>
@@ -1384,6 +1435,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
             })();
             </script>
         <?php endif; ?>
+        <?php endif; ?>
 
     <?php else :
         // =====================================================================
@@ -1402,8 +1454,6 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
     ?>
     <!-- ===================================================================== -->
     <!-- FIGMA 61:3481 -> 61:3525 -> 61:3560: 3-SCREEN PROJECT REGISTRATION    -->
-    <!-- Screen 1: Klasifikasi pekerjaan -> Screen 2: Lingkup & penanggung     -->
-    <!-- jawab -> Screen 3: Persetujuan proyek                                 -->
     <!-- ===================================================================== -->
     <div id="sgd-register-project" class="sgd-fig-proj-workspace" style="<?php echo $open_reg_form ? '' : 'display:none;'; ?>">
         <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" id="sgd-reg-wizard-form" style="margin:0;">
@@ -1413,6 +1463,8 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
             <input type="hidden" name="business_purpose" id="sgd-reg-inp-purpose" value="klien">
             <input type="hidden" name="complexity_mode" id="sgd-reg-inp-complexity" value="simple">
             <input type="hidden" name="execution_pattern" id="sgd-reg-inp-pattern" value="one_time">
+            <input type="hidden" name="seed_default_job01" value="1">
+            <input type="hidden" name="manager_id" id="sgd-reg-proj-mgr" value="<?php echo (int) $user_id; ?>">
 
             <!-- ============================================================= -->
             <!-- SCREEN 1 (FIGMA 61:3481): KLASIFIKASI PEKERJAAN               -->
@@ -1426,13 +1478,13 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                     </button>
                     <div class="sgd-fig-proj-appbar-titles">
                         <span class="sgd-fig-proj-appbar-title">Daftar proyek / operasi</span>
-                        <span class="sgd-fig-proj-appbar-sub">Manager / PMO &middot; Langkah 1 dari 3</span>
+                        <span class="sgd-fig-proj-appbar-sub">Management &middot; Registrasi</span>
                     </div>
                 </header>
 
                 <div class="sgd-fig-proj-hero">
                     <h1 class="sgd-fig-proj-h1">Klasifikasi pekerjaan</h1>
-                    <p class="sgd-fig-proj-code-line">Tentukan tujuan bisnis, tingkat kompleksitas pengelolaan, dan pola pelaksanaan sebelum mengisi lingkup.</p>
+                    <p class="sgd-fig-proj-code-line">Langkah 1 dari 2 &middot; Pilih struktur &amp; pola kerja</p>
                 </div>
 
                 <!-- TUJUAN BISNIS (FIGMA 61:3490) -->
@@ -1444,7 +1496,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                         <button type="button" class="sgd-fig-seg3-opt" data-val="operasi">Operasi</button>
                     </div>
                     <p class="sgd-fig-proj-status-line" id="sgd-reg-purpose-desc">
-                        Pekerjaan untuk pelanggan eksternal dengan lingkup yang disetujui dan dasar penagihan yang jelas.
+                        Klien = komitmen eksternal. Internal = hasil dengan akhir. Operasi = kegiatan berkelanjutan.
                     </p>
                 </section>
 
@@ -1453,11 +1505,11 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                     <h2 class="sgd-fig-proj-sec-head">Kompleksitas pengelolaan</h2>
                     <button type="button" class="sgd-fig-comp-panel is-active" data-comp="simple" id="sgd-reg-comp-simple">
                         <span class="sgd-fig-comp-panel-title" id="sgd-reg-comp-simple-lbl">Simple &middot; Terpilih</span>
-                        <span class="sgd-fig-comp-panel-desc">Pekerjaan ringkas dengan checklist tugas dan aturan prasyarat. Dapat ditingkatkan ke Advanced kapan saja.</span>
+                        <span class="sgd-fig-comp-panel-desc">Checklist, tugas, prasyarat, bukti dan verifikasi.</span>
                     </button>
                     <button type="button" class="sgd-fig-comp-panel" data-comp="advanced" id="sgd-reg-comp-advanced">
                         <span class="sgd-fig-comp-panel-title" id="sgd-reg-comp-adv-lbl">Advanced</span>
-                        <span class="sgd-fig-comp-panel-desc">Paket pekerjaan bertahap, rencana kerja impor Excel/CSV, kontrol dependensi PMO, dan paket penagihan.</span>
+                        <span class="sgd-fig-comp-panel-desc">WBS, jadwal, risiko, biaya dan perubahan. Modul lanjutan bertahap.</span>
                     </button>
                 </section>
 
@@ -1470,14 +1522,14 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                         <button type="button" class="sgd-fig-seg3-opt" data-val="continuous">Kontinu</button>
                     </div>
 
-                    <div>
-                        <label class="sgd-form-label" for="sgd-reg-biz-cat">Kategori bisnis (untuk pelaporan)</label>
-                        <input type="text" id="sgd-reg-biz-cat" name="business_category" class="sgd-form-input" placeholder="Contoh: Servis &amp; Pemeliharaan AC, Renovasi Konstruksi">
+                    <div class="sgd-fig-field-card">
+                        <label class="sgd-fig-field-lbl" for="sgd-reg-biz-cat">Kategori bisnis (untuk pelaporan)</label>
+                        <input type="text" id="sgd-reg-biz-cat" name="business_category" class="sgd-fig-field-ctrl" value="Maintenance" placeholder="Maintenance">
                     </div>
 
-                    <div class="sgd-fig-proj-billing-note is-ready" id="sgd-reg-pattern-note">
-                        <p class="sgd-fig-proj-billing-title" id="sgd-reg-pattern-note-title">Satu kali</p>
-                        <p class="sgd-fig-proj-billing-desc" id="sgd-reg-pattern-note-desc">Proyek memiliki target selesai yang jelas dan dapat ditutup setelah seluruh layanan terverifikasi.</p>
+                    <div class="sgd-fig-green-note" id="sgd-reg-pattern-note">
+                        <p class="sgd-fig-green-note-title" id="sgd-reg-pattern-note-title">Satu kali</p>
+                        <p class="sgd-fig-green-note-desc" id="sgd-reg-pattern-note-desc">Kontrak tahunan: pilih Berulang. Operasi: pilih Kontinu. Mode bisa ditingkatkan tanpa membuat proyek baru.</p>
                     </div>
                 </section>
 
@@ -1500,81 +1552,64 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                     </button>
                     <div class="sgd-fig-proj-appbar-titles">
                         <span class="sgd-fig-proj-appbar-title">Lingkup &amp; penanggung jawab</span>
-                        <span class="sgd-fig-proj-appbar-sub">Manager / PMO &middot; Langkah 2 dari 3</span>
+                        <span class="sgd-fig-proj-appbar-sub">Management &middot; Registrasi</span>
                     </div>
                 </header>
 
                 <div class="sgd-fig-proj-hero">
-                    <h1 class="sgd-fig-proj-h1">Lingkup &amp; penanggung jawab</h1>
-                    <p class="sgd-fig-proj-code-line" id="sgd-reg-step2-ctx">Klien / Simple / Satu kali &middot; Tetapkan batas lingkup, pemilik proyek, dan dasar penagihan.</p>
+                    <h1 class="sgd-fig-proj-h1">Definisikan lingkup</h1>
+                    <p class="sgd-fig-proj-code-line" id="sgd-reg-step2-ctx">Langkah 2 dari 2 &middot; Klien / Simple / Satu kali</p>
                 </div>
 
-                <div>
-                    <label class="sgd-form-label" for="sgd-reg-proj-name">Nama proyek *</label>
-                    <input type="text" id="sgd-reg-proj-name" name="project_name" class="sgd-form-input" placeholder="Contoh: Servis AC Apartemen" required>
+                <div class="sgd-fig-field-card">
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-name">Nama proyek &middot; wajib</label>
+                    <input type="text" id="sgd-reg-proj-name" name="project_name" class="sgd-fig-field-ctrl" placeholder="Servis AC Apartemen" required>
                 </div>
 
-                <div>
-                    <label class="sgd-form-label" for="sgd-reg-proj-client">Klien / properti *</label>
-                    <input type="text" id="sgd-reg-proj-client" name="project_address" class="sgd-form-input" placeholder="Contoh: Unit 203 · Apartemen Sudirman" required>
+                <div class="sgd-fig-field-card">
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-client">Klien / properti &middot; wajib</label>
+                    <input type="text" id="sgd-reg-proj-client" name="project_address" class="sgd-fig-field-ctrl" placeholder="Apartemen Demo · Unit 203" required>
                 </div>
 
-                <div>
-                    <label class="sgd-form-label" for="sgd-reg-proj-scope">Lingkup &amp; hasil yang disetujui *</label>
-                    <textarea id="sgd-reg-proj-scope" name="scope_summary" rows="3" class="sgd-form-textarea" placeholder="Contoh: Servis satu unit (inspeksi awal, bersihkan indoor/outdoor, uji fungsi, laporan hasil)" required></textarea>
+                <div class="sgd-fig-field-card">
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-scope">Lingkup &amp; hasil yang disetujui</label>
+                    <textarea id="sgd-reg-proj-scope" name="scope_summary" rows="2" class="sgd-fig-field-ctrl" placeholder="Inspeksi, cuci indoor/outdoor, uji fungsi dan laporan 1 unit AC." required></textarea>
                 </div>
 
-                <div class="sgd-fig-form-grid-2">
-                    <div>
-                        <label class="sgd-form-label" for="sgd-reg-proj-pic">Pemilik proyek (PIC) *</label>
-                        <select id="sgd-reg-proj-pic" name="pic_user_id" class="sgd-form-select">
-                            <?php foreach ( $all_users as $u ) : ?>
-                                <option value="<?php echo (int) $u->ID; ?>" data-uname="<?php echo esc_attr( $u->display_name ); ?>" <?php selected( (int) $u->ID, $user_id ); ?>>
-                                    <?php echo esc_html( $u->display_name ); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="sgd-form-label" for="sgd-reg-proj-mgr">Manager / Koordinator</label>
-                        <select id="sgd-reg-proj-mgr" name="manager_id" class="sgd-form-select">
-                            <?php foreach ( $all_users as $u ) : ?>
-                                <option value="<?php echo (int) $u->ID; ?>" <?php selected( (int) $u->ID, $user_id ); ?>>
-                                    <?php echo esc_html( $u->display_name ); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                <div class="sgd-fig-field-card">
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-proj-pic">Pemilik proyek &middot; wajib</label>
+                    <select id="sgd-reg-proj-pic" name="pic_user_id" class="sgd-fig-field-ctrl">
+                        <?php foreach ( $all_users as $u ) : ?>
+                            <option value="<?php echo (int) $u->ID; ?>" data-uname="<?php echo esc_attr( $u->display_name ); ?>" <?php selected( (int) $u->ID, $user_id ); ?>>
+                                <?php echo esc_html( $u->display_name ); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="sgd-fig-field-card">
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-start">Mulai &ndash; target</label>
+                    <div class="sgd-fig-field-dates">
+                        <input type="date" id="sgd-reg-start" name="start_date" class="sgd-fig-field-ctrl" aria-label="Tanggal mulai">
+                        <span style="color:var(--fig-muted); font-size:13px;">&ndash;</span>
+                        <input type="date" id="sgd-reg-target" name="target_date" class="sgd-fig-field-ctrl" aria-label="Target selesai">
                     </div>
                 </div>
 
-                <div>
-                    <label class="sgd-form-label" for="sgd-reg-start">Mulai &ndash; target</label>
-                    <div class="sgd-fig-form-grid-2">
-                        <input type="date" id="sgd-reg-start" name="start_date" class="sgd-form-input" aria-label="Tanggal mulai">
-                        <input type="date" id="sgd-reg-target" name="target_date" class="sgd-form-input" aria-label="Target selesai">
-                    </div>
-                </div>
-
-                <div class="sgd-fig-form-grid-2">
-                    <div>
-                        <label class="sgd-form-label" for="sgd-reg-bill-basis">Dasar penagihan</label>
-                        <select id="sgd-reg-bill-basis" name="billing_basis" class="sgd-form-select">
-                            <option value="Selesai pekerjaan">Selesai pekerjaan (100%)</option>
-                            <option value="Termin / progres">Termin / progres bertahap</option>
-                            <option value="Bulanan / kontrak">Bulanan / kontrak tahunan</option>
-                            <option value="Tanpa penagihan (Internal)">Tanpa penagihan (Internal)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="sgd-form-label" for="sgd-reg-proj-val">Nilai kontrak (Rp, opsional)</label>
-                        <input type="number" id="sgd-reg-proj-val" name="contract_value" class="sgd-form-input" value="0" min="0" step="100000">
-                    </div>
+                <div class="sgd-fig-field-card">
+                    <label class="sgd-fig-field-lbl" for="sgd-reg-bill-basis">Dasar penagihan</label>
+                    <select id="sgd-reg-bill-basis" name="billing_basis" class="sgd-fig-field-ctrl">
+                        <option value="Sesudah layanan terverifikasi + bukti lengkap">Sesudah layanan terverifikasi + bukti lengkap</option>
+                        <option value="Termin / progres bertahap">Termin / progres bertahap</option>
+                        <option value="Bulanan / kontrak tahunan">Bulanan / kontrak tahunan</option>
+                        <option value="Tanpa penagihan (Internal)">Tanpa penagihan (Internal)</option>
+                    </select>
                 </div>
 
                 <!-- NOTE · CHECKLIST AWAL (FIGMA 61:3540) -->
-                <div class="sgd-fig-proj-billing-note is-ready">
-                    <p class="sgd-fig-proj-billing-title">Checklist awal</p>
-                    <p class="sgd-fig-proj-billing-desc">Daftar tugas dan templat checklist disiapkan setelah proyek terdaftar dan lingkup disetujui. Tidak membuat invoice otomatis.</p>
+                <div class="sgd-fig-green-note">
+                    <p class="sgd-fig-green-note-title">Checklist awal</p>
+                    <p class="sgd-fig-green-note-desc">Sistem membuat JOB-01 default dari templat maintenance. Tugas baru tetap berada dalam pekerjaan.</p>
                 </div>
 
                 <div class="sgd-fig-proj-footer">
@@ -1596,20 +1631,20 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                     </button>
                     <div class="sgd-fig-proj-appbar-titles">
                         <span class="sgd-fig-proj-appbar-title">Persetujuan proyek</span>
-                        <span class="sgd-fig-proj-appbar-sub"><?php echo $is_dir_adm ? 'Direktur / PMO · Langkah 3 dari 3' : 'Manager / PMO · Langkah 3 dari 3'; ?></span>
+                        <span class="sgd-fig-proj-appbar-sub">Management &middot; Otorisasi</span>
                     </div>
                 </header>
 
                 <div class="sgd-fig-proj-hero">
-                    <h1 class="sgd-fig-proj-h1">Persetujuan proyek</h1>
-                    <p class="sgd-fig-proj-code-line">Tinjau ringkasan klasifikasi, batas lingkup, dan pemilik proyek sebelum diaktifkan.</p>
+                    <h1 class="sgd-fig-proj-h1">Tinjau sebelum aktivasi</h1>
+                    <p class="sgd-fig-proj-code-line">Otorisasi &middot; Reviewer berwenang</p>
                 </div>
 
                 <!-- PROJECT PREVIEW PANEL (FIGMA 61:3569) -->
                 <div class="sgd-fig-proj-status-card">
-                    <h2 class="sgd-fig-proj-status-title" id="sgd-reg-rev-name">Nama proyek</h2>
-                    <p class="sgd-fig-proj-status-line" id="sgd-reg-rev-meta">Klien / Simple / Satu kali</p>
-                    <p class="sgd-fig-proj-status-line" id="sgd-reg-rev-sched">Jadwal fleksibel &middot; Selesai pekerjaan</p>
+                    <h2 class="sgd-fig-proj-status-title" id="sgd-reg-rev-name">Servis AC Apartemen</h2>
+                    <p class="sgd-fig-proj-status-line" id="sgd-reg-rev-meta">Klien &middot; Simple &middot; Satu kali</p>
+                    <p class="sgd-fig-proj-status-line" id="sgd-reg-rev-sched">Jadwal fleksibel</p>
                 </div>
 
                 <!-- DASAR PERSETUJUAN SUMMARY ROWS (FIGMA 61:3572 - 61:3581) -->
@@ -1625,32 +1660,25 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                     </div>
                     <div class="sgd-fig-summary-row">
                         <span class="sgd-fig-summary-lbl">Pekerjaan awal</span>
-                        <span class="sgd-fig-summary-val" id="sgd-reg-rev-work">Checklist disiapkan setelah aktif</span>
+                        <span class="sgd-fig-summary-val" id="sgd-reg-rev-work">JOB-01 &middot; Maintenance</span>
                     </div>
                 </section>
 
                 <!-- PANEL · BATAS PEKERJAAN (FIGMA 61:3582) -->
                 <div class="sgd-fig-prereq-panel">
                     <strong>Batas pekerjaan</strong>
-                    <span>Penugasan tugas hanya dapat dibuat di dalam lingkup yang disetujui. Penambahan di luar lingkup wajib melalui tinjauan perubahan lingkup.</span>
+                    <span id="sgd-reg-rev-boundary">Perbaikan tambahan memerlukan perubahan lingkup.</span>
                 </div>
 
-                <!-- NOTE · MENUNGGU PERSETUJUAN / SIAP DIAKTIFKAN (FIGMA 61:3585) -->
-                <?php if ( $is_dir_adm ) : ?>
-                    <div class="sgd-fig-proj-billing-note is-ready">
-                        <p class="sgd-fig-proj-billing-title">Siap diaktifkan</p>
-                        <p class="sgd-fig-proj-billing-desc">Sebagai Direktur/Admin, menyetujui proyek ini akan langsung mengaktifkan proyek (Aktif &middot; Lingkup disetujui) dan membuka checklist tugas.</p>
-                    </div>
-                <?php else : ?>
-                    <div class="sgd-fig-proj-billing-note">
-                        <p class="sgd-fig-proj-billing-title">Menunggu persetujuan</p>
-                        <p class="sgd-fig-proj-billing-desc">Pengajuan ini akan masuk ke antrean Direktur/Management. Penugasan tugas terkunci hingga pendaftaran proyek disetujui.</p>
-                    </div>
-                <?php endif; ?>
+                <!-- NOTE · MENUNGGU PERSETUJUAN (FIGMA 61:3585) -->
+                <div class="sgd-fig-proj-billing-note">
+                    <p class="sgd-fig-proj-billing-title">Menunggu persetujuan</p>
+                    <p class="sgd-fig-proj-billing-desc">Draf tidak dapat ditugaskan. Sistem membuat catatan persetujuan dan mengaktifkan lingkup saat disetujui.</p>
+                </div>
 
                 <div class="sgd-fig-proj-footer" style="display:flex; flex-direction:column; gap:8px;">
                     <button type="submit" class="sgd-fig-cta-lg">
-                        <?php echo $is_dir_adm ? 'Setujui &amp; aktifkan' : 'Kirim pengajuan persetujuan'; ?>
+                        <?php echo $is_dir_adm ? 'Setujui &amp; aktifkan' : 'Ajukan ke reviewer'; ?>
                     </button>
                     <button type="button" class="sgd-fig-proj-outline-btn" id="sgd-reg-back-draft">
                         Kembalikan ke draf
@@ -1663,110 +1691,210 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
     <!-- ===================================================================== -->
     <!-- FIGMA 61:3416 — PORTOFOLIO MAIN VIEW                                  -->
     <!-- ===================================================================== -->
-    <div id="sgd-portfolio-main-view" style="<?php echo $open_reg_form ? 'display:none;' : 'display:flex; flex-direction:column; gap:14px;'; ?>">
-    <div class="sgd-fig-page-head" style="margin-bottom:0;">
-        <div>
-            <h1 class="sgd-fig-h1">Portofolio</h1>
-            <p class="sgd-fig-sub">Daftar seluruh proyek &amp; operasi. Buat proyek (Simple / Advanced) lalu buka proyek untuk menambah To Do List.</p>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button"
-                    class="sgd-btn sgd-btn-sm sgd-fig-btn-primary"
-                    id="sgd-open-reg-wizard-btn">
-                + Buat proyek / operasi
-            </button>
-            <a href="<?php echo esc_url( sgd_get_portal_url( 'project-manager' ) ); ?>" class="sgd-btn sgd-btn-sm sgd-fig-btn-secondary">Peta Proyek</a>
-        </div>
-    </div>
-
-    <!-- PORTFOLIO STATISTICS (FIGMA 37:347 — AKTIF / MENUNGGU / KENDALA) -->
-    <div class="sgd-fig-kpi-grid">
-        <div class="sgd-fig-kpi-card">
-            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $approved_projs ); ?></span></div>
-            <div class="sgd-fig-kpi-lbl">Aktif</div>
-        </div>
-        <div class="sgd-fig-kpi-card">
-            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo count( $pending_projs ); ?></span></div>
-            <div class="sgd-fig-kpi-lbl is-amber">Menunggu</div>
-        </div>
-        <div class="sgd-fig-kpi-card">
-            <div class="sgd-fig-kpi-top"><span class="sgd-fig-kpi-num"><?php echo (int) $cnt_blocked_projs; ?></span></div>
-            <div class="sgd-fig-kpi-lbl">Kendala</div>
-        </div>
-    </div>
-
-    <!-- PORTFOLIO SEARCH & CATEGORY FILTER (FIGMA 41:570 — SEMUA / KLIEN / INTERNAL / OPERASI) -->
-    <section>
-        <div class="sgd-todo-toolbar" style="margin-bottom:10px;">
-            <div class="sgd-fig-search-box">
-                <span class="sgd-fig-search-ico"><?php echo $ico ? $ico( 'search', 18 ) : ''; ?></span>
-                <input type="text" id="sgd-port-search" class="sgd-fig-search-input" placeholder="Cari proyek, klien, atau lokasi..." autocomplete="off">
+    <div id="sgd-portfolio-main-view" class="sgd-fig-proj-workspace" style="<?php echo $open_reg_form ? 'display:none;' : 'display:flex;'; ?>">
+        <header class="sgd-fig-proj-appbar">
+            <a href="<?php echo esc_url( sgd_get_portal_url( 'home' ) ); ?>" class="sgd-fig-proj-back" aria-label="Kembali ke Hari Ini">
+                <svg class="sgd-fig-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </a>
+            <div class="sgd-fig-proj-appbar-titles">
+                <span class="sgd-fig-proj-appbar-title">Portofolio</span>
+                <span class="sgd-fig-proj-appbar-sub">Management &middot; Proyek &amp; Operasi</span>
             </div>
-            <div class="sgd-todo-filter-pills" id="sgd-port-filters">
-                <button type="button" class="sgd-todo-pill is-active" data-pfilter="all">Semua <span><?php echo count( $all_projs ); ?></span></button>
-                <button type="button" class="sgd-todo-pill" data-pfilter="klien">Klien</button>
-                <button type="button" class="sgd-todo-pill" data-pfilter="internal">Internal</button>
-                <button type="button" class="sgd-todo-pill" data-pfilter="operasi">Operasi</button>
+        </header>
+
+        <div class="sgd-fig-proj-hero">
+            <h1 class="sgd-fig-proj-h1">Proyek &amp; operasi</h1>
+            <p class="sgd-fig-proj-code-line">Portofolio perusahaan</p>
+        </div>
+
+        <!-- PORTFOLIO STATISTICS (FIGMA 61:3425 — AKTIF / MENUNGGU / KENDALA) -->
+        <div class="sgd-fig-port-metrics">
+            <div class="sgd-fig-port-metric">
+                <span class="sgd-fig-port-metric-val"><?php echo count( $approved_projs ); ?></span>
+                <span class="sgd-fig-port-metric-lbl">Aktif</span>
+            </div>
+            <div class="sgd-fig-port-metric">
+                <span class="sgd-fig-port-metric-val"><?php echo count( $pending_projs ); ?></span>
+                <span class="sgd-fig-port-metric-lbl">Menunggu</span>
+            </div>
+            <div class="sgd-fig-port-metric">
+                <span class="sgd-fig-port-metric-val"><?php echo (int) $cnt_blocked_projs; ?></span>
+                <span class="sgd-fig-port-metric-lbl">Kendala</span>
             </div>
         </div>
 
-        <!-- PORTFOLIO PROJECT LIST (CLICK ANY PROJECT TO OPEN SIMPLE/ADVANCED WORKSPACE) -->
-        <div style="display:flex; flex-direction:column; gap:10px;" id="sgd-port-list">
-            <?php if ( empty( $all_projs ) ): ?>
+        <!-- PORTFOLIO SEARCH & CATEGORY FILTER (FIGMA 61:3435 — SEMUA / KLIEN / INTERNAL / OPERASI) -->
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <input type="text" id="sgd-port-search" class="sgd-fig-port-search" placeholder="Cari proyek atau operasi..." autocomplete="off">
+            <div class="sgd-fig-seg4-toggle" id="sgd-port-filters">
+                <button type="button" class="sgd-fig-seg3-opt is-active" data-pfilter="all">Semua</button>
+                <button type="button" class="sgd-fig-seg3-opt" data-pfilter="klien">Klien</button>
+                <button type="button" class="sgd-fig-seg3-opt" data-pfilter="internal">Internal</button>
+                <button type="button" class="sgd-fig-seg3-opt" data-pfilter="operasi">Operasi</button>
+            </div>
+        </div>
+
+        <!-- PORTFOLIO PROJECT LIST (FIGMA 61:3446 - 61:3455) -->
+        <div style="display:flex; flex-direction:column; gap:8px;" id="sgd-port-list">
+            <?php if ( empty( $all_projs ) ) : ?>
                 <div class="sgd-fig-card" style="text-align:center; padding:24px 16px;">
-                    <strong style="display:block; font-size:15px; color:var(--fig-ink);">Belum ada proyek di Portofolio</strong>
-                    <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">Buat proyek pertama (Simple atau Advanced) sebelum menambahkan To Do List.</p>
+                    <strong style="display:block; font-size:15px; color:var(--fig-ink);">Belum ada proyek atau operasi</strong>
+                    <p style="margin:4px 0 0; font-size:13px; color:var(--fig-muted);">Ketuk "+ Buat proyek / operasi" di bawah untuk mendaftarkan proyek pertama.</p>
                 </div>
-            <?php else: ?>
-                <?php foreach ( $all_projs as $pr ):
-                    $pid_r   = (int) $pr->id;
-                    $pm_key  = (string) ( $pr->project_mode ?? 'simple' );
-                    $p_comp  = (string) ( $pr->complexity_mode ?? ( $pm_key === 'advanced' ? 'advanced' : 'simple' ) );
-                    $p_purp  = (string) ( $pr->business_purpose ?? ( $pm_key === 'internal' ? 'internal' : ( $pm_key === 'continuous_ops' ? 'operasi' : 'klien' ) ) );
-                    $ap_st   = (string) ( $pr->approval_status ?? 'approved' );
-                    $st_row  = $proj_stats[ $pid_r ] ?? [ 'tot' => 0, 'done' => 0, 'blocked' => 0 ];
+            <?php else : ?>
+                <?php
+                $port_pattern_labels = [
+                    'one_time'   => 'Satu kali',
+                    'recurring'  => 'Tahunan',
+                    'continuous' => 'Berkelanjutan',
+                ];
+                foreach ( $all_projs as $pr ) :
+                    $pid_r      = (int) $pr->id;
+                    $pm_key     = (string) ( $pr->project_mode ?? 'simple' );
+                    $p_comp     = (string) ( $pr->complexity_mode ?? ( $pm_key === 'advanced' ? 'advanced' : 'simple' ) );
+                    $p_purp     = (string) ( $pr->business_purpose ?? ( $pm_key === 'internal' ? 'internal' : ( $pm_key === 'continuous_ops' ? 'operasi' : 'klien' ) ) );
+                    $p_patt     = (string) ( $pr->execution_pattern ?? ( $pm_key === 'annual_contract' ? 'recurring' : ( $pm_key === 'continuous_ops' ? 'continuous' : 'one_time' ) ) );
+                    $ap_st      = (string) ( $pr->approval_status ?? 'approved' );
+                    $st_row     = $proj_stats[ $pid_r ] ?? [ 'tot' => 0, 'done' => 0, 'blocked' => 0 ];
                     $open_p_url = add_query_arg( [ 'sgd_page' => 'pmo', 'project_id' => $pid_r ], home_url( '/' ) );
-                    $p_search = strtolower( $pr->name . ' ' . ( $pr->address ?? '' ) . ' ' . ( $pr->client_property ?? '' ) . ' ' . $p_comp . ' ' . $p_purp );
+                    $p_axes_txt = ( $purpose_labels[ $p_purp ] ?? 'Klien' ) . ' · ' . ( $p_comp === 'advanced' ? 'Advanced' : 'Simple' ) . ' · ' . ( $port_pattern_labels[ $p_patt ] ?? 'Satu kali' );
+                    $p_search   = strtolower( $pr->name . ' ' . ( $pr->address ?? '' ) . ' ' . ( $pr->client_property ?? '' ) . ' ' . $p_axes_txt );
+
+                    if ( $ap_st === 'pending_approval' ) {
+                        $p_st_cls = ' is-amber';
+                        $p_st_txt = 'Menunggu persetujuan · Tinjau sebelum aktivasi';
+                    } elseif ( $ap_st === 'changes_requested' ) {
+                        $p_st_cls = ' is-amber';
+                        $p_st_txt = 'Draf · Dikembalikan untuk revisi';
+                    } elseif ( $ap_st === 'closed' ) {
+                        $p_st_cls = ' is-muted';
+                        $p_st_txt = 'Ditutup · Proyek selesai';
+                    } elseif ( $st_row['tot'] > 0 ) {
+                        $p_st_cls = $st_row['blocked'] > 0 ? ' is-amber' : '';
+                        $p_st_txt = 'Aktif · JOB-01, ' . (int) $st_row['done'] . '/' . (int) $st_row['tot'] . ' terverifikasi' . ( $st_row['blocked'] > 0 ? ' (' . (int) $st_row['blocked'] . ' kendala)' : '' );
+                    } else {
+                        $p_st_cls = '';
+                        $p_st_txt = 'Aktif · ' . ( $p_patt === 'continuous' ? 'Pekerjaan rutin' : ( $p_patt === 'recurring' ? 'Jadwal berulang' : 'Lingkup disetujui' ) );
+                    }
                 ?>
                     <a href="<?php echo esc_url( $open_p_url ); ?>"
-                       class="sgd-fig-nav-card sgd-port-card"
+                       class="sgd-fig-port-item sgd-port-card"
                        data-purpose="<?php echo esc_attr( $p_purp ); ?>"
-                       data-search="<?php echo esc_attr( $p_search ); ?>"
-                       style="flex-direction:column; align-items:stretch; gap:8px;">
-                        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
-                            <div style="min-width:0; flex:1;">
-                                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-                                    <span class="sgd-fig-pill <?php echo $p_comp === 'advanced' ? 'is-gold' : 'is-green'; ?>">
-                                        <?php echo $p_comp === 'advanced' ? 'Advanced' : 'Simple'; ?>
-                                    </span>
-                                    <span class="sgd-fig-pill is-neutral"><?php echo esc_html( $purpose_labels[ $p_purp ] ?? 'Klien' ); ?></span>
-                                    <?php if ( $ap_st === 'pending_approval' || $ap_st === 'changes_requested' ): ?>
-                                        <span class="sgd-fig-pill is-amber">Menunggu persetujuan</span>
-                                    <?php elseif ( $ap_st === 'closed' ): ?>
-                                        <span class="sgd-fig-pill is-neutral">Ditutup</span>
-                                    <?php endif; ?>
-                                </div>
-                                <div style="font-size:15.5px; font-weight:700; color:var(--fig-ink);"><?php echo esc_html( $pr->name ); ?></div>
-                                <div style="font-size:12.5px; color:var(--fig-muted); margin-top:2px;">
-                                    <?php echo esc_html( ! empty( $pr->client_property ) ? $pr->client_property : ( $pr->address ?: 'Lokasi belum diisi' ) ); ?>
-                                </div>
-                            </div>
-                            <span style="color:var(--fig-forest); flex-shrink:0;"><?php echo $ico ? $ico( 'chevron', 18 ) : '›'; ?></span>
-                        </div>
-                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--fig-muted); padding-top:6px; border-top:1px solid var(--fig-border);">
-                            <span><?php echo (int) $st_row['done']; ?>/<?php echo (int) $st_row['tot']; ?> tugas selesai<?php echo $st_row['blocked'] > 0 ? ' · <strong style="color:var(--fig-amber-ink);">' . (int) $st_row['blocked'] . ' terblokir</strong>' : ''; ?></span>
-                            <strong style="color:var(--fig-forest);"><?php echo ( $ap_st === 'pending_approval' ) ? 'Tinjau persetujuan ›' : 'Buka &amp; kelola tugas ›'; ?></strong>
-                        </div>
+                       data-search="<?php echo esc_attr( $p_search ); ?>">
+                        <span class="sgd-fig-port-item-top">
+                            <span class="sgd-fig-port-item-name"><?php echo esc_html( $pr->name ); ?></span>
+                            <span class="sgd-fig-port-item-chev" aria-hidden="true"><?php echo $ico ? $ico( 'chevron', 16 ) : '›'; ?></span>
+                        </span>
+                        <span class="sgd-fig-port-item-axes"><?php echo esc_html( $p_axes_txt ); ?></span>
+                        <span class="sgd-fig-port-item-status<?php echo esc_attr( $p_st_cls ); ?>"><?php echo esc_html( $p_st_txt ); ?></span>
                     </a>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
-    </section>
+
+        <!-- FIXED ACTIONS FOOTER: + BUAT PROYEK / OPERASI (FIGMA 61:3456) -->
+        <div class="sgd-fig-proj-footer">
+            <button type="button" class="sgd-fig-cta-lg" id="sgd-open-reg-wizard-btn">
+                + Buat proyek / operasi
+            </button>
+        </div>
+
+        <!-- SECONDARY PMO CONTROLS (KENDALI DEPENDENSI & PAKET PENAGIHAN) -->
+        <details class="sgd-fig-card" style="padding:10px 13px;">
+            <summary style="cursor:pointer; font-size:13.5px; font-weight:700; color:var(--fig-forest);">
+                PMO &middot; Kendali Dependensi &amp; Paket Penagihan (<?php echo count( $packages ); ?>)
+            </summary>
+            <div style="display:flex; flex-direction:column; gap:12px; margin-top:10px;">
+                <div>
+                    <h3 class="sgd-fig-section-title" style="font-size:14px; margin-bottom:6px;">Kendali Dependensi</h3>
+                    <div class="sgd-fig-list-card">
+                        <?php if ( empty( $blocked_deps ) ) : ?>
+                            <div class="sgd-fig-list-row">
+                                <div>
+                                    <div class="sgd-fig-row-title">Tidak ada dependensi terblokir</div>
+                                    <div class="sgd-fig-row-sub">Tugas terblokir atau yang memiliki prasyarat tugas dipantau di sini.</div>
+                                </div>
+                            </div>
+                        <?php else : ?>
+                            <?php foreach ( $blocked_deps as $bd ) : ?>
+                                <div class="sgd-fig-list-row">
+                                    <div style="min-width:0;">
+                                        <div class="sgd-fig-row-title"><?php echo esc_html( $bd->title ); ?></div>
+                                        <div class="sgd-fig-row-sub"><?php echo esc_html( $bd->project_name ?: 'Umum' ); ?></div>
+                                    </div>
+                                    <span class="sgd-fig-pill <?php echo $bd->status === 'blocked' ? 'is-amber' : 'is-neutral'; ?>">
+                                        <?php echo $bd->status === 'blocked' ? 'Terblokir' : 'Prasyarat'; ?>
+                                    </span>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="sgd-fig-section-title" style="font-size:14px; margin-bottom:6px;">+ Buat Paket Penagihan</h3>
+                    <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-form-card" style="margin-bottom:8px;">
+                        <input type="hidden" name="sgd_action" value="sgd_ops_create_billing_package">
+                        <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
+                        <input type="hidden" name="return_page" value="pmo">
+                        <div class="sgd-fig-form-grid-2">
+                            <div>
+                                <label class="sgd-form-label">Proyek</label>
+                                <select name="project_id" class="sgd-form-select">
+                                    <option value="0">Umum / Tanpa Proyek</option>
+                                    <?php foreach ( $all_projs as $pr ) : ?>
+                                        <option value="<?php echo (int) $pr->id; ?>"><?php echo esc_html( $pr->name ); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="sgd-form-label">Nominal Tagihan (Rp) *</label>
+                                <input type="number" name="package_amount" class="sgd-form-input" placeholder="15000000" min="1" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="sgd-form-label">Judul Termin / Paket *</label>
+                            <input type="text" name="package_title" class="sgd-form-input" placeholder="Termin 1 — Pemeliharaan AC" required>
+                        </div>
+                        <div>
+                            <label class="sgd-form-label">Catatan Kelengkapan Bukti</label>
+                            <input type="text" name="package_notes" class="sgd-form-input" placeholder="Berita acara &amp; foto bukti terverifikasi">
+                        </div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px;">
+                                <input type="checkbox" name="submit_to_finance" value="1" checked style="accent-color:var(--fig-forest);">
+                                <span>Langsung kirim ke Finance</span>
+                            </label>
+                            <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Buat paket penagihan</button>
+                        </div>
+                    </form>
+
+                    <?php if ( ! empty( $packages ) ) : ?>
+                        <div class="sgd-fig-list-card">
+                            <?php foreach ( $packages as $pk ) : ?>
+                                <div class="sgd-fig-list-row" style="flex-wrap:wrap;">
+                                    <div style="min-width:0; flex:1;">
+                                        <div class="sgd-fig-row-title"><?php echo esc_html( $pk->package_code . ' · ' . $pk->title ); ?></div>
+                                        <div class="sgd-fig-row-sub"><?php echo esc_html( $pk->project_name ?: 'Umum' ); ?> &middot; <strong><?php echo esc_html( $fmt_rp( $pk->amount ) ); ?></strong></div>
+                                    </div>
+                                    <span class="sgd-fig-pill <?php echo $pk->status === 'paid' ? 'is-green' : ( in_array( $pk->status, [ 'submitted', 'revision_needed' ], true ) ? 'is-amber' : 'is-neutral' ); ?>">
+                                        <?php echo esc_html( strtoupper( str_replace( '_', ' ', $pk->status ) ) ); ?>
+                                    </span>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </details>
+    </div><!-- /#sgd-portfolio-main-view -->
 
     <script>
     (function(){
         var activePurp = 'all';
-        var pBtns = document.querySelectorAll('#sgd-port-filters .sgd-todo-pill');
+        var pBtns = document.querySelectorAll('#sgd-port-filters .sgd-fig-seg3-opt');
         var pInp = document.getElementById('sgd-port-search');
         var pCards = document.querySelectorAll('#sgd-port-list .sgd-port-card');
         function filterPort() {
@@ -1787,116 +1915,9 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
             });
         });
         if (pInp) pInp.addEventListener('input', filterPort);
-    })();
-    </script>
 
-    <!-- KENDALI DEPENDENSI (BLOCKED & PREREQUISITE TASKS) -->
-    <section>
-        <h2 class="sgd-fig-section-title" style="margin-bottom:8px;">Kendali Dependensi</h2>
-        <div class="sgd-fig-list-card">
-            <?php if ( empty( $blocked_deps ) ): ?>
-                <div class="sgd-fig-list-row">
-                    <div>
-                        <div class="sgd-fig-row-title">Tidak ada dependensi terblokir</div>
-                        <div class="sgd-fig-row-sub">Tugas terblokir atau yang memiliki prasyarat tugas akan dipantau di sini.</div>
-                    </div>
-                </div>
-            <?php else: ?>
-                <?php foreach ( $blocked_deps as $bd ): ?>
-                    <div class="sgd-fig-list-row">
-                        <div style="min-width:0;">
-                            <div class="sgd-fig-row-title"><?php echo esc_html( $bd->title ); ?></div>
-                            <div class="sgd-fig-row-sub">
-                                <?php echo esc_html( $bd->project_name ?: 'Umum' ); ?>
-                                <?php if ( ! empty( $bd->help_notes ) ): ?> &middot; <?php echo esc_html( $bd->help_notes ); ?><?php endif; ?>
-                            </div>
-                        </div>
-                        <span class="sgd-fig-pill <?php echo $bd->status === 'blocked' ? 'is-amber' : 'is-neutral'; ?>">
-                            <?php echo $bd->status === 'blocked' ? 'Terblokir' : 'Prasyarat'; ?>
-                        </span>
-                    </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-    </section>
-
-    <!-- PAKET PENAGIHAN (PMO -> FINANCE) -->
-    <section>
-        <h2 class="sgd-fig-section-title" style="margin-bottom:8px;">Paket Penagihan</h2>
-        <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" class="sgd-fig-form-card" style="margin-bottom:10px;">
-            <input type="hidden" name="sgd_action" value="sgd_ops_create_billing_package">
-            <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
-            <input type="hidden" name="return_page" value="pmo">
-            <strong style="font-size:14px; color:var(--fig-ink);">+ Buat Paket Penagihan Baru</strong>
-            <div class="sgd-fig-form-grid-2">
-                <div>
-                    <label class="sgd-form-label">Proyek</label>
-                    <select name="project_id" class="sgd-form-select">
-                        <option value="0">Umum / Tanpa Proyek</option>
-                        <?php foreach ( $all_projs as $pr ): ?>
-                            <option value="<?php echo (int) $pr->id; ?>"><?php echo esc_html( $pr->name ); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div>
-                    <label class="sgd-form-label">Nominal Tagihan (Rp) *</label>
-                    <input type="number" name="package_amount" class="sgd-form-input" placeholder="15000000" min="1" required>
-                </div>
-            </div>
-            <div>
-                <label class="sgd-form-label">Judul Termin / Paket *</label>
-                <input type="text" name="package_title" class="sgd-form-input" placeholder="Contoh: Termin 1 — Pemeliharaan AC Desember 2026" required>
-            </div>
-            <div>
-                <label class="sgd-form-label">Catatan Kelengkapan Bukti</label>
-                <input type="text" name="package_notes" class="sgd-form-input" placeholder="Berita acara & foto bukti pekerjaan terverifikasi">
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px;">
-                    <input type="checkbox" name="submit_to_finance" value="1" checked style="accent-color:var(--fig-forest);">
-                    <span>Langsung kirim ke Finance</span>
-                </label>
-                <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Buat paket penagihan</button>
-            </div>
-        </form>
-
-        <div class="sgd-fig-list-card">
-            <?php if ( empty( $packages ) ): ?>
-                <div class="sgd-fig-list-row"><div class="sgd-fig-row-sub">Belum ada paket penagihan.</div></div>
-            <?php else: ?>
-                <?php foreach ( $packages as $pk ): ?>
-                    <div class="sgd-fig-list-row" style="flex-wrap:wrap;">
-                        <div style="min-width:0; flex:1;">
-                            <div class="sgd-fig-row-title"><?php echo esc_html( $pk->package_code . ' · ' . $pk->title ); ?></div>
-                            <div class="sgd-fig-row-sub"><?php echo esc_html( $pk->project_name ?: 'Umum' ); ?> &middot; <strong><?php echo esc_html( $fmt_rp( $pk->amount ) ); ?></strong></div>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:7px;">
-                            <span class="sgd-fig-pill <?php echo $pk->status === 'paid' ? 'is-green' : ( in_array( $pk->status, [ 'submitted', 'revision_needed' ], true ) ? 'is-amber' : 'is-neutral' ); ?>">
-                                <?php echo esc_html( strtoupper( str_replace( '_', ' ', $pk->status ) ) ); ?>
-                            </span>
-                            <?php if ( in_array( $pk->status, [ 'draft', 'revision_needed' ], true ) ): ?>
-                                <form method="post" action="<?php echo esc_url( sgd_get_portal_url( 'pmo' ) ); ?>" style="margin:0;">
-                                    <input type="hidden" name="sgd_action" value="sgd_ops_submit_billing_package">
-                                    <input type="hidden" name="sgd_ops_nonce" value="<?php echo esc_attr( $ops_nonce ); ?>">
-                                    <input type="hidden" name="return_page" value="pmo">
-                                    <input type="hidden" name="package_id" value="<?php echo (int) $pk->id; ?>">
-                                    <button type="submit" class="sgd-btn sgd-btn-sm sgd-fig-btn-primary">Kirim ke Finance</button>
-                                </form>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-    </section>
-    </div><!-- /#sgd-portfolio-main-view -->
-
-    <script>
-    (function(){
         var regWrap = document.getElementById('sgd-register-project');
         var portWrap = document.getElementById('sgd-portfolio-main-view');
-        var topTabs = document.getElementById('sgd-ops-top-tabs');
-        var opsRoot = document.getElementById('sgd-fig-ops-root');
         var step1 = document.getElementById('sgd-reg-step-1');
         var step2 = document.getElementById('sgd-reg-step-2');
         var step3 = document.getElementById('sgd-reg-step-3');
@@ -1906,23 +1927,39 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
         var inpPatt = document.getElementById('sgd-reg-inp-pattern');
 
         var purpLabels = { klien: 'Klien', internal: 'Internal', operasi: 'Operasi' };
-        var purpDescs = {
-            klien: 'Pekerjaan untuk pelanggan eksternal dengan lingkup yang disetujui dan dasar penagihan yang jelas.',
-            internal: 'Inisiatif atau pemeliharaan internal perusahaan tanpa tagihan invoice ke pelanggan.',
-            operasi: 'Operasional rutin harian atau lintas unit yang dipantau berkelanjutan oleh tim.'
-        };
         var pattLabels = { one_time: 'Satu kali', recurring: 'Berulang', continuous: 'Kontinu' };
-        var pattNotes = {
-            one_time: 'Proyek memiliki target selesai yang jelas dan dapat ditutup setelah seluruh layanan terverifikasi.',
-            recurring: 'Kontrak berkala (bulanan/tahunan) dengan siklus checklist berulang dan penagihan terjadwal.',
-            continuous: 'Operasi berkelanjutan tanpa tanggal penutupan tetap; dipantau melalui beban kerja dan SLA.'
-        };
+        var monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-        function getAxesLabel() {
+        function getAxesSlash() {
             var p = purpLabels[inpPurp ? inpPurp.value : 'klien'] || 'Klien';
             var c = (inpComp && inpComp.value === 'advanced') ? 'Advanced' : 'Simple';
             var t = pattLabels[inpPatt ? inpPatt.value : 'one_time'] || 'Satu kali';
             return p + ' / ' + c + ' / ' + t;
+        }
+
+        function getAxesDots() {
+            var p = purpLabels[inpPurp ? inpPurp.value : 'klien'] || 'Klien';
+            var c = (inpComp && inpComp.value === 'advanced') ? 'Advanced' : 'Simple';
+            var t = pattLabels[inpPatt ? inpPatt.value : 'one_time'] || 'Satu kali';
+            return p + ' · ' + c + ' · ' + t;
+        }
+
+        function formatCompactRange(sdStr, tdStr) {
+            if (!sdStr && !tdStr) return '';
+            var d1 = sdStr ? new Date(sdStr + 'T00:00:00') : null;
+            var d2 = tdStr ? new Date(tdStr + 'T00:00:00') : null;
+            var pad = function(n){ return n < 10 ? '0' + n : String(n); };
+            if (d1 && d2 && !isNaN(d1) && !isNaN(d2)) {
+                if (sdStr === tdStr) {
+                    return pad(d1.getDate()) + ' ' + monthsShort[d1.getMonth()] + ' ' + d1.getFullYear();
+                }
+                if (d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth()) {
+                    return pad(d1.getDate()) + '–' + pad(d2.getDate()) + ' ' + monthsShort[d2.getMonth()] + ' ' + d2.getFullYear();
+                }
+                return pad(d1.getDate()) + ' ' + monthsShort[d1.getMonth()] + ' – ' + pad(d2.getDate()) + ' ' + monthsShort[d2.getMonth()] + ' ' + d2.getFullYear();
+            }
+            var only = d2 && !isNaN(d2) ? d2 : d1;
+            return only && !isNaN(only) ? (pad(only.getDate()) + ' ' + monthsShort[only.getMonth()] + ' ' + only.getFullYear()) : '';
         }
 
         function showWizardStep(n) {
@@ -1932,7 +1969,7 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
             step3.style.display = (n === 3) ? 'flex' : 'none';
             var ctx2 = document.getElementById('sgd-reg-step2-ctx');
             if (ctx2) {
-                ctx2.textContent = getAxesLabel() + ' · Tetapkan batas lingkup, pemilik proyek, dan dasar penagihan.';
+                ctx2.textContent = 'Langkah 2 dari 2 · ' + getAxesSlash();
             }
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -1941,8 +1978,6 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
             if (!regWrap || !portWrap) return;
             regWrap.style.display = open ? '' : 'none';
             portWrap.style.display = open ? 'none' : 'flex';
-            if (topTabs) topTabs.style.display = open ? 'none' : '';
-            if (opsRoot) opsRoot.classList.toggle('is-proj-detail', !!open);
             if (open) showWizardStep(1);
         }
 
@@ -1952,7 +1987,12 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
         var closeBtn = document.getElementById('sgd-reg-close-to-port');
         if (closeBtn) closeBtn.addEventListener('click', function(){ toggleRegWizard(false); });
 
-        // Step 1 controls
+        var picSelSync = document.getElementById('sgd-reg-proj-pic');
+        var mgrInpSync = document.getElementById('sgd-reg-proj-mgr');
+        if (picSelSync && mgrInpSync) {
+            picSelSync.addEventListener('change', function(){ mgrInpSync.value = picSelSync.value; });
+        }
+
         document.querySelectorAll('#sgd-reg-seg-purpose .sgd-fig-seg3-opt').forEach(function(btn){
             btn.addEventListener('click', function(){
                 var v = btn.getAttribute('data-val') || 'klien';
@@ -1960,10 +2000,10 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                 document.querySelectorAll('#sgd-reg-seg-purpose .sgd-fig-seg3-opt').forEach(function(b){
                     b.classList.toggle('is-active', b === btn);
                 });
-                var dEl = document.getElementById('sgd-reg-purpose-desc');
-                if (dEl && purpDescs[v]) dEl.textContent = purpDescs[v];
                 var billSel = document.getElementById('sgd-reg-bill-basis');
-                if (billSel && v === 'internal') billSel.value = 'Tanpa penagihan (Internal)';
+                if (billSel) {
+                    billSel.value = (v === 'internal') ? 'Tanpa penagihan (Internal)' : 'Sesudah layanan terverifikasi + bukti lengkap';
+                }
             });
         });
 
@@ -1990,13 +2030,10 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                     b.classList.toggle('is-active', b === btn);
                 });
                 var ntTitle = document.getElementById('sgd-reg-pattern-note-title');
-                var ntDesc = document.getElementById('sgd-reg-pattern-note-desc');
                 if (ntTitle) ntTitle.textContent = pattLabels[v] || 'Satu kali';
-                if (ntDesc && pattNotes[v]) ntDesc.textContent = pattNotes[v];
             });
         });
 
-        // Step transitions: 1 -> 2 -> 3
         var toStep2Btn = document.getElementById('sgd-reg-to-step-2');
         if (toStep2Btn) toStep2Btn.addEventListener('click', function(){ showWizardStep(2); });
 
@@ -2013,38 +2050,44 @@ $is_proj_workspace = ( $page_mode === 'pmo' && ( ! empty( $view_proj ) || $open_
                 if (cliInp && !cliInp.value.trim()) { cliInp.reportValidity(); cliInp.focus(); return; }
                 if (scpInp && !scpInp.value.trim()) { scpInp.reportValidity(); scpInp.focus(); return; }
 
-                // Populate Step 3 Persetujuan proyek summary
                 var revName = document.getElementById('sgd-reg-rev-name');
                 var revMeta = document.getElementById('sgd-reg-rev-meta');
                 var revSched = document.getElementById('sgd-reg-rev-sched');
                 var revScope = document.getElementById('sgd-reg-rev-scope');
                 var revPic = document.getElementById('sgd-reg-rev-pic');
                 var revWork = document.getElementById('sgd-reg-rev-work');
+                var revBound = document.getElementById('sgd-reg-rev-boundary');
+                var catInp = document.getElementById('sgd-reg-biz-cat');
 
                 if (revName && nameInp) revName.textContent = nameInp.value.trim();
-                if (revMeta) revMeta.textContent = getAxesLabel() + (cliInp ? ' · ' + cliInp.value.trim() : '');
+                if (revMeta) revMeta.textContent = getAxesDots();
 
                 var sd = document.getElementById('sgd-reg-start');
                 var td = document.getElementById('sgd-reg-target');
-                var bb = document.getElementById('sgd-reg-bill-basis');
-                var schedParts = [];
-                if ((sd && sd.value) || (td && td.value)) {
-                    schedParts.push((sd && sd.value ? sd.value : '—') + ' s/d ' + (td && td.value ? td.value : '—'));
-                } else {
-                    schedParts.push('Jadwal fleksibel');
-                }
-                if (bb && bb.value) schedParts.push(bb.value);
-                if (revSched) revSched.textContent = schedParts.join(' · ');
+                var rangeTxt = formatCompactRange(sd ? sd.value : '', td ? td.value : '');
+                var cliTxt = cliInp ? cliInp.value.trim() : '';
+                var line2Arr = [];
+                if (cliTxt) line2Arr.push(cliTxt);
+                if (rangeTxt) line2Arr.push(rangeTxt);
+                if (revSched) revSched.textContent = line2Arr.length ? line2Arr.join(' · ') : 'Jadwal fleksibel';
 
-                if (revScope && scpInp) revScope.textContent = scpInp.value.trim();
+                var rawScope = scpInp ? scpInp.value.trim() : '';
+                if (revScope) {
+                    revScope.textContent = rawScope.length > 28 ? rawScope.slice(0, 28) + '…' : (rawScope || '—');
+                }
+                if (revBound) {
+                    var cleanScp = rawScope ? (rawScope.replace(/\.\s*$/, '') + '. ') : '';
+                    revBound.textContent = cleanScp + 'Perbaikan tambahan memerlukan perubahan lingkup.';
+                }
                 var picSel = document.getElementById('sgd-reg-proj-pic');
                 if (revPic && picSel && picSel.options[picSel.selectedIndex]) {
                     revPic.textContent = picSel.options[picSel.selectedIndex].text.trim();
                 }
                 if (revWork) {
+                    var catVal = (catInp && catInp.value.trim()) ? catInp.value.trim() : 'Maintenance';
                     revWork.textContent = (inpComp && inpComp.value === 'advanced')
-                        ? 'Rencana kerja bertahap disiapkan setelah aktif'
-                        : 'Checklist disiapkan setelah aktif';
+                        ? ('Rencana draf · ' + catVal)
+                        : ('JOB-01 · ' + catVal);
                 }
 
                 showWizardStep(3);
